@@ -53,10 +53,10 @@ export const CUSTOMIZACAO_PADRAO: ConfigCustomizacao = {
   modoNavegacao: 'abas-topo',
   abasOcultas: [],
   abaInicial: 'torre',
-  posicaoFavoritos: 'barra-topo',
+  posicaoFavoritos: 'hover-topo',
   modoZen: false,
   mostrarMinimapa: true,
-  modoSwarmTorre: 'satelites',
+  modoSwarmTorre: 'colmeia',
   estiloConexao: 'hover',
   formaConexao: 'curva',
   opacidadeConexao: 'normal',
@@ -82,7 +82,7 @@ export const PRESETS_UI: PresetUiItem[] = [
   {
     id: 'executivo-limpo',
     nome: 'Executivo Limpo',
-    descricao: 'Vitral clássico com hover progressivo, conexões sob demanda e leitura equilibrada.',
+    descricao: 'Vitral clássico com hover progressivo, favoritos em dropdown, conexões sob demanda e leitura limpa.',
     parcial: {
       ...CUSTOMIZACAO_PADRAO,
     },
@@ -134,6 +134,7 @@ export const PRESETS_UI: PresetUiItem[] = [
   },
 ];
 
+const CHAVE_STORAGE_V3 = 'vitral.customizacao.v3';
 const CHAVE_STORAGE_V2 = 'vitral.customizacao.v2';
 const CHAVE_STORAGE_V1 = 'vitral.customizacao.v1';
 
@@ -190,9 +191,20 @@ function normalizarConfig(parsed: Partial<ConfigCustomizacao> | null | undefined
 
 export function carregarCustomizacao(): ConfigCustomizacao {
   try {
+    const brutoV3 = localStorage.getItem(CHAVE_STORAGE_V3);
+    if (brutoV3) {
+      return normalizarConfig(JSON.parse(brutoV3) as Partial<ConfigCustomizacao>);
+    }
     const brutoV2 = localStorage.getItem(CHAVE_STORAGE_V2);
     if (brutoV2) {
-      return normalizarConfig(JSON.parse(brutoV2) as Partial<ConfigCustomizacao>);
+      const baseV2 = normalizarConfig(JSON.parse(brutoV2) as Partial<ConfigCustomizacao>);
+      const migrada: ConfigCustomizacao = {
+        ...baseV2,
+        posicaoFavoritos: 'hover-topo',
+        modoCardHub: 'hover-expand',
+      };
+      salvarCustomizacao(migrada);
+      return migrada;
     }
     const brutoV1 = localStorage.getItem(CHAVE_STORAGE_V1);
     if (brutoV1) {
@@ -206,7 +218,7 @@ export function carregarCustomizacao(): ConfigCustomizacao {
 
 export function salvarCustomizacao(cfg: ConfigCustomizacao): void {
   try {
-    localStorage.setItem(CHAVE_STORAGE_V2, JSON.stringify(cfg));
+    localStorage.setItem(CHAVE_STORAGE_V3, JSON.stringify(cfg));
   } catch {
   }
 }

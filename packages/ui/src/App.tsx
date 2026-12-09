@@ -532,7 +532,7 @@ export function App() {
 
       {!customizacao.modoZen && (
         <header className="shrink-0 z-30 border-b border-v-subtle bg-v-surface/95 backdrop-blur">
-          <div className="px-3 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2 border-b border-v-subtle">
+          <div className="px-3 sm:px-5 py-1.5 flex flex-wrap items-center justify-between gap-2 border-b border-v-subtle">
             <div className="flex flex-wrap items-center gap-2 min-w-0">
               <div className="flex items-center gap-2 pr-2 border-r border-v-subtle">
                 <div className="w-7 h-7 shrink-0 rounded-md border border-v-accent-dim/80 bg-v-card flex items-center justify-center">
@@ -627,16 +627,8 @@ export function App() {
 
               <button
                 type="button"
-                onClick={() => setAttachAberto(true)}
-                className="vitral-focus hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-v-accent-dim/60 bg-v-elev/70 hover:bg-v-elev text-xs text-v-accent"
-              >
-                <span>+ Anexar</span>
-              </button>
-
-              <button
-                type="button"
                 onClick={() => setCmdkAberto(true)}
-                className="vitral-focus inline-flex items-center gap-2 px-2.5 py-1 rounded-md border border-v-subtle bg-v-card/80 hover:border-v-accent-dim/70 text-xs text-v-dim"
+                className="vitral-focus inline-flex items-center gap-2 px-2.5 py-1 rounded-md border border-v-subtle bg-v-card/75 hover:border-v-accent-dim/70 text-xs text-v-dim"
               >
                 <span className="hidden md:inline">Comandos...</span>
                 <kbd className="font-mono-vitral text-[11px] px-1.5 rounded bg-v-surface border border-v-border text-v-muted">
@@ -652,11 +644,13 @@ export function App() {
                 >
                   <button
                     type="button"
+                    title="Documentos favoritados"
+                    aria-label="Documentos favoritados"
                     onClick={() => setFavHoverAberto(v => !v)}
-                    className="vitral-focus inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-v-border hover:border-v-accent-dim bg-v-card text-xs text-v-accent"
+                    className="vitral-focus inline-flex items-center gap-1 px-2 py-1 rounded-md border border-v-subtle hover:border-v-accent-dim bg-v-card/75 text-xs text-v-accent"
                   >
                     <span>★</span>
-                    <span>{favoritos.length}</span>
+                    <span className="font-mono-vitral text-[11px]">{favoritos.length}</span>
                   </button>
                   {favHoverAberto && (
                     <div className="v-fade-slide absolute left-0 mt-1 w-72 rounded-lg border border-v-accent-dim bg-v-surface shadow-2xl z-50 p-1.5 space-y-1">
@@ -691,62 +685,48 @@ export function App() {
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5 text-xs">
-              <div
-                title={sseAtivo ? 'Stream SSE ativo' : 'Sincronização em espera'}
-                className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-v-subtle bg-v-card font-mono-vitral text-[11px] text-v-muted"
-              >
-                <span className={`w-2 h-2 rounded-full ${sseAtivo ? 'bg-v-ok v-pulse-dot' : 'bg-v-accent'}`} />
-                <span className={sseAtivo ? 'text-v-ok' : 'text-v-accent'}>{sseAtivo ? 'SSE' : 'Sync'}</span>
-                {estado && (
-                  <>
-                    <span className="text-v-dim">·</span>
-                    <span>{estado.registro.ultimaVersaoRegras}</span>
-                  </>
-                )}
-              </div>
-
-              {estado && (
-                <button
-                  type="button"
-                  onClick={() => setFontesAberto(true)}
-                  className="vitral-focus inline-flex items-center px-2.5 py-1 rounded-full border border-v-border hover:border-v-accent-dim bg-v-card text-v-accent"
-                >
-                  Fontes
-                </button>
-              )}
-
+            <div className="flex items-center gap-1.5 text-xs">
               <button
                 type="button"
-                title="Abrir Studio de Customização (,)"
-                onClick={() => setCustomizacaoAberta(true)}
-                className="vitral-focus inline-flex items-center px-2.5 py-1 rounded-full border border-v-accent-dim/70 hover:border-v-accent bg-v-elev text-v-accent"
+                disabled={!estado}
+                title={
+                  sseAtivo
+                    ? 'Stream SSE ativo · Clique para abrir Fontes & Conexão'
+                    : 'Sincronização em espera · Clique para abrir Fontes & Conexão'
+                }
+                onClick={() => estado && setFontesAberto(true)}
+                className="vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-v-subtle hover:border-v-accent-dim bg-v-card/75 font-mono-vitral text-[11px] text-v-muted hover:text-v-ivory disabled:opacity-60"
               >
-                Customizar
-              </button>
-
-              <button
-                type="button"
-                title="Alternar Modo Foco / Zen (Z)"
-                onClick={() => atualizarCustomizacao({ modoZen: true })}
-                className="vitral-focus hidden sm:inline-flex items-center px-2.5 py-1 rounded-full border border-v-border hover:border-v-accent-dim bg-v-card text-v-muted hover:text-v-ivory"
-              >
-                Zen
+                <span className={`w-1.5 h-1.5 rounded-full ${sseAtivo ? 'bg-v-ok v-pulse-dot' : 'bg-v-accent'}`} />
+                <span>{estado ? estado.registro.ultimaVersaoRegras : sseAtivo ? 'SSE' : 'Sync'}</span>
               </button>
 
               <div className="relative">
                 <button
                   type="button"
+                  aria-label="Notificações"
+                  title="Notificações"
                   onClick={() => setSinoAberto(v => !v)}
-                  className={`vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border ${
+                  className={`vitral-focus inline-flex items-center gap-1.5 px-2 py-1 rounded-full border ${
                     naoLidas > 0
                       ? 'border-v-accent-dim bg-v-elev text-v-accent'
-                      : 'border-v-border bg-v-card text-v-muted hover:border-v-accent-dim'
+                      : 'border-v-subtle bg-transparent text-v-muted hover:text-v-ivory hover:border-v-border'
                   }`}
                 >
-                  <span>Notif.</span>
+                  <svg
+                    viewBox="0 0 20 20"
+                    className="w-3.5 h-3.5 shrink-0"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M10 3a4.2 4.2 0 0 0-4.2 4.2v2.6c0 .8-.3 1.5-.8 2.1L3.8 13.3V14.5h12.4v-1.2l-1.2-1.4c-.5-.6-.8-1.3-.8-2.1V7.2A4.2 4.2 0 0 0 10 3Z" />
+                    <path d="M8.3 15.8a1.8 1.8 0 0 0 3.4 0" />
+                  </svg>
                   {naoLidas > 0 && (
-                    <span className="font-mono-vitral px-1.5 rounded-full bg-v-crimson text-v-ivory">
+                    <span className="font-mono-vitral text-[11px] px-1.5 rounded-full bg-v-crimson text-v-ivory leading-tight">
                       {naoLidas}
                     </span>
                   )}
@@ -823,14 +803,57 @@ export function App() {
             <button
               type="button"
               onClick={() => setVisao('aprovacoes')}
-              className={`vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border font-medium ${
+              className={`vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border font-mono-vitral text-[11px] ${
                 pendentesApr > 0
-                  ? 'border-v-crimson bg-v-blood/80 text-v-ivory'
-                  : 'border-v-border bg-v-card text-v-ok'
+                  ? 'border-v-crimson bg-v-blood/80 text-v-ivory font-medium'
+                  : 'border-v-subtle bg-transparent text-v-dim hover:text-v-ivory hover:border-v-border'
               }`}
             >
-              <span className={`w-2 h-2 rounded-full ${pendentesApr > 0 ? 'bg-v-err v-pulse-dot' : 'bg-v-ok'}`} />
+              {pendentesApr > 0 && <span className="w-1.5 h-1.5 rounded-full bg-v-err v-pulse-dot" />}
               <span>{pendentesApr} APR</span>
+            </button>
+
+            <button
+              type="button"
+              title="Abrir Studio de Customização (,)"
+              aria-label="Customizar interface"
+              onClick={() => setCustomizacaoAberta(true)}
+              className="vitral-focus inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-v-subtle hover:border-v-accent-dim bg-v-card/75 text-v-accent"
+            >
+              <svg
+                viewBox="0 0 20 20"
+                className="w-3.5 h-3.5 shrink-0"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M4 6h12M4 14h12" />
+                <circle cx="7.5" cy="6" r="1.6" fill="currentColor" />
+                <circle cx="12.5" cy="14" r="1.6" fill="currentColor" />
+              </svg>
+              <span className="font-mono-vitral text-[11px]">UI</span>
+            </button>
+
+            <button
+              type="button"
+              title="Modo Foco / Zen (Z)"
+              aria-label="Alternar Modo Foco / Zen"
+              onClick={() => atualizarCustomizacao({ modoZen: true })}
+              className="vitral-focus hidden sm:inline-flex items-center justify-center p-1.5 rounded-full border border-v-subtle bg-transparent text-v-dim hover:text-v-ivory hover:border-v-border"
+            >
+              <svg
+                viewBox="0 0 20 20"
+                className="w-3.5 h-3.5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M3.5 7.5V4h3.5M13 4h3.5v3.5M16.5 12.5V16H13M7 16H3.5v-3.5" />
+              </svg>
             </button>
           </div>
         </div>

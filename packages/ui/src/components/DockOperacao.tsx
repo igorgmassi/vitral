@@ -83,7 +83,7 @@ export function DockOperacao({ estado, expandirNoHover = true, aoNavegar }: Prop
       role="region"
       aria-label="Dock operacional"
       onMouseLeave={aoSairMouse}
-      className="relative shrink-0 z-30 border-t border-v-accent-dim/60 bg-v-surface/95 backdrop-blur shadow-2xl"
+      className="relative shrink-0 z-30 border-t border-v-subtle bg-v-surface/95 backdrop-blur shadow-2xl"
     >
       {aberto && (
         <div
@@ -325,9 +325,9 @@ export function DockOperacao({ estado, expandirNoHover = true, aoNavegar }: Prop
 
       <div
         onMouseEnter={aoEntrarMouse}
-        className="max-w-[1600px] mx-auto px-3 sm:px-5 h-10 flex items-center justify-between gap-2 text-xs"
+        className="max-w-[1600px] mx-auto px-3 sm:px-5 h-9 flex items-center justify-between gap-2 text-[11px]"
       >
-        <div className="flex items-center gap-2 sm:gap-3 overflow-x-auto vitral-scroll">
+        <div className="flex items-center gap-2 sm:gap-2.5 overflow-x-auto vitral-scroll">
           <button
             type="button"
             onClick={() => {
@@ -335,26 +335,15 @@ export function DockOperacao({ estado, expandirNoHover = true, aoNavegar }: Prop
               setFixadoAberto(true);
               setAberto(true);
             }}
-            className="vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-v-card border border-v-subtle hover:border-v-accent-dim whitespace-nowrap"
+            className="vitral-focus inline-flex items-center gap-1.5 text-v-ivory hover:text-v-accent whitespace-nowrap transition-colors"
           >
-            <span className={`w-2 h-2 rounded-full ${ativos.length > 0 ? 'bg-v-ok v-pulse-dot' : 'bg-v-accent'}`} />
-            <span className="text-v-ivory">
+            <span className={`w-1.5 h-1.5 rounded-full ${ativos.length > 0 ? 'bg-v-ok v-pulse-dot' : 'bg-v-accent'}`} />
+            <span>
               {ativos.length > 0 ? `${ativos.length} ativo(s): ${ativos.map(a => a.nome).join(', ')}` : 'Frota em espera'}
             </span>
           </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              setAba('revisao');
-              setFixadoAberto(true);
-              setAberto(true);
-            }}
-            className="vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-v-card border border-v-subtle hover:border-v-accent-dim whitespace-nowrap"
-          >
-            <span className="font-mono-vitral text-v-accent">{pendentesRevisao.length}</span>
-            <span className="text-v-muted">para revisão</span>
-          </button>
+          <span className="hidden sm:inline text-v-dim">·</span>
 
           <button
             type="button"
@@ -363,14 +352,30 @@ export function DockOperacao({ estado, expandirNoHover = true, aoNavegar }: Prop
               setFixadoAberto(true);
               setAberto(true);
             }}
-            className="vitral-focus hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-v-card border border-v-subtle hover:border-v-accent-dim whitespace-nowrap font-mono-vitral"
+            className="vitral-focus hidden sm:inline-flex items-center gap-1 font-mono-vitral text-v-muted hover:text-v-ivory whitespace-nowrap transition-colors"
           >
-            <span className="text-v-dim">Hoje:</span>
-            <span className="text-v-accent">
-              {formatarTokensCurtos(entradaHoje)} in / {formatarTokensCurtos(saidaHoje)} out
-            </span>
+            <span>{formatarTokensCurtos(entradaHoje)} in</span>
             <span className="text-v-ok">({cachePctGeral}% cache)</span>
           </button>
+
+          <span className="text-v-dim">·</span>
+
+          <button
+            type="button"
+            onClick={() => {
+              setAba('revisao');
+              setFixadoAberto(true);
+              setAberto(true);
+            }}
+            className={`vitral-focus inline-flex items-center gap-1 whitespace-nowrap transition-colors ${
+              pendentesRevisao.length > 0 ? 'text-v-accent font-medium hover:underline' : 'text-v-dim hover:text-v-ivory'
+            }`}
+          >
+            <span className="font-mono-vitral">{pendentesRevisao.length}</span>
+            <span>p/ revisão</span>
+          </button>
+
+          <span className="hidden md:inline text-v-dim">·</span>
 
           <button
             type="button"
@@ -379,7 +384,7 @@ export function DockOperacao({ estado, expandirNoHover = true, aoNavegar }: Prop
               setFixadoAberto(true);
               setAberto(true);
             }}
-            className="vitral-focus hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-v-card border border-v-subtle hover:border-v-accent-dim whitespace-nowrap text-v-muted"
+            className="vitral-focus hidden md:inline-flex items-center text-v-dim hover:text-v-ivory whitespace-nowrap transition-colors"
           >
             <span>Timeline &amp; Métricas</span>
           </button>
@@ -395,7 +400,7 @@ export function DockOperacao({ estado, expandirNoHover = true, aoNavegar }: Prop
               setAberto(true);
             }
           }}
-          className="vitral-focus px-2.5 py-1 rounded border border-v-accent-dim/70 bg-v-elev text-v-accent shrink-0"
+          className="vitral-focus px-2 py-0.5 rounded border border-v-subtle hover:border-v-accent-dim text-v-muted hover:text-v-accent shrink-0 transition-colors"
         >
           {aberto ? 'Recolher ↓' : 'Dock ↑'}
         </button>
