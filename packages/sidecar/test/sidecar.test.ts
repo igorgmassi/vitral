@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import { anexarProjeto, despacharOrdem, pedirAprovacao, registrarNo } from '@vitral/core';
+import { anexarProjeto, calibrarModeloNo, despacharOrdem, pedirAprovacao, registrarNo } from '@vitral/core';
 import { iniciarServidorSidecar, type InstanciaSidecar } from '../src/index.js';
 
 describe('@vitral/sidecar', () => {
@@ -182,5 +182,82 @@ describe('@vitral/sidecar', () => {
       body: JSON.stringify({ projeto: 'cors-demo', assunto: 'Tentativa externa' }),
     });
     assert.equal(extPost.status, 403);
+  });
+
+  it('preserva modelo configurado vs modeloDetectado e aceita POST /api/nos/esforco-lote', async () => {
+    anexarProjeto({ caminhoRaiz: repoTemp, nome: 'Esforco Sc Demo' });
+    const convId = 'bbbb1234-5678-90ef-1111-222233334444';
+    registrarNo('esforco-sc-demo', {
+      id: 'time-a',
+      nome: 'Time A',
+      conversationId: convId,
+      modelo: 'Carbon High',
+    });
+    calibrarModeloNo('esforco-sc-demo', 'time-a', 'Carbon High');
+
+    const logDir = join(brainTemp, convId, '.system_generated', 'logs');
+    mkdirSync(logDir, { recursive: true });
+    writeFileSync(
+      join(logDir, 'transcript.jsonl'),
+      `${JSON.stringify({
+        type: 'PLANNER_RESPONSE',
+        created_at: new Date().toISOString(),
+        model: 'gemini-4-hydrogen-low',
+        content: 'Executando entrega',
+        input_tokens: 100,
+        output_tokens: 20,
+      })}\n`,
+      'utf8',
+    );
+
+    delete process.env.ANTIGRAVITY_SIDECAR_UI_TOKEN;
+    srv = await iniciarServidorSidecar({ porta: 0, brainDirs: [brainTemp] });
+
+    const st1 = (await (await fetch(`${srv.endereco}/api/estado?projeto=esforco-sc-demo`)).json()) as {
+      estado: {
+        registro: {
+          nos: Array<{
+            id: string;
+            modelo: string;
+            modeloDetectado?: string;
+            esforco?: string;
+            divergenciaModelo?: boolean;
+          }>;
+        };
+      };
+    };
+    const no1 = st1.estado.registro.nos.find(n => n.id === 'time-a');
+    assert.ok(no1);
+    assert.equal(no1.modelo, 'Carbon High');
+    assert.equal(no1.modeloDetectado, 'Hydrogen Low');
+    assert.equal(no1.esforco, 'high');
+    assert.equal(no1.divergenciaModelo, true);
+
+    const loteResp = await fetch(`${srv.endereco}/api/nos/esforco-lote`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        projeto: 'esforco-sc-demo',
+        perfilId: 'economico',
+        alteracoesNos: [{ noId: 'time-a', modelo: 'Hydrogen Low' }],
+        esforcoWorkers: { planejador: 'Carbon Medium' },
+        publicarNoMural: true,
+      }),
+    });
+    assert.equal(loteResp.status, 200);
+
+    const st2 = (await (await fetch(`${srv.endereco}/api/estado?projeto=esforco-sc-demo`)).json()) as {
+      estado: {
+        registro: {
+          nos: Array<{ id: string; modelo: string; divergenciaModelo?: boolean }>;
+        };
+        preferencias?: { perfilEsforcoAtivo?: string; esforcoWorkers?: Record<string, string> };
+      };
+    };
+    const no2 = st2.estado.registro.nos.find(n => n.id === 'time-a');
+    assert.equal(no2?.modelo, 'Hydrogen Low');
+    assert.equal(Boolean(no2?.divergenciaModelo), false);
+    assert.equal(st2.estado.preferencias?.perfilEsforcoAtivo, 'economico');
+    assert.equal(st2.estado.preferencias?.esforcoWorkers?.planejador, 'Carbon Medium');
   });
 });

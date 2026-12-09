@@ -549,6 +549,13 @@ export function lerPreferenciasProjeto(slug: string): PreferenciasOperador {
   return {
     favoritos: Array.isArray(raw.favoritos) ? raw.favoritos : [],
     ordensRevisadas: raw.ordensRevisadas && typeof raw.ordensRevisadas === 'object' ? raw.ordensRevisadas : {},
+    ...(typeof raw.perfilEsforcoAtivo === 'string' && raw.perfilEsforcoAtivo
+      ? { perfilEsforcoAtivo: raw.perfilEsforcoAtivo }
+      : {}),
+    ...(raw.esforcoWorkers && typeof raw.esforcoWorkers === 'object'
+      ? { esforcoWorkers: raw.esforcoWorkers }
+      : {}),
+    ...(Array.isArray(raw.perfisCustom) ? { perfisCustom: raw.perfisCustom } : {}),
   };
 }
 
@@ -790,11 +797,135 @@ export function calibrarModeloNo(slug: string, noId: string, modelo: string): No
       encontrado = true;
     }
   }
+  const nucleos = Array.isArray(raw.nucleos) ? (raw.nucleos as Array<Record<string, unknown>>) : [];
+  for (const n of nucleos) {
+    if (String(n.id ?? '') === noId) {
+      n.modelo = modeloLimpo;
+      n.atualizadoEm = ts;
+      n.ultimaAtividade = ts;
+      encontrado = true;
+    }
+  }
   if (!encontrado) throw new Error(`Nó não encontrado: ${noId}`);
   gravarJson(fed.registroTimes, raw);
   const normalizado = normalizarRegistroTimes(raw).nos.find(n => n.id === noId);
   if (!normalizado) throw new Error(`Nó não encontrado após gravação: ${noId}`);
   return normalizado;
+}
+
+export function calibrarEsforcoEmLote(
+  slug: string,
+  opcoes: {
+    perfilId?: string;
+    alteracoesNos: Array<{ noId: string; modelo: string }>;
+    esforcoWorkers?: Record<string, string>;
+    publicarNoMural?: boolean;
+    perfisCustom?: PreferenciasOperador['perfisCustom'];
+  },
+): {
+  atualizados: Array<{ id: string; nome: string; de: string; para: string }>;
+  preferencias: PreferenciasOperador;
+  mensagemMuralId?: string;
+} {
+  const fed = resolverBaseFederacao(slug);
+  const caminhos = obterCaminhosProjeto(slug);
+  const raw = lerJson<Record<string, unknown>>(fed.registroTimes, {
+    versaoProtocolo: '2.0',
+    ultimaVersaoRegras: 'v1',
+    nos: [],
+  });
+  const ts = agoraIso();
+  const atualizados: Array<{ id: string; nome: string; de: string; para: string }> = [];
+
+  for (const item of opcoes.alteracoesNos) {
+    const noId = item.noId.trim();
+    const modeloNovo = sanitizarTexto(item.modelo.trim(), 60);
+    if (!noId || !modeloNovo) continue;
+
+    if (Array.isArray(raw.nos)) {
+      const nos = raw.nos as NoEquipe[];
+      const alvo = nos.find(n => n.id === noId);
+      if (alvo) {
+        const ant = alvo.modelo;
+        alvo.modelo = modeloNovo;
+        alvo.ultimaAtividade = ts;
+        atualizados.push({ id: alvo.id, nome: alvo.nome, de: ant, para: modeloNovo });
+      }
+      continue;
+    }
+
+    if (raw.orquestrador && typeof raw.orquestrador === 'object') {
+      const orq = raw.orquestrador as Record<string, unknown>;
+      if (String(orq.id ?? 'orquestrador') === noId) {
+        const ant = String(orq.modelo ?? '-');
+        orq.modelo = modeloNovo;
+        orq.atualizadoEm = ts;
+        orq.ultimaAtividade = ts;
+        atualizados.push({
+          id: noId,
+          nome: String(orq.nome ?? 'Orquestrador Central'),
+          de: ant,
+          para: modeloNovo,
+        });
+        continue;
+      }
+    }
+
+    const times = Array.isArray(raw.times) ? (raw.times as Array<Record<string, unknown>>) : [];
+    const nucleos = Array.isArray(raw.nucleos) ? (raw.nucleos as Array<Record<string, unknown>>) : [];
+    for (const reg of [...times, ...nucleos]) {
+      if (String(reg.id ?? '') === noId) {
+        const ant = String(reg.modelo ?? '-');
+        reg.modelo = modeloNovo;
+        reg.atualizadoEm = ts;
+        reg.ultimaAtividade = ts;
+        atualizados.push({
+          id: noId,
+          nome: String(reg.nome ?? noId),
+          de: ant,
+          para: modeloNovo,
+        });
+      }
+    }
+  }
+
+  if (atualizados.length > 0) {
+    gravarJson(fed.registroTimes, raw);
+  }
+
+  const prefs = lerPreferenciasProjeto(slug);
+  if (opcoes.perfilId !== undefined) {
+    prefs.perfilEsforcoAtivo = opcoes.perfilId || undefined;
+  }
+  if (opcoes.esforcoWorkers !== undefined) {
+    prefs.esforcoWorkers = opcoes.esforcoWorkers;
+  }
+  if (opcoes.perfisCustom !== undefined) {
+    prefs.perfisCustom = opcoes.perfisCustom;
+  }
+  gravarJson(caminhos.preferencias, prefs);
+
+  let mensagemMuralId: string | undefined;
+  if (opcoes.publicarNoMural) {
+    const partes = atualizados.map(a => `${a.nome}: ${a.para}`);
+    const partesWorkers = Object.entries(opcoes.esforcoWorkers ?? {}).map(([w, m]) => `@${w}: ${m}`);
+    const resumoAlvos = [...partes, ...partesWorkers].slice(0, 8).join(' | ');
+    const perfilTxt = opcoes.perfilId ? `Perfil ${opcoes.perfilId}` : 'Ajuste personalizado';
+    const msg = enviarMensagemMural(slug, {
+      de: 'orquestrador',
+      para: 'todos',
+      tipo: 'COORDENACAO',
+      assunto: `Esforço calibrado (${perfilTxt})${resumoAlvos ? `: ${resumoAlvos}` : ''}`,
+      corpo: [
+        `Calibração de esforço aplicada em ${ts}.`,
+        partes.length > 0 ? `\nAgentes: ${partes.join(', ')}` : '',
+        partesWorkers.length > 0 ? `\nSwarm alvo: ${partesWorkers.join(', ')}` : '',
+      ].join(''),
+    });
+    mensagemMuralId = msg.id;
+  }
+
+  return { atualizados, preferencias: prefs, ...(mensagemMuralId ? { mensagemMuralId } : {}) };
 }
 
 export interface DadosDespachoOrdem {

@@ -38,9 +38,22 @@ export interface FavoritoProjeto {
   criadoEm: string;
 }
 
+export type NivelEsforco = 'low' | 'medium' | 'high' | 'xhigh';
+
+export interface PerfilEsforcoCustom {
+  id: string;
+  nome: string;
+  descricao: string;
+  porNo: Record<string, string>;
+  porWorker?: Record<string, string>;
+}
+
 export interface PreferenciasOperador {
   favoritos: FavoritoProjeto[];
   ordensRevisadas: Record<string, string>;
+  perfilEsforcoAtivo?: string;
+  esforcoWorkers?: Record<string, string>;
+  perfisCustom?: PerfilEsforcoCustom[];
 }
 
 export interface EntradaIndiceProjeto {
@@ -62,6 +75,9 @@ export interface NoEquipe {
   prefixoWorktree: string;
   estado: 'RUNNING' | 'IDLE' | 'BLOCKED' | 'OFFLINE';
   modelo: string;
+  modeloDetectado?: string;
+  esforco?: NivelEsforco;
+  divergenciaModelo?: boolean;
   complexidade: 'baixa' | 'media' | 'alta';
   ordemAtual: string | null;
   faseAtual: string;
@@ -146,6 +162,7 @@ export interface SwarmWorker {
   estado: 'working' | 'waiting' | 'stopped' | 'killed';
   workspace: string;
   modelo: string;
+  modeloCurto?: string;
   foco: string;
   ultimaAtividade: string;
 }

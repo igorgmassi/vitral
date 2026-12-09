@@ -2,6 +2,7 @@ import { closeSync, existsSync, fstatSync, openSync, readdirSync, readFileSync, 
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import {
+  formatarNomeModeloCurto,
   horaCurta,
   sanitizarTexto,
   type EstadoWorkerSwarm,
@@ -302,12 +303,15 @@ export function descobrirSwarmsAtivos(opcoes?: {
       const workerConvId = meta.conversation_id ?? '';
       const lerFoco = situacao !== 'encerrado' && (estado === 'working' || estado === 'waiting');
       const foco = (lerFoco ? lerFocoTranscript(cand.brainDir, workerConvId) : '') || `Estado atual: ${estado}`;
+      const rawModelo = meta.model ?? 'inherit';
       workers.push({
         id: nome,
         papel: meta.role ?? 'worker',
         estado,
         workspace: meta.workspace_mode ?? meta.workspace ?? 'inherit',
-        modelo: meta.model ?? 'inherit',
+        modelo: rawModelo,
+        modeloCurto:
+          rawModelo === 'inherit' ? 'inherit' : formatarNomeModeloCurto(rawModelo),
         foco,
         conversationId: workerConvId,
         ultimaAtividade: meta.updated_at ? horaCurta(meta.updated_at) : 'agora',

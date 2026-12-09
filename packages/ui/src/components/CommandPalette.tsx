@@ -37,6 +37,7 @@ interface Props {
   aoAbrirFavorito: (fav: FavoritoProjeto) => void;
   aoSelecionarProjeto: (slug: string) => void;
   aoAbrirCustomizacao: () => void;
+  aoAbrirPerfisEsforco?: () => void;
   aoAbrirAttach: () => void;
   aoAbrirFontes: () => void;
   aoAlterarCustomizacao: (parcial: Partial<ConfigCustomizacao>) => void;
@@ -57,6 +58,7 @@ export function CommandPalette({
   aoAbrirFavorito,
   aoSelecionarProjeto,
   aoAbrirCustomizacao,
+  aoAbrirPerfisEsforco,
   aoAbrirAttach,
   aoAbrirFontes,
   aoAlterarCustomizacao,
@@ -176,6 +178,15 @@ export function CommandPalette({
     );
 
     if (estado) {
+      if (aoAbrirPerfisEsforco) {
+        lista.push({
+          id: 'acao:perfis-esforco',
+          categoria: 'Ação',
+          titulo: 'Perfis de Esforço & Modelos dos Agentes',
+          subtitulo: 'Ajustar Low/Medium/High/XHigh em lote ou por agente',
+          executar: aoAbrirPerfisEsforco,
+        });
+      }
       lista.push({
         id: 'acao:fontes',
         categoria: 'Ação',
@@ -248,6 +259,7 @@ export function CommandPalette({
     customizacao.modoNavegacao,
     aoSelecionarVisao,
     aoAbrirCustomizacao,
+    aoAbrirPerfisEsforco,
     aoAlterarCustomizacao,
     aoAbrirAttach,
     aoAbrirFontes,

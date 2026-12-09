@@ -11,6 +11,7 @@ import {
   atualizarOrdem,
   avaliarGcWorktrees,
   calcularTelemetriaOrdens,
+  calibrarEsforcoEmLote,
   calibrarModeloNo,
   carregarEstadoProjeto,
   coletarRadarGitProjeto,
@@ -22,6 +23,7 @@ import {
   enfileirarEventoTransporte,
   enviarMensagemMural,
   executarWatchdog,
+  extrairFamiliaEsforco,
   formatarNomeModeloCurto,
   lerDiffGitSeguro,
   lerDocumentoSeguro,
@@ -518,5 +520,37 @@ describe('@vitral/core', () => {
     } finally {
       rmSync(wtRoot, { recursive: true, force: true });
     }
+  });
+
+  it('normaliza familia e esforco e executa calibrarEsforcoEmLote com preferencias e mural', () => {
+    const info1 = extrairFamiliaEsforco('gemini-4-hydrogen-low');
+    assert.equal(info1.familia, 'Hydrogen');
+    assert.equal(info1.esforco, 'low');
+    assert.equal(info1.curto, 'Hydrogen Low');
+
+    const info2 = extrairFamiliaEsforco('Neon XHigh');
+    assert.equal(info2.familia, 'Neon');
+    assert.equal(info2.esforco, 'xhigh');
+    assert.equal(info2.slug, 'gemini-4-neon-xhigh');
+
+    anexarProjeto({ caminhoRaiz: repoTemp, nome: 'Esforco Demo', timesPadrao: 2 });
+    const res = calibrarEsforcoEmLote('esforco-demo', {
+      perfilId: 'balanceado',
+      alteracoesNos: [
+        { noId: 'orquestrador', modelo: 'Neon High' },
+        { noId: 'time-a', modelo: 'Carbon High' },
+      ],
+      esforcoWorkers: { planejador: 'Neon High', 'dev-backend': 'Carbon High' },
+      publicarNoMural: true,
+    });
+
+    assert.equal(res.atualizados.length, 2);
+    assert.ok(res.mensagemMuralId);
+    const estado = carregarEstadoProjeto('esforco-demo');
+    assert.equal(estado.registro.nos.find(n => n.id === 'orquestrador')?.modelo, 'Neon High');
+    assert.equal(estado.registro.nos.find(n => n.id === 'time-a')?.modelo, 'Carbon High');
+    assert.equal(estado.preferencias?.perfilEsforcoAtivo, 'balanceado');
+    assert.equal(estado.preferencias?.esforcoWorkers?.planejador, 'Neon High');
+    assert.equal(estado.mural.some(m => m.id === res.mensagemMuralId), true);
   });
 });

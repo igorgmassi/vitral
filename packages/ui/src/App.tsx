@@ -12,6 +12,7 @@ import { FontesModal } from './components/FontesModal';
 import { GitRadarView } from './components/GitRadarView';
 import { MuralView } from './components/MuralView';
 import { OrdensView } from './components/OrdensView';
+import { PerfisEsforcoModal } from './components/PerfisEsforcoModal';
 import { RevisaoView } from './components/RevisaoView';
 import { SwarmView } from './components/SwarmView';
 import { TorreView } from './components/TorreView';
@@ -141,6 +142,7 @@ export function App() {
   const [buscaProjeto, setBuscaProjeto] = useState('');
   const [attachAberto, setAttachAberto] = useState(false);
   const [fontesAberto, setFontesAberto] = useState(false);
+  const [perfisEsforcoAberto, setPerfisEsforcoAberto] = useState(false);
   const [customizacaoAberta, setCustomizacaoAberta] = useState(false);
   const [docPopupFav, setDocPopupFav] = useState<FavoritoProjeto | null>(null);
   const [sinoAberto, setSinoAberto] = useState(false);
@@ -224,6 +226,7 @@ export function App() {
         setFavHoverAberto(false);
         setAttachAberto(false);
         setFontesAberto(false);
+        setPerfisEsforcoAberto(false);
         setSinoAberto(false);
         setCustomizacaoAberta(false);
         setDocPopupFav(null);
@@ -1019,6 +1022,7 @@ export function App() {
             swarms={swarms}
             customizacao={customizacao}
             aoAlterarCustomizacao={atualizarCustomizacao}
+            aoAbrirPerfisEsforco={() => setPerfisEsforcoAberto(true)}
             focarNoId={focarNoId}
             aoConsumirFocoNo={() => setFocarNoId(null)}
             aoNavegar={(v, extra) => {
@@ -1125,6 +1129,7 @@ export function App() {
         aoAbrirFavorito={abrirFavorito}
         aoSelecionarProjeto={trocarProjeto}
         aoAbrirCustomizacao={() => setCustomizacaoAberta(true)}
+        aoAbrirPerfisEsforco={() => setPerfisEsforcoAberto(true)}
         aoAbrirAttach={() => setAttachAberto(true)}
         aoAbrirFontes={() => setFontesAberto(true)}
         aoAlterarCustomizacao={atualizarCustomizacao}
@@ -1143,6 +1148,17 @@ export function App() {
           slugProjeto={estado.manifesto.projeto.slug}
           fontesAtuais={estado.manifesto.fontesExternas}
           aoFechar={() => setFontesAberto(false)}
+          aoNotificar={notificar}
+          aoAtualizar={() => carregar(estado.manifesto.projeto.slug)}
+        />
+      )}
+
+      {estado && (
+        <PerfisEsforcoModal
+          aberto={perfisEsforcoAberto}
+          estado={estado}
+          swarms={swarms}
+          aoFechar={() => setPerfisEsforcoAberto(false)}
           aoNotificar={notificar}
           aoAtualizar={() => carregar(estado.manifesto.projeto.slug)}
         />

@@ -8,6 +8,7 @@ import {
   alternarFavoritoProjeto,
   alternarOrdemRevisada,
   anexarProjeto,
+  calibrarEsforcoEmLote,
   calibrarModeloNo,
   carregarEstadoProjeto,
   carregarManifestoProjeto,
@@ -17,6 +18,8 @@ import {
   definirProjetoAtivo,
   detectarProjeto,
   enviarMensagemMural,
+  extrairFamiliaEsforco,
+  formatarNomeModeloCurto,
   lerConfiguracaoGlobal,
   lerDiffGitSeguroAsync,
   lerDocumentoSeguro,
@@ -248,10 +251,15 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
           const workersAtivos = sw ? sw.workers.filter(w => w.estado === 'working') : [];
 
           if (!cid) {
+            const cfgBruto = no.modelo?.trim() && no.modelo.trim() !== '-' ? no.modelo.trim() : '';
+            const modeloFinal = cfgBruto ? formatarNomeModeloCurto(cfgBruto) : '-';
+            const infoEsforco = extrairFamiliaEsforco(modeloFinal);
             if (workersAtivos.length > 0) {
               const w = workersAtivos[0];
               return {
                 ...no,
+                modelo: modeloFinal,
+                ...(infoEsforco.esforco ? { esforco: infoEsforco.esforco } : {}),
                 estado: 'RUNNING' as const,
                 fonteEstadoVivo: 'swarm' as const,
                 atividadeAtual: `Swarm: @${w.id}${w.foco ? ` — ${w.foco}` : ''}`,
@@ -260,6 +268,8 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
             }
             return {
               ...no,
+              modelo: modeloFinal,
+              ...(infoEsforco.esforco ? { esforco: infoEsforco.esforco } : {}),
               fonteEstadoVivo: 'registro' as const,
               atividadeAtual: no.resumo,
             };
@@ -292,10 +302,25 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
               ? `Swarm: @${workersAtivos[0].id}${workersAtivos[0].foco ? ` — ${workersAtivos[0].foco}` : ''}`
               : tel?.atividadeAtual || no.resumo;
 
+          const cfgBruto = no.modelo?.trim() && no.modelo.trim() !== '-' ? no.modelo.trim() : '';
+          const modeloConfigurado = cfgBruto ? formatarNomeModeloCurto(cfgBruto) : '';
+          const modeloDetectado = tel?.modelo ? formatarNomeModeloCurto(tel.modelo) : '';
+          const modeloFinal = modeloConfigurado || modeloDetectado || '-';
+          const divergenciaModelo = Boolean(
+            modeloConfigurado &&
+              modeloDetectado &&
+              extrairFamiliaEsforco(modeloConfigurado).curto.toLowerCase() !==
+                extrairFamiliaEsforco(modeloDetectado).curto.toLowerCase(),
+          );
+          const infoEsforco = extrairFamiliaEsforco(modeloFinal);
+
           return {
             ...no,
             estado: estadoReal,
-            modelo: tel?.modelo || no.modelo,
+            modelo: modeloFinal,
+            ...(modeloDetectado ? { modeloDetectado } : {}),
+            ...(infoEsforco.esforco ? { esforco: infoEsforco.esforco } : {}),
+            ...(divergenciaModelo ? { divergenciaModelo: true } : {}),
             ultimaAtividade: escolherTimestampMaisRecente(
               no.ultimaAtividade,
               live.updateTime,
@@ -658,6 +683,28 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
           invalidarCacheSnapshot();
           await transmitirSse();
           responderJson(res, 200, { ok: true, no });
+          return;
+        }
+
+        if (caminho === '/api/nos/esforco-lote') {
+          const body = await lerCorpoJson<{
+            projeto: string;
+            perfilId?: string;
+            alteracoesNos: Array<{ noId: string; modelo: string }>;
+            esforcoWorkers?: Record<string, string>;
+            publicarNoMural?: boolean;
+            perfisCustom?: PreferenciasOperador['perfisCustom'];
+          }>(req);
+          const resultado = calibrarEsforcoEmLote(body.projeto, {
+            perfilId: body.perfilId,
+            alteracoesNos: Array.isArray(body.alteracoesNos) ? body.alteracoesNos : [],
+            esforcoWorkers: body.esforcoWorkers,
+            publicarNoMural: Boolean(body.publicarNoMural),
+            perfisCustom: body.perfisCustom,
+          });
+          invalidarCacheSnapshot();
+          await transmitirSse();
+          responderJson(res, 200, { ok: true, ...resultado });
           return;
         }
 

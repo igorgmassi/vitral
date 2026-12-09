@@ -7,7 +7,15 @@ import {
   type PointerEvent as ReactPointerEvent,
   type WheelEvent as ReactWheelEvent,
 } from 'react';
-import { MODELOS_DISPONIVEIS, calibrarModeloNoApi, confirmarSyncApi } from '../api';
+import {
+  FAMILIAS_MODELO,
+  NIVEIS_ESFORCO,
+  calibrarEsforcoLoteApi,
+  calibrarModeloNoApi,
+  confirmarSyncApi,
+  montarNomeModelo,
+  parsearModeloEsforco,
+} from '../api';
 import type { ConfigCustomizacao, ModoSwarmTorre } from '../customizacao';
 import { formatarTokensCurtos } from '../notificacoes';
 import type { EstadoProjetoCompleto, NoEquipe, SwarmEnxame, SwarmWorker, VisaoAtiva } from '../types';
@@ -17,6 +25,7 @@ interface Props {
   swarms: SwarmEnxame[];
   customizacao: ConfigCustomizacao;
   aoAlterarCustomizacao: (parcial: Partial<ConfigCustomizacao>) => void;
+  aoAbrirPerfisEsforco: () => void;
   focarNoId?: string | null;
   aoConsumirFocoNo?: () => void;
   aoNavegar: (visao: VisaoAtiva, extra?: { swarmId?: string }) => void;
@@ -221,6 +230,7 @@ export function TorreView({
   swarms,
   customizacao,
   aoAlterarCustomizacao,
+  aoAbrirPerfisEsforco,
   focarNoId,
   aoConsumirFocoNo,
   aoNavegar,
@@ -256,39 +266,38 @@ export function TorreView({
   const nucleos = nos.filter(n => n.tipo === 'nucleo');
   const laterais = [...times, ...nucleos];
 
+  const swarmsDoProjeto = useMemo(
+    () =>
+      swarms.filter(s =>
+        nos.some(
+          n =>
+            (n.swarmId && s.id === n.swarmId) ||
+            (n.conversationId && s.id === n.conversationId) ||
+            s.timeIdVinculado === n.id,
+        ),
+      ),
+    [swarms, nos],
+  );
+
   const swarmsExibidos = useMemo(() => {
-    if (swarms.length > 0) return swarms;
+    if (swarmsDoProjeto.length > 0) return swarmsDoProjeto;
     if (previaSwarmAtiva) {
       return [criarSwarmPrevia(times[0]?.id ?? orq?.id ?? 'orquestrador')];
     }
     return [];
-  }, [swarms, previaSwarmAtiva, times, orq]);
+  }, [swarmsDoProjeto, previaSwarmAtiva, times, orq]);
 
-  const ehPreviaDemo = swarms.length === 0 && previaSwarmAtiva;
+  const ehPreviaDemo = swarmsDoProjeto.length === 0 && previaSwarmAtiva;
 
   const swarmDoNo = useCallback(
-    (no: NoEquipe): SwarmEnxame | undefined => {
-      const direto = swarmsExibidos.find(
+    (no: NoEquipe): SwarmEnxame | undefined =>
+      swarmsExibidos.find(
         s =>
           (no.swarmId && s.id === no.swarmId) ||
           (no.conversationId && s.id === no.conversationId) ||
           s.timeIdVinculado === no.id,
-      );
-      if (direto) return direto;
-      if (no.tipo === 'orquestrador') {
-        return swarmsExibidos.find(
-          s =>
-            !times.some(
-              t =>
-                (t.swarmId && s.id === t.swarmId) ||
-                (t.conversationId && s.id === t.conversationId) ||
-                s.timeIdVinculado === t.id,
-            ),
-        );
-      }
-      return undefined;
-    },
-    [swarmsExibidos, times],
+      ),
+    [swarmsExibidos],
   );
 
   const selected = nos.find(n => n.id === selectedId) ?? nos[0];
@@ -548,6 +557,22 @@ export function TorreView({
     }
   }
 
+  async function trocarEsforcoWorker(workerId: string, modelo: string) {
+    try {
+      const atual = estado.preferencias?.esforcoWorkers ?? {};
+      await calibrarEsforcoLoteApi({
+        projeto: estado.manifesto.projeto.slug,
+        alteracoesNos: [],
+        esforcoWorkers: { ...atual, [workerId]: modelo },
+        publicarNoMural: false,
+      });
+      aoNotificar(`Esforço alvo de @${workerId} definido para ${modelo}`);
+      aoAtualizar();
+    } catch (e) {
+      aoNotificar(`Erro ao calibrar worker: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
   async function sincronizarNo(noId: string) {
     try {
       const res = await confirmarSyncApi(estado.manifesto.projeto.slug, noId);
@@ -665,6 +690,19 @@ export function TorreView({
                 <span className="text-v-muted">Ordens ativas</span>
               </button>
 
+              <button
+                type="button"
+                onClick={aoAbrirPerfisEsforco}
+                className="vitral-focus px-3 py-1.5 rounded-full border border-v-accent-dim/70 bg-v-elev/90 backdrop-blur text-xs text-v-accent hover:border-v-accent flex items-center gap-1.5"
+              >
+                <span>Perfis de Esforço</span>
+                {estado.preferencias?.perfilEsforcoAtivo && (
+                  <span className="font-mono-vitral text-[10px] px-1.5 rounded bg-v-card text-v-muted">
+                    {estado.preferencias.perfilEsforcoAtivo}
+                  </span>
+                )}
+              </button>
+
               {swarmsExibidos.length > 0 && (
                 <button
                   type="button"
@@ -739,7 +777,7 @@ export function TorreView({
               ))}
             </div>
 
-            {swarms.length === 0 && (
+            {swarmsDoProjeto.length === 0 && (
               <button
                 type="button"
                 onClick={() => setPreviaSwarmAtiva(v => !v)}
@@ -992,9 +1030,14 @@ export function TorreView({
                     </span>
                   </div>
 
-                  <div className="mt-2 flex items-center justify-between font-mono-vitral text-xs text-v-muted">
-                    <span>{orq.modelo}</span>
-                    <span>
+                  <div className="mt-2 flex items-center justify-between gap-2 font-mono-vitral text-xs text-v-muted">
+                    <span className="truncate">
+                      {orq.modelo}
+                      {orq.divergenciaModelo && orq.modeloDetectado && (
+                        <span className="text-[10px] text-v-err ml-1">(real: {orq.modeloDetectado})</span>
+                      )}
+                    </span>
+                    <span className="shrink-0">
                       {orq.syncRegras} · {formatarHoraCurta(orq.ultimaAtividade)}
                     </span>
                   </div>
@@ -1119,7 +1162,12 @@ export function TorreView({
                 </div>
 
                 <div className="mt-1.5 flex items-center justify-between gap-2 font-mono-vitral text-[11px] text-v-muted">
-                  <span className="truncate">{no.modelo}</span>
+                  <span className="truncate">
+                    {no.modelo}
+                    {no.divergenciaModelo && no.modeloDetectado && (
+                      <span className="text-[10px] text-v-err ml-1">(real: {no.modeloDetectado})</span>
+                    )}
+                  </span>
                   <div className="flex items-center gap-1.5 shrink-0">
                     {no.ordemAtual && (
                       <span className="px-1.5 py-0.5 rounded bg-v-bg border border-v-border text-v-accent">
@@ -1201,7 +1249,7 @@ export function TorreView({
                       key={`sat-${key}`}
                       type="button"
                       data-vitral-node="true"
-                      title={`${w.papel} · ${w.modelo} · ${w.foco || w.estado}`}
+                      title={`${w.papel} · ${w.modeloCurto || w.modelo} · ${w.foco || w.estado}`}
                       onClick={e => {
                         e.stopPropagation();
                         selecionarWorkerNaTorre(no.id, w.id);
@@ -1274,7 +1322,7 @@ export function TorreView({
                           <span className={`w-2 h-2 rounded-full shrink-0 ${classeDotWorker(w.estado)}`} />
                           <span className="truncate">@{w.id}</span>
                         </span>
-                        <span className="text-[10px] text-v-dim shrink-0">{w.modelo}</span>
+                        <span className="text-[10px] text-v-dim shrink-0">{w.modeloCurto || w.modelo}</span>
                       </div>
                       <div className="text-[10px] text-v-muted truncate mt-0.5">
                         {w.foco || w.papel}
@@ -1346,7 +1394,7 @@ export function TorreView({
                             >
                               <span className={`w-1.5 h-1.5 rounded-full ${classeDotWorker(w.estado)}`} />
                               <span>@{w.id}</span>
-                              <span className="text-v-dim">{w.modelo}</span>
+                              <span className="text-v-dim">{w.modeloCurto || w.modelo}</span>
                             </button>
                           ))}
                       </div>
@@ -1523,24 +1571,84 @@ export function TorreView({
             </div>
           </div>
 
-          {workerDestacado && (
-            <div className="p-3 rounded-md bg-v-elev border border-v-accent space-y-1.5 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono-vitral font-semibold text-v-accent">
-                  Worker @{workerDestacado.id}
-                </span>
-                <span className="font-mono-vitral text-[11px] text-v-ok">{workerDestacado.estado}</span>
+          {workerDestacado && (() => {
+            const modeloAlvo = estado.preferencias?.esforcoWorkers?.[workerDestacado.id];
+            const modeloRef = modeloAlvo || workerDestacado.modeloCurto || workerDestacado.modelo;
+            const parsedW = parsearModeloEsforco(modeloRef);
+            const slugSw = `gemini-4-${parsedW.familia.toLowerCase()}-${parsedW.esforco.toLowerCase()}`;
+            return (
+              <div className="p-3 rounded-md bg-v-elev border border-v-accent space-y-2 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono-vitral font-semibold text-v-accent">
+                    Worker @{workerDestacado.id}
+                  </span>
+                  <span className="font-mono-vitral text-[11px] text-v-ok">{workerDestacado.estado}</span>
+                </div>
+                <div className="text-v-soft">{workerDestacado.papel}</div>
+                <div className="text-v-ivory leading-snug">
+                  {workerDestacado.foco || 'Sem foco específico registrado.'}
+                </div>
+                <div className="flex items-center justify-between text-[11px] font-mono-vitral text-v-dim pt-1 border-t border-v-subtle">
+                  <span>Atual: {workerDestacado.modeloCurto || workerDestacado.modelo}</span>
+                  <span>workspace: {workerDestacado.workspace}</span>
+                </div>
+                <div className="pt-1.5 border-t border-v-subtle space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-v-dim">Ajustar esforço alvo</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const cmd = `swarm(action:"model", name:"${workerDestacado.id}", model:"${slugSw}")`;
+                        navigator.clipboard?.writeText(cmd).catch(() => {});
+                        aoNotificar(`Comando copiado: ${cmd}`);
+                      }}
+                      className="vitral-focus font-mono-vitral text-[10px] text-v-accent hover:underline"
+                    >
+                      Copiar swarm model
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <div className="inline-flex rounded border border-v-border overflow-hidden">
+                      {FAMILIAS_MODELO.map(f => (
+                        <button
+                          key={`w-fam-${f.id}`}
+                          type="button"
+                          onClick={() =>
+                            trocarEsforcoWorker(workerDestacado.id, montarNomeModelo(f.id, parsedW.esforco))
+                          }
+                          className={`vitral-focus px-2 py-0.5 text-[10px] ${
+                            parsedW.familia === f.id
+                              ? 'bg-v-card text-v-accent font-medium'
+                              : 'bg-v-surface text-v-muted'
+                          }`}
+                        >
+                          {f.label}
+                        </button>
+                      ))}
+                    </div>
+                    <div className="inline-flex rounded border border-v-border overflow-hidden">
+                      {NIVEIS_ESFORCO.map(lv => (
+                        <button
+                          key={`w-lv-${lv.id}`}
+                          type="button"
+                          onClick={() =>
+                            trocarEsforcoWorker(workerDestacado.id, montarNomeModelo(parsedW.familia, lv.label))
+                          }
+                          className={`vitral-focus px-1.5 py-0.5 text-[10px] font-mono-vitral ${
+                            parsedW.esforco === lv.label
+                              ? 'bg-v-card text-v-accent font-medium'
+                              : 'bg-v-surface text-v-muted'
+                          }`}
+                        >
+                          {lv.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </div>
               </div>
-              <div className="text-v-soft">{workerDestacado.papel}</div>
-              <div className="text-v-ivory leading-snug">
-                {workerDestacado.foco || 'Sem foco específico registrado.'}
-              </div>
-              <div className="flex items-center justify-between text-[11px] font-mono-vitral text-v-dim pt-1 border-t border-v-subtle">
-                <span>{workerDestacado.modelo}</span>
-                <span>workspace: {workerDestacado.workspace}</span>
-              </div>
-            </div>
-          )}
+            );
+          })()}
 
           <div className="p-3 rounded-md bg-v-card border border-v-accent-dim/50 space-y-1.5">
             <div className="flex items-center justify-between gap-2 text-[11px]">
@@ -1695,31 +1803,76 @@ export function TorreView({
             </div>
           )}
 
-          <div className="p-3 rounded-md bg-v-card border border-v-subtle space-y-2">
-            <div className="flex items-center justify-between text-xs">
-              <span className="text-v-dim">Calibrar Modelo</span>
-              <span className="font-mono-vitral text-v-accent">{selected.modelo}</span>
-            </div>
-            <div className="grid grid-cols-2 gap-1.5">
-              {MODELOS_DISPONIVEIS.map(m => (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => trocarModelo(selected.id, m.id)}
-                  className={`vitral-focus px-2 py-1.5 rounded border text-left text-xs transition-colors ${
-                    selected.modelo === m.id
-                      ? 'border-v-accent bg-v-elev text-v-accent'
-                      : 'border-v-border bg-v-surface text-v-muted hover:border-v-accent-dim'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span>{m.label}</span>
-                    <span className="font-mono-vitral text-v-dim">{m.cost}</span>
+          {(() => {
+            const parsedSel = parsearModeloEsforco(selected.modelo);
+            return (
+              <div className="p-3 rounded-md bg-v-card border border-v-subtle space-y-2.5">
+                <div className="flex items-center justify-between text-xs gap-2">
+                  <span className="text-v-dim">Calibrar Modelo &amp; Esforço</span>
+                  <button
+                    type="button"
+                    onClick={aoAbrirPerfisEsforco}
+                    className="vitral-focus font-mono-vitral text-[11px] text-v-accent hover:underline"
+                  >
+                    Perfis em lote →
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono-vitral bg-v-surface rounded px-2.5 py-1.5">
+                  <span className="text-v-ivory">Configurado: {selected.modelo}</span>
+                  {selected.modeloDetectado && (
+                    <span className={selected.divergenciaModelo ? 'text-v-err' : 'text-v-ok'}>
+                      Real (transcript): {selected.modeloDetectado}
+                    </span>
+                  )}
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="text-[10px] uppercase tracking-wider text-v-dim">Família</div>
+                  <div className="grid grid-cols-3 gap-1.5">
+                    {FAMILIAS_MODELO.map(f => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        title={f.descricao}
+                        onClick={() => trocarModelo(selected.id, montarNomeModelo(f.id, parsedSel.esforco))}
+                        className={`vitral-focus px-2 py-1.5 rounded border text-left text-xs transition-colors ${
+                          parsedSel.familia === f.id
+                            ? 'border-v-accent bg-v-elev text-v-accent font-medium'
+                            : 'border-v-border bg-v-surface text-v-muted hover:border-v-accent-dim'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span>{f.label}</span>
+                          <span className="font-mono-vitral text-[10px] text-v-dim">{f.cost}</span>
+                        </div>
+                      </button>
+                    ))}
                   </div>
-                </button>
-              ))}
-            </div>
-          </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <div className="text-[10px] uppercase tracking-wider text-v-dim">Nível de Esforço</div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {NIVEIS_ESFORCO.map(lv => (
+                      <button
+                        key={lv.id}
+                        type="button"
+                        onClick={() => trocarModelo(selected.id, montarNomeModelo(parsedSel.familia, lv.label))}
+                        className={`vitral-focus px-2 py-1.5 rounded border text-center text-xs font-mono-vitral transition-colors ${
+                          parsedSel.esforco === lv.label
+                            ? 'border-v-accent bg-v-elev text-v-accent font-medium'
+                            : 'border-v-border bg-v-surface text-v-muted hover:border-v-accent-dim'
+                        }`}
+                      >
+                        {lv.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
         </aside>
       )}
     </section>

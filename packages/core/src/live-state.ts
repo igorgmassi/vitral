@@ -2,7 +2,7 @@ import { closeSync, existsSync, fstatSync, openSync, readdirSync, readSync } fro
 import { homedir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { sanitizarTexto } from './store.js';
-import type { ConsumoTokensNo, PassoConversaRecente } from './types.js';
+import type { ConsumoTokensNo, NivelEsforco, PassoConversaRecente } from './types.js';
 
 export interface DetalhesConversaViva {
   runState: 'RUNNING' | 'IDLE' | 'INDISPONIVEL' | 'N/D';
@@ -112,6 +112,46 @@ export function formatarNomeModeloCurto(modeloBruto: string): string {
   const partes = lower.split(/[-_]+/).filter(Boolean);
   if (partes.length === 0) return limpo;
   return partes.map(capitalizarToken).join(' ');
+}
+
+export function extrairFamiliaEsforco(modelo: string): {
+  familia: string;
+  esforco: NivelEsforco | null;
+  curto: string;
+  slug: string;
+} {
+  const bruto = String(modelo ?? '').trim();
+  if (!bruto || bruto === '-' || bruto === 'inherit') {
+    return { familia: '', esforco: null, curto: bruto, slug: bruto };
+  }
+  const tokens = bruto
+    .toLowerCase()
+    .replace(/^gemini-4-/, '')
+    .replace(/-tiered\b/, '')
+    .split(/[\s\-_]+/)
+    .filter(Boolean);
+
+  let esforco: NivelEsforco | null = null;
+  const semEsforco: string[] = [];
+  for (const tk of tokens) {
+    if (tk === 'low' || tk === 'medium' || tk === 'high' || tk === 'xhigh') {
+      esforco = tk;
+    } else {
+      semEsforco.push(tk);
+    }
+  }
+
+  const familia = semEsforco.map(t => t.charAt(0).toUpperCase() + t.slice(1)).join(' ');
+  const esforcoLabel =
+    esforco === 'xhigh' ? 'XHigh' : esforco ? esforco.charAt(0).toUpperCase() + esforco.slice(1) : '';
+  const curto = [familia, esforcoLabel].filter(Boolean).join(' ') || formatarNomeModeloCurto(bruto);
+  const slugBase = semEsforco.join('-');
+  const slug =
+    slugBase === 'hydrogen' || slugBase === 'carbon' || slugBase === 'neon'
+      ? `gemini-4-${slugBase}${esforco ? `-${esforco}` : ''}`
+      : bruto.toLowerCase();
+
+  return { familia, esforco, curto, slug };
 }
 
 function descobrirPastasBrain(): string[] {

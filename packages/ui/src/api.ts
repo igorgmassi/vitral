@@ -219,9 +219,179 @@ export function alternarOrdemRevisadaApi(
   });
 }
 
-export const MODELOS_DISPONIVEIS = [
-  { id: 'Hydrogen', label: 'Hydrogen', cost: '$' },
-  { id: 'Carbon High', label: 'Carbon High', cost: '$$' },
-  { id: 'Neon Medium', label: 'Neon Medium', cost: '$$' },
-  { id: 'Neon High', label: 'Neon High', cost: '$$$' },
+export interface FamiliaModeloInfo {
+  id: 'Hydrogen' | 'Carbon' | 'Neon';
+  label: string;
+  cost: '$' | '$$' | '$$$';
+  descricao: string;
+}
+
+export interface NivelEsforcoInfo {
+  id: 'low' | 'medium' | 'high' | 'xhigh';
+  label: 'Low' | 'Medium' | 'High' | 'XHigh';
+}
+
+export const FAMILIAS_MODELO: FamiliaModeloInfo[] = [
+  { id: 'Hydrogen', label: 'Hydrogen', cost: '$', descricao: 'Rápido e econômico' },
+  { id: 'Carbon', label: 'Carbon', cost: '$$', descricao: 'Equilibrado para entregas' },
+  { id: 'Neon', label: 'Neon', cost: '$$$', descricao: 'Máximo raciocínio' },
 ];
+
+export const NIVEIS_ESFORCO: NivelEsforcoInfo[] = [
+  { id: 'low', label: 'Low' },
+  { id: 'medium', label: 'Medium' },
+  { id: 'high', label: 'High' },
+  { id: 'xhigh', label: 'XHigh' },
+];
+
+export const MODELOS_DISPONIVEIS = [
+  { id: 'Hydrogen Low', label: 'Hydrogen Low', cost: '$' },
+  { id: 'Hydrogen Medium', label: 'Hydrogen Medium', cost: '$' },
+  { id: 'Hydrogen High', label: 'Hydrogen High', cost: '$' },
+  { id: 'Hydrogen XHigh', label: 'Hydrogen XHigh', cost: '$' },
+  { id: 'Carbon Low', label: 'Carbon Low', cost: '$$' },
+  { id: 'Carbon Medium', label: 'Carbon Medium', cost: '$$' },
+  { id: 'Carbon High', label: 'Carbon High', cost: '$$' },
+  { id: 'Neon Medium', label: 'Neon Medium', cost: '$$$' },
+  { id: 'Neon High', label: 'Neon High', cost: '$$$' },
+  { id: 'Neon XHigh', label: 'Neon XHigh', cost: '$$$' },
+];
+
+export function montarNomeModelo(familia: FamiliaModeloInfo['id'], esforco: NivelEsforcoInfo['label']): string {
+  return `${familia} ${esforco}`;
+}
+
+export function parsearModeloEsforco(modelo: string): {
+  familia: FamiliaModeloInfo['id'];
+  esforco: NivelEsforcoInfo['label'];
+  curto: string;
+} {
+  const bruto = String(modelo ?? '').trim().toLowerCase().replace(/^gemini-4-/, '').replace(/-tiered\b/, '');
+  let familia: FamiliaModeloInfo['id'] = 'Carbon';
+  if (bruto.includes('hydrogen') || bruto.includes('flash')) familia = 'Hydrogen';
+  else if (bruto.includes('neon') || bruto.includes('pro')) familia = 'Neon';
+
+  let esforco: NivelEsforcoInfo['label'] = 'Medium';
+  if (bruto.includes('xhigh')) esforco = 'XHigh';
+  else if (bruto.includes('high')) esforco = 'High';
+  else if (bruto.includes('low') || bruto.includes('lite')) esforco = 'Low';
+
+  return { familia, esforco, curto: `${familia} ${esforco}` };
+}
+
+export interface PerfilEsforcoPadrao {
+  id: string;
+  nome: string;
+  descricao: string;
+  orquestrador: string;
+  time: string;
+  nucleoRapido: string;
+  nucleoAnalitico: string;
+  workers: Record<string, string>;
+}
+
+export const PERFIS_ESFORCO_PADRAO: PerfilEsforcoPadrao[] = [
+  {
+    id: 'economico',
+    nome: 'Econômico',
+    descricao: 'Economia máxima de cota: execução leve nos times e Neon apenas no Orquestrador/Revisão.',
+    orquestrador: 'Carbon High',
+    time: 'Hydrogen Medium',
+    nucleoRapido: 'Hydrogen Low',
+    nucleoAnalitico: 'Hydrogen High',
+    workers: {
+      planejador: 'Carbon Medium',
+      desenvolvedor: 'Hydrogen Medium',
+      'dev-backend': 'Hydrogen Medium',
+      'dev-flutter': 'Hydrogen Medium',
+      'dev-pgcd': 'Hydrogen Medium',
+      revisor: 'Carbon High',
+      review: 'Carbon High',
+      devops: 'Hydrogen Low',
+      'especialista-banco': 'Carbon Medium',
+      'tech-lead': 'Carbon High',
+    },
+  },
+  {
+    id: 'balanceado',
+    nome: 'Balanceado (Recomendado)',
+    descricao: 'Custo/eficácia ideal: Neon no planejamento e revisão, Carbon High nos devs e Hydrogen nos ops.',
+    orquestrador: 'Neon Medium',
+    time: 'Carbon High',
+    nucleoRapido: 'Hydrogen High',
+    nucleoAnalitico: 'Neon Medium',
+    workers: {
+      planejador: 'Neon High',
+      desenvolvedor: 'Carbon High',
+      'dev-backend': 'Carbon High',
+      'dev-flutter': 'Carbon High',
+      'dev-pgcd': 'Carbon High',
+      revisor: 'Neon High',
+      review: 'Neon High',
+      devops: 'Carbon Medium',
+      'especialista-banco': 'Neon High',
+      'tech-lead': 'Neon High',
+    },
+  },
+  {
+    id: 'alta-precisao',
+    nome: 'Alta Precisão',
+    descricao: 'Para features complexas, arquitetura ou bugs críticos: Neon High em planejamento, revisão e banco.',
+    orquestrador: 'Neon High',
+    time: 'Neon Medium',
+    nucleoRapido: 'Carbon Medium',
+    nucleoAnalitico: 'Neon High',
+    workers: {
+      planejador: 'Neon High',
+      desenvolvedor: 'Neon Medium',
+      'dev-backend': 'Neon Medium',
+      'dev-flutter': 'Neon Medium',
+      'dev-pgcd': 'Neon Medium',
+      revisor: 'Neon XHigh',
+      review: 'Neon XHigh',
+      devops: 'Carbon High',
+      'especialista-banco': 'Neon High',
+      'tech-lead': 'Neon XHigh',
+    },
+  },
+  {
+    id: 'turbo-maximo',
+    nome: 'Turbo Máximo',
+    descricao: 'Raciocínio máximo (Neon High / XHigh) em toda a cadeia sem restrição de cota.',
+    orquestrador: 'Neon XHigh',
+    time: 'Neon High',
+    nucleoRapido: 'Carbon High',
+    nucleoAnalitico: 'Neon XHigh',
+    workers: {
+      planejador: 'Neon XHigh',
+      desenvolvedor: 'Neon High',
+      'dev-backend': 'Neon High',
+      'dev-flutter': 'Neon High',
+      'dev-pgcd': 'Neon High',
+      revisor: 'Neon XHigh',
+      review: 'Neon XHigh',
+      devops: 'Carbon High',
+      'especialista-banco': 'Neon XHigh',
+      'tech-lead': 'Neon XHigh',
+    },
+  },
+];
+
+export function calibrarEsforcoLoteApi(dados: {
+  projeto: string;
+  perfilId?: string;
+  alteracoesNos: Array<{ noId: string; modelo: string }>;
+  esforcoWorkers?: Record<string, string>;
+  publicarNoMural?: boolean;
+  perfisCustom?: PreferenciasOperador['perfisCustom'];
+}): Promise<{
+  ok: boolean;
+  atualizados: Array<{ id: string; nome: string; de: string; para: string }>;
+  preferencias: PreferenciasOperador;
+  mensagemMuralId?: string;
+}> {
+  return requisitarJson(resolverCaminhoApi('api/nos/esforco-lote'), {
+    method: 'POST',
+    body: JSON.stringify(dados),
+  });
+}
