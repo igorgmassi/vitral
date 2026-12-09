@@ -593,6 +593,16 @@ export function CustomizacaoDrawer({
                   aoSelecionar={v => aoAlterar({ modoCardHub: v })}
                 />
                 <GrupoOpcoes
+                  titulo="Espaçamento entre Cards"
+                  valor={config.espacamentoHub}
+                  opcoes={[
+                    { id: 'compacto', label: 'Compacto' },
+                    { id: 'normal', label: 'Normal' },
+                    { id: 'amplo', label: 'Amplo' },
+                  ]}
+                  aoSelecionar={v => aoAlterar({ espacamentoHub: v })}
+                />
+                <GrupoOpcoes
                   titulo="Fundo do Espaço"
                   valor={config.fundoEspaco}
                   opcoes={[

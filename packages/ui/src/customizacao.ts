@@ -11,6 +11,8 @@ export type AcentoVitral = 'tema' | 'ouro' | 'carmim' | 'ciano' | 'esmeralda' | 
 
 export type ModoSwarmTorre = 'satelites' | 'colmeia' | 'arvore' | 'cluster' | 'faixa-viva' | 'oculto';
 
+export type EspacamentoHub = 'compacto' | 'normal' | 'amplo';
+
 export interface ConfigCustomizacao {
   tema: TemaVitral;
   acento: AcentoVitral;
@@ -31,6 +33,7 @@ export interface ConfigCustomizacao {
   opacidadeConexao: 'sutil' | 'normal' | 'forte';
   layoutHub: 'hub-lateral' | 'orbital' | 'grade';
   modoCardHub: 'hover-expand' | 'detalhado' | 'compacto';
+  espacamentoHub: EspacamentoHub;
   dockHover: boolean;
   inspetorInicial: boolean;
   fundoEspaco: 'pontos' | 'liso' | 'grade';
@@ -59,6 +62,7 @@ export const CUSTOMIZACAO_PADRAO: ConfigCustomizacao = {
   opacidadeConexao: 'normal',
   layoutHub: 'hub-lateral',
   modoCardHub: 'hover-expand',
+  espacamentoHub: 'normal',
   dockHover: true,
   inspetorInicial: false,
   fundoEspaco: 'pontos',
