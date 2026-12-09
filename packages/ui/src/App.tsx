@@ -1018,6 +1018,7 @@ export function App() {
             estado={estado}
             swarms={swarms}
             customizacao={customizacao}
+            aoAlterarCustomizacao={atualizarCustomizacao}
             focarNoId={focarNoId}
             aoConsumirFocoNo={() => setFocarNoId(null)}
             aoNavegar={(v, extra) => {

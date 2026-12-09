@@ -9,6 +9,8 @@ export type TemaVitral =
 
 export type AcentoVitral = 'tema' | 'ouro' | 'carmim' | 'ciano' | 'esmeralda' | 'violeta' | 'custom';
 
+export type ModoSwarmTorre = 'satelites' | 'colmeia' | 'arvore' | 'cluster' | 'faixa-viva' | 'oculto';
+
 export interface ConfigCustomizacao {
   tema: TemaVitral;
   acento: AcentoVitral;
@@ -23,6 +25,7 @@ export interface ConfigCustomizacao {
   posicaoFavoritos: 'barra-topo' | 'hover-topo' | 'somente-cmdk';
   modoZen: boolean;
   mostrarMinimapa: boolean;
+  modoSwarmTorre: ModoSwarmTorre;
   estiloConexao: 'hover' | 'solida' | 'pulso' | 'tracejada' | 'oculta';
   formaConexao: 'curva' | 'reta' | 'ortogonal';
   opacidadeConexao: 'sutil' | 'normal' | 'forte';
@@ -50,6 +53,7 @@ export const CUSTOMIZACAO_PADRAO: ConfigCustomizacao = {
   posicaoFavoritos: 'barra-topo',
   modoZen: false,
   mostrarMinimapa: true,
+  modoSwarmTorre: 'satelites',
   estiloConexao: 'hover',
   formaConexao: 'curva',
   opacidadeConexao: 'normal',
@@ -141,6 +145,15 @@ const VISAO_VALIDA = new Set<VisaoAtiva>([
   'biblioteca',
 ]);
 
+const MODO_SWARM_VALIDO = new Set<ModoSwarmTorre>([
+  'satelites',
+  'colmeia',
+  'arvore',
+  'cluster',
+  'faixa-viva',
+  'oculto',
+]);
+
 function normalizarConfig(parsed: Partial<ConfigCustomizacao> | null | undefined): ConfigCustomizacao {
   if (!parsed || typeof parsed !== 'object') {
     return { ...CUSTOMIZACAO_PADRAO };
@@ -156,6 +169,10 @@ function normalizarConfig(parsed: Partial<ConfigCustomizacao> | null | undefined
     typeof parsed.acentoCustomHex === 'string' && /^#[0-9a-fA-F]{6}$/.test(parsed.acentoCustomHex)
       ? parsed.acentoCustomHex
       : CUSTOMIZACAO_PADRAO.acentoCustomHex;
+  const modoSwarmTorre =
+    typeof parsed.modoSwarmTorre === 'string' && MODO_SWARM_VALIDO.has(parsed.modoSwarmTorre as ModoSwarmTorre)
+      ? (parsed.modoSwarmTorre as ModoSwarmTorre)
+      : CUSTOMIZACAO_PADRAO.modoSwarmTorre;
 
   return {
     ...CUSTOMIZACAO_PADRAO,
@@ -163,6 +180,7 @@ function normalizarConfig(parsed: Partial<ConfigCustomizacao> | null | undefined
     abasOcultas,
     abaInicial,
     acentoCustomHex,
+    modoSwarmTorre,
   };
 }
 

@@ -560,6 +560,19 @@ export function CustomizacaoDrawer({
                   Espaço &amp; Cards
                 </h3>
                 <GrupoOpcoes
+                  titulo="Visualização do Swarm na Torre"
+                  valor={config.modoSwarmTorre}
+                  opcoes={[
+                    { id: 'satelites', label: 'Satélites Orbitais' },
+                    { id: 'colmeia', label: 'Colmeia no Card' },
+                    { id: 'arvore', label: 'Árvore Ramificada' },
+                    { id: 'cluster', label: 'Zona / Enclave' },
+                    { id: 'faixa-viva', label: 'Painel HUD' },
+                    { id: 'oculto', label: 'Só Badge' },
+                  ]}
+                  aoSelecionar={v => aoAlterar({ modoSwarmTorre: v })}
+                />
+                <GrupoOpcoes
                   titulo="Organização dos Nós"
                   valor={config.layoutHub}
                   opcoes={[

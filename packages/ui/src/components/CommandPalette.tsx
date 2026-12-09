@@ -123,6 +123,56 @@ export function CommandPalette({
         subtitulo: 'Registrar repositório ou pasta multi-repo',
         executar: aoAbrirAttach,
       },
+      {
+        id: 'acao:swarm-satelites',
+        categoria: 'Ação',
+        titulo: 'Torre Swarm: Satélites Orbitais',
+        subtitulo: 'Workers orbitando ao redor do Time na Torre',
+        executar: () => {
+          aoAlterarCustomizacao({ modoSwarmTorre: 'satelites' });
+          aoSelecionarVisao('torre');
+        },
+      },
+      {
+        id: 'acao:swarm-colmeia',
+        categoria: 'Ação',
+        titulo: 'Torre Swarm: Colmeia no Card',
+        subtitulo: 'Mini-matriz de workers embutida no card do Time',
+        executar: () => {
+          aoAlterarCustomizacao({ modoSwarmTorre: 'colmeia' });
+          aoSelecionarVisao('torre');
+        },
+      },
+      {
+        id: 'acao:swarm-arvore',
+        categoria: 'Ação',
+        titulo: 'Torre Swarm: Árvore Ramificada',
+        subtitulo: 'Sub-cards em coluna com conectores ortogonais',
+        executar: () => {
+          aoAlterarCustomizacao({ modoSwarmTorre: 'arvore' });
+          aoSelecionarVisao('torre');
+        },
+      },
+      {
+        id: 'acao:swarm-cluster',
+        categoria: 'Ação',
+        titulo: 'Torre Swarm: Zona / Enclave',
+        subtitulo: 'Enclaves com objetivos, progresso e quadro vivo',
+        executar: () => {
+          aoAlterarCustomizacao({ modoSwarmTorre: 'cluster' });
+          aoSelecionarVisao('torre');
+        },
+      },
+      {
+        id: 'acao:swarm-hud',
+        categoria: 'Ação',
+        titulo: 'Torre Swarm: Painel HUD Flutuante',
+        subtitulo: 'Painel recolhível na base com trabalhadores e mensagens',
+        executar: () => {
+          aoAlterarCustomizacao({ modoSwarmTorre: 'faixa-viva' });
+          aoSelecionarVisao('torre');
+        },
+      },
     );
 
     if (estado) {
