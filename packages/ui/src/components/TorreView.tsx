@@ -911,16 +911,6 @@ export function TorreView({
             viewBox={`0 0 ${mundoWReal} ${mundoHReal}`}
             className="absolute inset-0 pointer-events-none"
           >
-            <defs>
-              <filter id="vitral-edge-glow" x="-20%" y="-20%" width="140%" height="140%">
-                <feGaussianBlur stdDeviation="2.2" result="blur" />
-                <feMerge>
-                  <feMergeNode in="blur" />
-                  <feMergeNode in="SourceGraphic" />
-                </feMerge>
-              </filter>
-            </defs>
-
             {customizacao.layoutHub === 'hub-lateral' && (
               <>
                 <text
@@ -993,7 +983,7 @@ export function TorreView({
                       fill="none"
                       stroke={cor}
                       strokeWidth={largura}
-                      strokeOpacity={op}
+                      strokeOpacity={animarConexoes && conexaoAtiva ? Math.max(0.28, op * 0.45) : op}
                       className={usarTracejado ? 'v-edge-active' : ''}
                     />
                     {animarConexoes && conexaoAtiva && (
@@ -1002,34 +992,37 @@ export function TorreView({
                           d={d}
                           fill="none"
                           stroke={cor}
-                          strokeWidth={largura + 4.5}
+                          strokeWidth={largura + 5}
                           strokeLinecap="round"
                           className="v-edge-glow"
                         />
                         <path
                           d={d}
-                          pathLength={100}
                           fill="none"
                           stroke={cor}
-                          strokeWidth={largura + 0.8}
-                          strokeOpacity={0.95}
-                          filter="url(#vitral-edge-glow)"
-                          className="v-edge-flow"
+                          strokeWidth={largura + 0.9}
+                          strokeOpacity={0.96}
+                          className="v-edge-stream"
                         />
-                        <circle r={3.2} fill={cor} filter="url(#vitral-edge-glow)">
-                          <animateMotion dur="2s" repeatCount="indefinite" path={d} />
-                        </circle>
-                        <circle r={2.2} fill={cor} fillOpacity={0.75}>
+                        <g>
+                          <circle r={7} fill={cor} fillOpacity={0.26} />
+                          <circle r={3.2} fill="#ffffff" stroke={cor} strokeWidth={1.6} />
+                          <animateMotion key={`fwd-${d}`} dur="1.7s" repeatCount="indefinite" path={d} />
+                        </g>
+                        <g>
+                          <circle r={5.5} fill={cor} fillOpacity={0.2} />
+                          <circle r={2.3} fill={cor} />
                           <animateMotion
-                            dur="2.6s"
-                            begin="0.9s"
+                            key={`rev-${d}`}
+                            dur="2.2s"
+                            begin="0.7s"
                             repeatCount="indefinite"
                             keyPoints="1;0"
                             keyTimes="0;1"
                             calcMode="linear"
                             path={d}
                           />
-                        </circle>
+                        </g>
                       </>
                     )}
                     {animarConexoes &&
@@ -1038,17 +1031,18 @@ export function TorreView({
                         <>
                           <path
                             d={d}
-                            pathLength={100}
                             fill="none"
                             stroke={cor}
-                            strokeWidth={largura + 0.4}
-                            strokeOpacity={isSel || isHov ? 0.68 : 0.36}
-                            className="v-edge-flow-subtle"
+                            strokeWidth={largura + 0.5}
+                            strokeOpacity={isSel || isHov ? 0.72 : 0.38}
+                            className="v-edge-stream-subtle"
                           />
                           {(isSel || isHov) && (
-                            <circle r={2.4} fill={cor} fillOpacity={0.8}>
-                              <animateMotion dur="2.4s" repeatCount="indefinite" path={d} />
-                            </circle>
+                            <g>
+                              <circle r={5} fill={cor} fillOpacity={0.2} />
+                              <circle r={2.4} fill={cor} />
+                              <animateMotion key={`hov-${d}`} dur="2.2s" repeatCount="indefinite" path={d} />
+                            </g>
                           )}
                         </>
                       )}
@@ -1086,34 +1080,33 @@ export function TorreView({
                               d={path}
                               fill="none"
                               stroke={corWorker}
-                              strokeWidth={4.8}
+                              strokeWidth={5}
                               strokeLinecap="round"
                               className="v-edge-glow"
                             />
                             <path
                               d={path}
-                              pathLength={100}
                               fill="none"
                               stroke={corWorker}
                               strokeWidth={2.4}
                               strokeOpacity={0.95}
-                              filter="url(#vitral-edge-glow)"
-                              className="v-edge-flow-worker"
+                              className="v-edge-stream-worker"
                             />
-                            <circle r={2.5} fill={corWorker} filter="url(#vitral-edge-glow)">
-                              <animateMotion dur="1.45s" repeatCount="indefinite" path={path} />
-                            </circle>
+                            <g>
+                              <circle r={5.5} fill={corWorker} fillOpacity={0.25} />
+                              <circle r={2.5} fill="#ffffff" stroke={corWorker} strokeWidth={1.4} />
+                              <animateMotion key={`w-${path}`} dur="1.35s" repeatCount="indefinite" path={path} />
+                            </g>
                           </>
                         )}
                         {animarConexoes && !ativo && hov && (
                           <path
                             d={path}
-                            pathLength={100}
                             fill="none"
                             stroke={corWorker}
                             strokeWidth={1.8}
-                            strokeOpacity={0.6}
-                            className="v-edge-flow-subtle"
+                            strokeOpacity={0.62}
+                            className="v-edge-stream-subtle"
                           />
                         )}
                       </g>
