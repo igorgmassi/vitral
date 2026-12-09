@@ -17,6 +17,7 @@ import {
 import type {
   Aprovacao,
   Complexidade,
+  DiagnosticoWatchdog,
   EntradaChangelog,
   EntradaIndiceProjeto,
   EstadoOrdem,
@@ -1268,4 +1269,119 @@ export function gerarResumoPainel(slug: string): string {
     for (const al of estado.alertas) linhas.push(`- ${al}`);
   }
   return linhas.join('\n');
+}
+
+export function executarWatchdog(slug: string, limiteMinutos = 30): DiagnosticoWatchdog[] {
+  const estado = carregarEstadoProjeto(slug);
+  const agoraMs = Date.now();
+  const verVigente = estado.registro.ultimaVersaoRegras;
+  const diagnosticos: DiagnosticoWatchdog[] = [];
+  const ordensAtivas = new Map(
+    estado.ordens.filter(o => ORDENS_ATIVAS.has(o.status)).map(o => [o.id, o]),
+  );
+
+  for (const no of estado.registro.nos) {
+    if (no.syncRegras !== verVigente) {
+      diagnosticos.push({
+        codigo: 'SYNC_ATRASADO',
+        alvo: no.id,
+        detalhe: `em ${no.syncRegras} (vigente ${verVigente})`,
+        acaoRecomendada: `executar confirmarSyncRegra para ${no.id}`,
+      });
+    }
+    if (no.ordemAtual && ordensAtivas.has(no.ordemAtual)) {
+      const ord = ordensAtivas.get(no.ordemAtual)!;
+      const refIso = ord.ultimoHeartbeat || ord.atualizadaEm || no.ultimaAtividade;
+      const refMs = Date.parse(refIso);
+      const mins = Number.isNaN(refMs) ? 0 : Math.max(0, Math.floor((agoraMs - refMs) / 60000));
+      if (no.estado === 'OFFLINE') {
+        diagnosticos.push({
+          codigo: 'RENOVAR_SESSAO',
+          alvo: no.id,
+          detalhe: `ordem ${ord.id} ativa, sessao offline`,
+          acaoRecomendada: 'renovar sessao do executor preservando contexto',
+        });
+      } else if (mins >= limiteMinutos || no.estado === 'IDLE') {
+        diagnosticos.push({
+          codigo: 'NUDGE_RECOMENDADO',
+          alvo: no.id,
+          detalhe: `ordem ${ord.id} sem heartbeat ha ${mins} min (estado=${no.estado})`,
+          acaoRecomendada: 'verificar progresso do time e solicitar status',
+        });
+      }
+    }
+  }
+
+  for (const apr of estado.aprovacoes) {
+    if (apr.status === 'pendente') {
+      diagnosticos.push({
+        codigo: 'APROVACAO_PENDENTE',
+        alvo: apr.id,
+        detalhe: `[${apr.tipo}] ${apr.timeId} — ${apr.titulo}`,
+        acaoRecomendada: `decidir ${apr.id} (aprovada/rejeitada/ajustar)`,
+      });
+    }
+  }
+
+  return diagnosticos;
+}
+
+export function calcularTelemetriaOrdens(slug: string): {
+  totalOrdens: number;
+  concluidas: number;
+  ativas: number;
+  duracaoMediaMinutos: number | null;
+  rodadasMediaReview: number | null;
+  arquivosAlteradosTotal: number;
+  testesPassaramTotal: number;
+  porTime: Record<string, { total: number; concluidas: number }>;
+} {
+  const estado = carregarEstadoProjeto(slug);
+  const concluidas = estado.ordens.filter(o => o.status === 'concluida');
+  const ativas = estado.ordens.filter(o => ORDENS_ATIVAS.has(o.status));
+  const duracoes: number[] = [];
+  for (const o of concluidas) {
+    if (typeof o.metricas?.duracaoMinutos === 'number') {
+      duracoes.push(o.metricas.duracaoMinutos);
+    } else {
+      const t1 = Date.parse(o.criadaEm);
+      const t2 = Date.parse(o.atualizadaEm);
+      if (!Number.isNaN(t1) && !Number.isNaN(t2) && t2 >= t1) {
+        duracoes.push(Number(((t2 - t1) / 60000).toFixed(2)));
+      }
+    }
+  }
+  const rodadas = estado.ordens
+    .map(o => o.metricas?.rodadasReview)
+    .filter((v): v is number => typeof v === 'number');
+  const arquivosAlteradosTotal = estado.ordens.reduce(
+    (acc, o) => acc + (o.metricas?.arquivosAlterados ?? 0),
+    0,
+  );
+  const testesPassaramTotal = estado.ordens.reduce(
+    (acc, o) => acc + (o.metricas?.testesPassaram ?? 0),
+    0,
+  );
+  const porTime: Record<string, { total: number; concluidas: number }> = {};
+  for (const o of estado.ordens) {
+    porTime[o.timeId] ??= { total: 0, concluidas: 0 };
+    porTime[o.timeId].total += 1;
+    if (o.status === 'concluida') porTime[o.timeId].concluidas += 1;
+  }
+  return {
+    totalOrdens: estado.ordens.length,
+    concluidas: concluidas.length,
+    ativas: ativas.length,
+    duracaoMediaMinutos:
+      duracoes.length > 0
+        ? Number((duracoes.reduce((a, b) => a + b, 0) / duracoes.length).toFixed(2))
+        : null,
+    rodadasMediaReview:
+      rodadas.length > 0
+        ? Number((rodadas.reduce((a, b) => a + b, 0) / rodadas.length).toFixed(2))
+        : null,
+    arquivosAlteradosTotal,
+    testesPassaramTotal,
+    porTime,
+  };
 }

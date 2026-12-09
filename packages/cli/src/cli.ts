@@ -7,12 +7,15 @@ import { parseArgs } from 'node:util';
 import {
   anexarProjeto,
   atualizarOrdem,
+  avaliarGcWorktrees,
+  calcularTelemetriaOrdens,
   calibrarModeloNo,
   carregarEstadoProjeto,
   confirmarSyncRegra,
   definirProjetoAtivo,
   despacharOrdem,
   enviarMensagemMural,
+  executarWatchdog,
   gerarResumoPainel,
   lerConfiguracaoGlobal,
   listarProjetosAnexados,
@@ -60,6 +63,9 @@ function textoAjuda(): string {
     '  vitral regra sync [--no time-a|todos]',
     '  vitral time registrar --id time-a --nome "Time A" [--modelo "Neon Medium"]',
     '  vitral time modelo --no time-a --modelo "Neon High"',
+    '  vitral watchdog [--projeto <slug>]',
+    '  vitral metricas [--projeto <slug>]',
+    '  vitral gc [--projeto <slug>] [--executar]',
     '  vitral serve [--porta 5200] [--abrir]',
   ].join('\n');
 }
@@ -115,6 +121,7 @@ async function main(): Promise<void> {
       federacao: { type: 'string' },
       evidencias: { type: 'string' },
       documentos: { type: 'string' },
+      executar: { type: 'boolean' },
     },
   });
 
@@ -325,6 +332,43 @@ async function main(): Promise<void> {
       console.log(`Modelo calibrado: ${no.id} -> ${no.modelo}`);
       return;
     }
+  }
+
+  if (cmd === 'watchdog') {
+    const slug = resolverProjetoAlvo(values.projeto ? String(values.projeto) : undefined);
+    const diags = executarWatchdog(slug);
+    if (diags.length === 0) {
+      console.log('OK — Nenhum gargalo, sessao travada ou pendencia detectada.');
+      return;
+    }
+    for (const d of diags) {
+      console.log(`- [${d.codigo}] ${d.alvo}: ${d.detalhe} -> ${d.acaoRecomendada}`);
+    }
+    return;
+  }
+
+  if (cmd === 'metricas') {
+    const slug = resolverProjetoAlvo(values.projeto ? String(values.projeto) : undefined);
+    const m = calcularTelemetriaOrdens(slug);
+    console.log(
+      `Ordens: ${m.totalOrdens} total | ${m.concluidas} concluidas | ${m.ativas} ativas | duracaoMediaMin=${m.duracaoMediaMinutos ?? '-'} | rodadasMediaReview=${m.rodadasMediaReview ?? '-'}`,
+    );
+    return;
+  }
+
+  if (cmd === 'gc') {
+    const slug = resolverProjetoAlvo(values.projeto ? String(values.projeto) : undefined);
+    const itens = avaliarGcWorktrees(slug, Boolean(values.executar));
+    if (itens.length === 0) {
+      console.log('Nenhum worktree auxiliar encontrado.');
+      return;
+    }
+    for (const it of itens) {
+      console.log(
+        `- [${it.classificacao}] ${it.worktree} (${it.repositorio}) frente=${it.commitsAFrente} sujo=${it.sujo}${it.removido ? ' [REMOVIDO]' : ''}`,
+      );
+    }
+    return;
   }
 
   if (cmd === 'serve') {

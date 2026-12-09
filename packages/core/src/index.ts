@@ -6,3 +6,4 @@ export * from './federacao.js';
 export * from './live-state.js';
 export * from './documentos.js';
 export * from './git-radar.js';
+export * from './transporte.js';

@@ -1,12 +1,13 @@
 import { execFile, execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { join, resolve, sep } from 'node:path';
+import { basename, join, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
-import { carregarManifestoProjeto } from './federacao.js';
+import { carregarEstadoProjeto, carregarManifestoProjeto } from './federacao.js';
 import { sanitizarTexto } from './store.js';
 import type {
   ArquivoGitAlterado,
   CommitGitResumo,
+  ItemGcWorktree,
   RadarGitProjeto,
   RepositorioGitRadar,
   WorktreeGitResumo,
@@ -150,18 +151,110 @@ function montarWorktreeResumo(caminho: string, statusOut: string | null, logOut:
   };
 }
 
-function coletarWorktreeDetalhes(caminho: string): WorktreeGitResumo {
-  const statusOut = executarGit(caminho, ['status', '--porcelain=v1', '--branch']);
-  const logOut = executarGit(caminho, ['log', '-n', '6', '--format=%h%x1f%an%x1f%aI%x1f%s']);
-  return montarWorktreeResumo(caminho, statusOut, logOut);
+function calcularDriftColisoesSync(
+  caminho: string,
+  branchBase?: string,
+): {
+  commitsAtrasBase?: number;
+  commitsAFrenteBase?: number;
+  colisoesExternas?: string[];
+  nivelRisco?: 'OK' | 'DRIFT' | 'COLISAO_EXTERNA';
+} {
+  if (!branchBase) return {};
+  const candidatos = [`origin/${branchBase}`, branchBase];
+  let refAlvo = '';
+  for (const ref of candidatos) {
+    if (executarGit(caminho, ['rev-parse', '--verify', ref]) !== null) {
+      refAlvo = ref;
+      break;
+    }
+  }
+  if (!refAlvo) return {};
+  const mb = executarGit(caminho, ['merge-base', 'HEAD', refAlvo]);
+  if (!mb) return {};
+  const atrasRaw = executarGit(caminho, ['rev-list', '--count', `${mb}..${refAlvo}`]);
+  const frenteRaw = executarGit(caminho, ['rev-list', '--count', `${mb}..HEAD`]);
+  const atras = atrasRaw ? Number.parseInt(atrasRaw, 10) || 0 : 0;
+  const frente = frenteRaw ? Number.parseInt(frenteRaw, 10) || 0 : 0;
+  const diffLocalRaw = executarGit(caminho, ['diff', '--name-only', `${mb}..HEAD`]) ?? '';
+  const diffRemotoRaw = executarGit(caminho, ['diff', '--name-only', `${mb}..${refAlvo}`]) ?? '';
+  const setLocal = new Set(diffLocalRaw.split(/\r?\n/).map(s => s.trim()).filter(Boolean));
+  const colisoes = diffRemotoRaw
+    .split(/\r?\n/)
+    .map(s => s.trim())
+    .filter(s => s && setLocal.has(s))
+    .sort();
+  const nivelRisco = colisoes.length > 0 ? 'COLISAO_EXTERNA' : atras > 0 ? 'DRIFT' : 'OK';
+  return {
+    commitsAtrasBase: atras,
+    commitsAFrenteBase: frente,
+    colisoesExternas: colisoes,
+    nivelRisco,
+  };
 }
 
-async function coletarWorktreeDetalhesAsync(caminho: string): Promise<WorktreeGitResumo> {
-  const [statusOut, logOut] = await Promise.all([
+async function calcularDriftColisoesAsync(
+  caminho: string,
+  branchBase?: string,
+): Promise<{
+  commitsAtrasBase?: number;
+  commitsAFrenteBase?: number;
+  colisoesExternas?: string[];
+  nivelRisco?: 'OK' | 'DRIFT' | 'COLISAO_EXTERNA';
+}> {
+  if (!branchBase) return {};
+  let refAlvo = '';
+  for (const ref of [`origin/${branchBase}`, branchBase]) {
+    if ((await executarGitAsync(caminho, ['rev-parse', '--verify', ref])) !== null) {
+      refAlvo = ref;
+      break;
+    }
+  }
+  if (!refAlvo) return {};
+  const mb = await executarGitAsync(caminho, ['merge-base', 'HEAD', refAlvo]);
+  if (!mb) return {};
+  const [atrasRaw, frenteRaw, diffLocalRaw, diffRemotoRaw] = await Promise.all([
+    executarGitAsync(caminho, ['rev-list', '--count', `${mb}..${refAlvo}`]),
+    executarGitAsync(caminho, ['rev-list', '--count', `${mb}..HEAD`]),
+    executarGitAsync(caminho, ['diff', '--name-only', `${mb}..HEAD`]),
+    executarGitAsync(caminho, ['diff', '--name-only', `${mb}..${refAlvo}`]),
+  ]);
+  const atras = atrasRaw ? Number.parseInt(atrasRaw, 10) || 0 : 0;
+  const frente = frenteRaw ? Number.parseInt(frenteRaw, 10) || 0 : 0;
+  const setLocal = new Set((diffLocalRaw ?? '').split(/\r?\n/).map(s => s.trim()).filter(Boolean));
+  const colisoes = (diffRemotoRaw ?? '')
+    .split(/\r?\n/)
+    .map(s => s.trim())
+    .filter(s => s && setLocal.has(s))
+    .sort();
+  const nivelRisco = colisoes.length > 0 ? 'COLISAO_EXTERNA' : atras > 0 ? 'DRIFT' : 'OK';
+  return {
+    commitsAtrasBase: atras,
+    commitsAFrenteBase: frente,
+    colisoesExternas: colisoes,
+    nivelRisco,
+  };
+}
+
+function coletarWorktreeDetalhes(caminho: string, branchBase?: string): WorktreeGitResumo {
+  const statusOut = executarGit(caminho, ['status', '--porcelain=v1', '--branch']);
+  const logOut = executarGit(caminho, ['log', '-n', '6', '--format=%h%x1f%an%x1f%aI%x1f%s']);
+  return {
+    ...montarWorktreeResumo(caminho, statusOut, logOut),
+    ...calcularDriftColisoesSync(caminho, branchBase),
+  };
+}
+
+async function coletarWorktreeDetalhesAsync(caminho: string, branchBase?: string): Promise<WorktreeGitResumo> {
+  const [statusOut, logOut, drift] = await Promise.all([
     executarGitAsync(caminho, ['status', '--porcelain=v1', '--branch']),
     executarGitAsync(caminho, ['log', '-n', '6', '--format=%h%x1f%an%x1f%aI%x1f%s']),
+    calcularDriftColisoesAsync(caminho, branchBase),
   ]);
-  return montarWorktreeResumo(caminho, statusOut, logOut);
+  return {
+    ...montarWorktreeResumo(caminho, statusOut, logOut),
+    ...drift,
+  };
 }
 
 export function coletarRadarGitProjeto(slug: string): RadarGitProjeto {
@@ -183,7 +276,7 @@ export function coletarRadarGitProjeto(slug: string): RadarGitProjeto {
     }
 
     const listaWt = parsearPorcelainWorktrees(executarGit(repoAbs, ['worktree', 'list', '--porcelain']), repoAbs);
-    const worktrees = listaWt.map(wt => coletarWorktreeDetalhes(wt));
+    const worktrees = listaWt.map(wt => coletarWorktreeDetalhes(wt, repo.branchBase));
     const principal = worktrees.find(w => w.caminho.toLowerCase() === repoAbs.toLowerCase()) ?? worktrees[0];
 
     repositorios.push({
@@ -229,8 +322,17 @@ export async function coletarRadarGitProjetoAsync(slug: string): Promise<RadarGi
     new Set(entradasRepo.flatMap(e => e.listaWt)),
   );
 
+  const mapaBase = new Map<string, string>();
+  for (const e of entradasRepo) {
+    for (const wt of e.listaWt) {
+      if (!mapaBase.has(wt.toLowerCase())) {
+        mapaBase.set(wt.toLowerCase(), e.repo.branchBase);
+      }
+    }
+  }
+
   await executarPool(caminhosUnicos, 8, async wt => {
-    mapaDetalhes.set(wt.toLowerCase(), await coletarWorktreeDetalhesAsync(wt));
+    mapaDetalhes.set(wt.toLowerCase(), await coletarWorktreeDetalhesAsync(wt, mapaBase.get(wt.toLowerCase())));
   });
 
   const repositorios: RepositorioGitRadar[] = entradasRepo.map(e => {
@@ -398,4 +500,61 @@ export async function lerDiffGitSeguroAsync(
   }
 
   throw new Error('Informe arquivo ou commit para visualizar o diff');
+}
+
+export function avaliarGcWorktrees(slug: string, executar = false): ItemGcWorktree[] {
+  const estado = carregarEstadoProjeto(slug);
+  const ordensAtivas = estado.ordens.filter(
+    o => o.status !== 'concluida' && o.status !== 'cancelada' && o.status !== 'rascunho',
+  );
+  const radar = coletarRadarGitProjeto(slug);
+  const itens: ItemGcWorktree[] = [];
+
+  for (const repo of radar.repositorios) {
+    const repoAbs = resolve(repo.caminho);
+    for (const wt of repo.worktrees) {
+      if (resolve(wt.caminho).toLowerCase() === repoAbs.toLowerCase()) continue;
+      const nomeWt = basename(wt.caminho);
+      const sujo = wt.alterados.length > 0;
+      const frente = wt.commitsAFrenteBase ?? wt.ahead ?? 0;
+      const ehEfemero = nomeWt.includes('-previa-') || nomeWt.includes('-rev-') || nomeWt.startsWith('tmp-');
+      const vinculadoOrdem = ordensAtivas.some(
+        o => o.worktree && resolve(o.worktree).toLowerCase() === resolve(wt.caminho).toLowerCase(),
+      );
+
+      let classificacao: ItemGcWorktree['classificacao'] = 'ATIVO_MANTER';
+      let motivo = 'worktree ativo com alteracoes ou commits nao mesclados';
+      if (vinculadoOrdem) {
+        classificacao = 'ATIVO_MANTER';
+        motivo = 'vinculado a ordem ativa';
+      } else if (ehEfemero) {
+        classificacao = 'EFEMERO_REMOVIVEL';
+        motivo = 'worktree efemero (previa/review/tmp)';
+      } else if (frente === 0 && !sujo) {
+        classificacao = 'MESCLADO_REMOVIVEL';
+        motivo = '0 commits a frente e arvore limpa';
+      }
+
+      let removido = false;
+      if (executar && classificacao !== 'ATIVO_MANTER') {
+        const res = executarGit(repoAbs, ['worktree', 'remove', '--force', wt.caminho]);
+        if (res !== null) {
+          executarGit(repoAbs, ['worktree', 'prune']);
+          removido = true;
+        }
+      }
+
+      itens.push({
+        worktree: nomeWt,
+        caminho: wt.caminho,
+        repositorio: repo.nome,
+        classificacao,
+        motivo,
+        commitsAFrente: frente,
+        sujo,
+        removido,
+      });
+    }
+  }
+  return itens;
 }

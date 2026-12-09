@@ -9,16 +9,23 @@ import {
   alternarOrdemRevisada,
   anexarProjeto,
   atualizarOrdem,
+  avaliarGcWorktrees,
+  calcularTelemetriaOrdens,
   calibrarModeloNo,
   carregarEstadoProjeto,
   coletarRadarGitProjeto,
+  comLockArquivoSync,
   confirmarSyncRegra,
   confirmarSyncRegraDetalhado,
   despacharOrdem,
+  detectarTransporte,
+  enfileirarEventoTransporte,
   enviarMensagemMural,
+  executarWatchdog,
   formatarNomeModeloCurto,
   lerDiffGitSeguro,
   lerDocumentoSeguro,
+  lerInboxTransporte,
   lerMarkdownOrdem,
   lerTelemetriaTranscriptConversa,
   listarDocumentosProjeto,
@@ -429,6 +436,87 @@ describe('@vitral/core', () => {
       assert.equal(prefs3.favoritos.length, 0);
     } finally {
       rmSync(brainDir, { recursive: true, force: true });
+    }
+  });
+
+  it('suporta lock de arquivo, transporte plugavel, watchdog, telemetria, colisao externa e gc de worktrees', () => {
+    const wtRoot = mkdtempSync(join(tmpdir(), 'vitral-gc-'));
+    try {
+      execFileSync('git', ['init', '-b', 'develop'], { cwd: repoTemp, stdio: 'ignore' });
+      execFileSync('git', ['config', 'user.email', 'dev@exemplo.local'], { cwd: repoTemp, stdio: 'ignore' });
+      execFileSync('git', ['config', 'user.name', 'Dev Teste'], { cwd: repoTemp, stdio: 'ignore' });
+      writeFileSync(join(repoTemp, 'app.ts'), 'export const v = 1;\n', 'utf8');
+      execFileSync('git', ['add', '.'], { cwd: repoTemp, stdio: 'ignore' });
+      execFileSync('git', ['commit', '-m', 'Base develop'], { cwd: repoTemp, stdio: 'ignore' });
+
+      const wtColisao = join(wtRoot, 'ta-feature-1');
+      execFileSync('git', ['worktree', 'add', '-b', 'ta/1', wtColisao, 'develop'], { cwd: repoTemp, stdio: 'ignore' });
+      writeFileSync(join(wtColisao, 'app.ts'), 'export const v = 2;\n', 'utf8');
+      execFileSync('git', ['add', '.'], { cwd: wtColisao, stdio: 'ignore' });
+      execFileSync('git', ['commit', '-m', 'Mudanca no worktree'], { cwd: wtColisao, stdio: 'ignore' });
+
+      const wtEfemero = join(wtRoot, 'tb-previa-123');
+      execFileSync('git', ['worktree', 'add', '--detach', wtEfemero, 'develop'], { cwd: repoTemp, stdio: 'ignore' });
+
+      writeFileSync(join(repoTemp, 'app.ts'), 'export const v = 99;\n', 'utf8');
+      execFileSync('git', ['add', '.'], { cwd: repoTemp, stdio: 'ignore' });
+      execFileSync('git', ['commit', '-m', 'Concorrente na develop'], { cwd: repoTemp, stdio: 'ignore' });
+
+      anexarProjeto({
+        caminhoRaiz: repoTemp,
+        nome: 'Orq Pro',
+        timesPadrao: 2,
+        repositorios: [{ nome: 'app', caminho: repoTemp, branchBase: 'develop' }],
+      });
+
+      const lockRes = comLockArquivoSync(join(homeTemp, 'teste.json'), () => 42);
+      assert.equal(lockRes, 42);
+
+      assert.equal(detectarTransporte('claude-teams'), 'claude-teams');
+      enfileirarEventoTransporte('orq-pro', {
+        para: 'time-a',
+        assunto: 'Executar ordem com contato user@exemplo.com',
+        corpo: 'Detalhes da ordem',
+        modo: 'claude-teams',
+      });
+      const inbox = lerInboxTransporte('orq-pro', 'time-a');
+      assert.equal(inbox.length, 1);
+      assert.equal(inbox[0].assunto.includes('user@exemplo.com'), false);
+
+      publicarRegra('orq-pro', 'Regra v2 watchdog');
+      despacharOrdem('orq-pro', {
+        titulo: 'Ordem telemetria',
+        timeId: 'time-a',
+        repositorios: ['app'],
+      });
+      const diags = executarWatchdog('orq-pro', 0);
+      assert.equal(diags.some(d => d.codigo === 'SYNC_ATRASADO'), true);
+      assert.equal(diags.some(d => d.codigo === 'NUDGE_RECOMENDADO'), true);
+
+      atualizarOrdem('orq-pro', 'ORD-0001', { status: 'concluida' });
+      const met = calcularTelemetriaOrdens('orq-pro');
+      assert.equal(met.concluidas, 1);
+      assert.equal(met.porTime['time-a']?.concluidas, 1);
+
+      const radar = coletarRadarGitProjeto('orq-pro');
+      const wtRadar = radar.repositorios[0].worktrees.find(w => w.branch === 'ta/1');
+      assert.ok(wtRadar);
+      assert.equal(wtRadar?.nivelRisco, 'COLISAO_EXTERNA');
+      assert.deepEqual(wtRadar?.colisoesExternas, ['app.ts']);
+
+      const gcSim = avaliarGcWorktrees('orq-pro', false);
+      const itemEfemero = gcSim.find(i => i.worktree === 'tb-previa-123');
+      const itemAtivo = gcSim.find(i => i.worktree === 'ta-feature-1');
+      assert.equal(itemEfemero?.classificacao, 'EFEMERO_REMOVIVEL');
+      assert.equal(itemAtivo?.classificacao, 'ATIVO_MANTER');
+      assert.equal(existsSync(wtEfemero), true);
+
+      const gcExec = avaliarGcWorktrees('orq-pro', true);
+      assert.equal(gcExec.find(i => i.worktree === 'tb-previa-123')?.removido, true);
+      assert.equal(existsSync(wtEfemero), false);
+      assert.equal(existsSync(wtColisao), true);
+    } finally {
+      rmSync(wtRoot, { recursive: true, force: true });
     }
   });
 });

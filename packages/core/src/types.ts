@@ -176,6 +176,56 @@ export interface Ordem {
   atualizadaEm: string;
   historico: string[];
   referenciaBoard?: string;
+  ultimoHeartbeat?: string;
+  metricas?: TelemetriaOrdem;
+}
+
+export interface TelemetriaOrdem {
+  duracaoMinutos?: number;
+  rodadasReview?: number;
+  arquivosAlterados?: number;
+  testesPassaram?: number;
+  modeloUsado?: string;
+}
+
+export type ModoTransporte = 'antigravity' | 'claude-teams' | 'fs-watch';
+
+export interface EnvelopeTransporte {
+  id: string;
+  transporte: ModoTransporte;
+  de: string;
+  para: string;
+  tipo: string;
+  assunto: string;
+  corpo: string;
+  conversationId?: string;
+  metadados?: Record<string, unknown>;
+  criadoEm: string;
+  lido: boolean;
+}
+
+export interface DiagnosticoWatchdog {
+  codigo:
+    | 'OK'
+    | 'NUDGE_RECOMENDADO'
+    | 'RENOVAR_SESSAO'
+    | 'SYNC_ATRASADO'
+    | 'COLISAO_EXTERNA'
+    | 'APROVACAO_PENDENTE';
+  alvo: string;
+  detalhe: string;
+  acaoRecomendada: string;
+}
+
+export interface ItemGcWorktree {
+  worktree: string;
+  caminho: string;
+  repositorio: string;
+  classificacao: 'EFEMERO_REMOVIVEL' | 'MESCLADO_REMOVIVEL' | 'ATIVO_MANTER';
+  motivo: string;
+  commitsAFrente: number;
+  sujo: boolean;
+  removido: boolean;
 }
 
 export interface IndiceOrdens {
@@ -307,6 +357,10 @@ export interface WorktreeGitResumo {
   behind: number;
   alterados: ArquivoGitAlterado[];
   commits: CommitGitResumo[];
+  commitsAtrasBase?: number;
+  commitsAFrenteBase?: number;
+  colisoesExternas?: string[];
+  nivelRisco?: 'OK' | 'DRIFT' | 'COLISAO_EXTERNA';
 }
 
 export interface RepositorioGitRadar {

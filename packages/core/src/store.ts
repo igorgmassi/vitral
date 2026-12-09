@@ -1,5 +1,15 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
+import { basename, dirname, join } from 'node:path';
 
 const REGEX_SEGREDO = /(?:bearer\s+[a-z0-9._~+/-]+=*|password\s*[:=]\s*\S+|passwd\s*[:=]\s*\S+|secret\s*[:=]\s*\S+|api[_-]?key\s*[:=]\s*\S+|token\s*[:=]\s*\S+|authorization\s*[:=]\s*\S+)/gi;
 const REGEX_EMAIL = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g;
@@ -34,10 +44,82 @@ export function lerJson<T>(caminho: string, padrao: T): T {
   }
 }
 
+const SAB_ESPERA = new Int32Array(new SharedArrayBuffer(4));
+
+function esperarSync(ms: number): void {
+  Atomics.wait(SAB_ESPERA, 0, 0, ms);
+}
+
+export function comLockArquivoSync<T>(caminhoAlvo: string, fn: () => T, timeoutMs = 8000): T {
+  const pasta = dirname(caminhoAlvo);
+  garantirPasta(pasta);
+  const lockPath = join(pasta, `.${basename(caminhoAlvo)}.lock`);
+  const inicio = Date.now();
+  let atraso = 15;
+  let adquirido = false;
+
+  while (!adquirido) {
+    try {
+      const fd = openSync(lockPath, 'wx');
+      try {
+        writeFileSync(fd, `${process.pid}:${Date.now()}\n`, 'utf8');
+      } finally {
+        closeSync(fd);
+      }
+      adquirido = true;
+    } catch (erro) {
+      const cod = (erro as NodeJS.ErrnoException)?.code;
+      if (cod !== 'EEXIST') throw erro;
+      try {
+        const st = statSync(lockPath);
+        if (Date.now() - st.mtimeMs > 10_000) {
+          unlinkSync(lockPath);
+          continue;
+        }
+      } catch {
+        // lock foi removido concorrentemente
+      }
+      if (Date.now() - inicio >= timeoutMs) {
+        throw new Error(`Timeout aguardando lock de arquivo: ${lockPath}`);
+      }
+      esperarSync(atraso);
+      atraso = Math.min(Math.round(atraso * 1.5), 150);
+    }
+  }
+
+  try {
+    return fn();
+  } finally {
+    try {
+      unlinkSync(lockPath);
+    } catch {
+      // ignora remocao concorrente
+    }
+  }
+}
+
+export function escreverAtomicoUtf8(caminho: string, conteudo: string): void {
+  const pasta = dirname(caminho);
+  garantirPasta(pasta);
+  const tmpPath = join(pasta, `.tmp-${basename(caminho)}-${process.pid}-${Math.random().toString(36).slice(2, 8)}`);
+  try {
+    writeFileSync(tmpPath, conteudo, 'utf8');
+    renameSync(tmpPath, caminho);
+  } catch (erro) {
+    try {
+      if (existsSync(tmpPath)) unlinkSync(tmpPath);
+    } catch {
+      // ignora limpeza
+    }
+    throw erro;
+  }
+}
+
 export function gravarJson(caminho: string, dados: unknown): void {
-  garantirPasta(dirname(caminho));
   const conteudo = `${JSON.stringify(dados, null, 2)}\n`;
-  writeFileSync(caminho, conteudo, 'utf8');
+  comLockArquivoSync(caminho, () => {
+    escreverAtomicoUtf8(caminho, conteudo);
+  });
 }
 
 export function lerTexto(caminho: string, padrao = ''): string {
@@ -46,17 +128,19 @@ export function lerTexto(caminho: string, padrao = ''): string {
 }
 
 export function gravarTexto(caminho: string, conteudo: string): void {
-  garantirPasta(dirname(caminho));
   const normalizado = conteudo.replace(/\r\n/g, '\n');
-  writeFileSync(caminho, normalizado, 'utf8');
+  comLockArquivoSync(caminho, () => {
+    escreverAtomicoUtf8(caminho, normalizado);
+  });
 }
 
 export function anexarLinha(caminho: string, linha: string): void {
-  garantirPasta(dirname(caminho));
-  const atual = lerTexto(caminho, '');
-  const prefixo = atual && !atual.endsWith('\n') ? '\n' : '';
-  const proxima = `${atual}${prefixo}${linha.replace(/\r\n/g, '\n')}\n`;
-  writeFileSync(caminho, proxima, 'utf8');
+  comLockArquivoSync(caminho, () => {
+    const atual = lerTexto(caminho, '');
+    const prefixo = atual && !atual.endsWith('\n') ? '\n' : '';
+    const proxima = `${atual}${prefixo}${linha.replace(/\r\n/g, '\n')}\n`;
+    escreverAtomicoUtf8(caminho, proxima);
+  });
 }
 
 export function proximoIdSequencial(prefixo: string, idsExistentes: string[]): string {
