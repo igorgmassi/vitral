@@ -119,17 +119,22 @@ export function AttachModal({ aberto, aoFechar, aoNotificar, aoAtualizar }: Prop
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/80 p-3 sm:p-5 overflow-y-auto">
-      <div className="w-full max-w-4xl bg-[#110d0e] border border-[#8a642c] rounded-lg shadow-2xl overflow-hidden my-auto">
-        <div className="flex items-center justify-between px-5 py-3 border-b border-white/[0.08] bg-[#1c1616]">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Anexar Projeto ao Core"
+      className="fixed inset-0 z-40 flex items-center justify-center bg-black/80 p-3 sm:p-5 overflow-y-auto"
+    >
+      <div className="w-full max-w-4xl bg-v-surface border border-v-accent-dim rounded-lg shadow-2xl overflow-hidden my-auto">
+        <div className="flex items-center justify-between px-5 py-3 border-b border-v-subtle bg-v-card">
           <div>
-            <h2 className="font-serif-vitral text-base text-[#e2ba5d] tracking-wider">Anexar Projeto ao Core</h2>
-            <p className="text-xs text-[#9e9183]">Estado operacional isolado fora do Git em ~/.vitral/projetos/.</p>
+            <h2 className="font-serif-vitral text-base text-v-accent tracking-wider">Anexar Projeto ao Core</h2>
+            <p className="text-xs text-v-dim">Estado operacional isolado fora do Git em ~/.vitral/projetos/.</p>
           </div>
           <button
             type="button"
             onClick={aoFechar}
-            className="vitral-focus px-2.5 py-1 rounded border border-[#463a35] hover:border-[#8a642c] text-xs text-[#bfb3a4]"
+            className="vitral-focus px-2.5 py-1 rounded border border-v-border hover:border-v-accent-dim text-xs text-v-muted"
           >
             Fechar
           </button>
@@ -138,30 +143,30 @@ export function AttachModal({ aberto, aoFechar, aoNotificar, aoAtualizar }: Prop
         <form onSubmit={aoSalvar} className="grid grid-cols-1 lg:grid-cols-2 gap-4 p-5">
           <div className="space-y-3">
             <div>
-              <label className="block text-xs text-[#bfb3a4] mb-1">Nome do Projeto</label>
+              <label className="block text-xs text-v-muted mb-1">Nome do Projeto</label>
               <input
                 type="text"
                 required
                 value={nome}
                 onChange={e => setNome(e.target.value)}
-                className="vitral-focus w-full bg-[#1c1616] border border-[#463a35] rounded px-2.5 py-1.5 text-xs text-[#f2e7ce]"
+                className="vitral-focus w-full bg-v-card border border-v-border rounded px-2.5 py-1.5 text-xs text-v-ivory"
               />
             </div>
             <div>
-              <label className="block text-xs text-[#bfb3a4] mb-1">Caminho Raiz no Disco (opcional)</label>
+              <label className="block text-xs text-v-muted mb-1">Caminho Raiz no Disco (opcional)</label>
               <div className="flex gap-2">
                 <input
                   type="text"
                   value={caminho}
                   onChange={e => setCaminho(e.target.value)}
                   placeholder="Ex.: D:\projetos\meu-app"
-                  className="vitral-focus flex-1 bg-[#1c1616] border border-[#463a35] rounded px-2.5 py-1.5 text-xs font-mono-vitral text-[#f2e7ce]"
+                  className="vitral-focus flex-1 bg-v-card border border-v-border rounded px-2.5 py-1.5 text-xs font-mono-vitral text-v-ivory"
                 />
                 <button
                   type="button"
                   disabled={detectando}
                   onClick={detectarPasta}
-                  className="vitral-focus px-2.5 py-1.5 rounded border border-[#8a642c] bg-[#29211f] hover:bg-[#352a27] text-xs text-[#e2ba5d] whitespace-nowrap"
+                  className="vitral-focus px-2.5 py-1.5 rounded border border-v-accent-dim bg-v-elev hover:bg-v-elev text-xs text-v-accent whitespace-nowrap"
                 >
                   {detectando ? 'Lendo...' : 'Detectar Git/Stacks'}
                 </button>
@@ -169,42 +174,42 @@ export function AttachModal({ aberto, aoFechar, aoNotificar, aoAtualizar }: Prop
             </div>
             <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-xs text-[#bfb3a4] mb-1">Repositórios (vírgula)</label>
+                <label className="block text-xs text-v-muted mb-1">Repositórios (vírgula)</label>
                 <input
                   type="text"
                   required
                   value={repos}
                   onChange={e => setRepos(e.target.value)}
-                  className="vitral-focus w-full bg-[#1c1616] border border-[#463a35] rounded px-2.5 py-1.5 text-xs font-mono-vitral text-[#f2e7ce]"
+                  className="vitral-focus w-full bg-v-card border border-v-border rounded px-2.5 py-1.5 text-xs font-mono-vitral text-v-ivory"
                 />
               </div>
               <div>
-                <label className="block text-xs text-[#bfb3a4] mb-1">Branch Base</label>
+                <label className="block text-xs text-v-muted mb-1">Branch Base</label>
                 <input
                   type="text"
                   required
                   value={branchBase}
                   onChange={e => setBranchBase(e.target.value)}
-                  className="vitral-focus w-full bg-[#1c1616] border border-[#463a35] rounded px-2.5 py-1.5 text-xs font-mono-vitral text-[#f2e7ce]"
+                  className="vitral-focus w-full bg-v-card border border-v-border rounded px-2.5 py-1.5 text-xs font-mono-vitral text-v-ivory"
                 />
               </div>
             </div>
             <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-xs text-[#bfb3a4] mb-1">Stacks</label>
+                <label className="block text-xs text-v-muted mb-1">Stacks</label>
                 <input
                   type="text"
                   value={stacks}
                   onChange={e => setStacks(e.target.value)}
-                  className="vitral-focus w-full bg-[#1c1616] border border-[#463a35] rounded px-2.5 py-1.5 text-xs text-[#f2e7ce]"
+                  className="vitral-focus w-full bg-v-card border border-v-border rounded px-2.5 py-1.5 text-xs text-v-ivory"
                 />
               </div>
               <div>
-                <label className="block text-xs text-[#bfb3a4] mb-1">Modo do Manifesto</label>
+                <label className="block text-xs text-v-muted mb-1">Modo do Manifesto</label>
                 <select
                   value={modo}
                   onChange={e => setModo(e.target.value as 'hibrido' | 'externo')}
-                  className="vitral-focus w-full bg-[#1c1616] border border-[#463a35] rounded px-2.5 py-1.5 text-xs text-[#f2e7ce]"
+                  className="vitral-focus w-full bg-v-card border border-v-border rounded px-2.5 py-1.5 text-xs text-v-ivory"
                 >
                   <option value="hibrido">Híbrido (.vitral/projeto.json)</option>
                   <option value="externo">100% Externo</option>
@@ -213,22 +218,22 @@ export function AttachModal({ aberto, aoFechar, aoNotificar, aoAtualizar }: Prop
             </div>
             <div className="grid grid-cols-2 gap-2.5">
               <div>
-                <label className="block text-xs text-[#bfb3a4] mb-1">Adaptador de Board</label>
+                <label className="block text-xs text-v-muted mb-1">Adaptador de Board</label>
                 <select
                   value={adaptador}
                   onChange={e => setAdaptador(e.target.value)}
-                  className="vitral-focus w-full bg-[#1c1616] border border-[#463a35] rounded px-2.5 py-1.5 text-xs text-[#f2e7ce]"
+                  className="vitral-focus w-full bg-v-card border border-v-border rounded px-2.5 py-1.5 text-xs text-v-ivory"
                 >
                   <option value="local-markdown">Local / Markdown</option>
                   <option value="github">GitHub (gh CLI)</option>
                 </select>
               </div>
               <div>
-                <label className="block text-xs text-[#bfb3a4] mb-1">Autonomia</label>
+                <label className="block text-xs text-v-muted mb-1">Autonomia</label>
                 <select
                   value={autonomia}
                   onChange={e => setAutonomia(e.target.value)}
-                  className="vitral-focus w-full bg-[#1c1616] border border-[#463a35] rounded px-2.5 py-1.5 text-xs text-[#f2e7ce]"
+                  className="vitral-focus w-full bg-v-card border border-v-border rounded px-2.5 py-1.5 text-xs text-v-ivory"
                 >
                   <option value="local-apenas">100% Local</option>
                   <option value="pr-assistido">PR Assistido</option>
@@ -236,18 +241,18 @@ export function AttachModal({ aberto, aoFechar, aoNotificar, aoAtualizar }: Prop
               </div>
             </div>
             <div>
-              <span className="block text-xs text-[#bfb3a4] mb-1.5">Núcleos Especializados</span>
+              <span className="block text-xs text-v-muted mb-1.5">Núcleos Especializados</span>
               <div className="grid grid-cols-2 gap-1.5 text-xs">
                 {NUCLEOS.map(n => (
                   <label
                     key={n}
-                    className="flex items-center gap-2 bg-[#1c1616] border border-[#463a35] rounded px-2.5 py-1.5 cursor-pointer"
+                    className="flex items-center gap-2 bg-v-card border border-v-border rounded px-2.5 py-1.5 cursor-pointer"
                   >
                     <input
                       type="checkbox"
                       checked={nucleos.includes(n)}
                       onChange={() => toggleNucleo(n)}
-                      className="accent-[#e2ba5d]"
+                      className="accent-v-accent"
                     />
                     <span>{n}</span>
                   </label>
@@ -256,30 +261,30 @@ export function AttachModal({ aberto, aoFechar, aoNotificar, aoAtualizar }: Prop
             </div>
           </div>
 
-          <div className="flex flex-col justify-between bg-[#080607] border border-[#463a35] rounded p-3">
+          <div className="flex flex-col justify-between bg-v-bg border border-v-border rounded p-3">
             <div>
               <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-medium text-[#e2ba5d]">Manifesto Declarativo</span>
-                <span className="font-mono-vitral text-xs text-[#9e9183]">
+                <span className="text-xs font-medium text-v-accent">Manifesto Declarativo</span>
+                <span className="font-mono-vitral text-xs text-v-dim">
                   {modo === 'hibrido' ? '.vitral/projeto.json' : `~/.vitral/projetos/${slug}/projeto.json`}
                 </span>
               </div>
-              <pre className="font-mono-vitral text-xs text-[#f2e7ce] bg-[#110d0e] border border-[#463a35] rounded p-2.5 overflow-x-auto max-h-[280px] vitral-scroll">
+              <pre className="font-mono-vitral text-xs text-v-ivory bg-v-surface border border-v-border rounded p-2.5 overflow-x-auto max-h-[280px] vitral-scroll">
                 {JSON.stringify(manifestoPreview, null, 2)}
               </pre>
             </div>
-            <div className="flex items-center justify-end gap-2 mt-4 pt-3 border-t border-[#463a35]">
+            <div className="flex items-center justify-end gap-2 mt-4 pt-3 border-t border-v-border">
               <button
                 type="button"
                 onClick={aoFechar}
-                className="vitral-focus px-3 py-1.5 rounded border border-[#463a35] text-xs text-[#bfb3a4]"
+                className="vitral-focus px-3 py-1.5 rounded border border-v-border text-xs text-v-muted"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
                 disabled={salvando}
-                className="vitral-focus px-4 py-1.5 rounded border border-[#8a642c] bg-[#961b26] hover:bg-[#b12330] text-xs font-medium text-[#f2e7ce]"
+                className="vitral-focus px-4 py-1.5 rounded border border-v-accent-dim bg-v-crimson hover:bg-v-crimson text-xs font-medium text-v-ivory"
               >
                 {salvando ? 'Anexando...' : 'Anexar projeto'}
               </button>

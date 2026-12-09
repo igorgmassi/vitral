@@ -17,7 +17,7 @@ function renderInline(texto: string): ReactNode[] {
     const token = m[0];
     if (token.startsWith('**') && token.endsWith('**')) {
       partes.push(
-        <strong key={`b-${idx++}`} className="font-semibold text-[#f2e7ce]">
+        <strong key={`b-${idx++}`} className="font-semibold text-v-ivory">
           {token.slice(2, -2)}
         </strong>,
       );
@@ -25,7 +25,7 @@ function renderInline(texto: string): ReactNode[] {
       partes.push(
         <code
           key={`c-${idx++}`}
-          className="font-mono-vitral text-[11px] px-1.5 py-0.5 rounded bg-[#080607] border border-[#463a35] text-[#e2ba5d]"
+          className="font-mono-vitral text-[11px] px-1.5 py-0.5 rounded bg-v-bg border border-v-border text-v-accent"
         >
           {token.slice(1, -1)}
         </code>,
@@ -55,7 +55,7 @@ function ehSeparadorTabela(linha: string): boolean {
 
 export function MarkdownViewer({ conteudo }: Props) {
   if (!conteudo.trim()) {
-    return <p className="text-xs text-[#9e9183]">Sem conteúdo disponível.</p>;
+    return <p className="text-xs text-v-dim">Sem conteúdo disponível.</p>;
   }
 
   const linhas = conteudo.replace(/\r\n/g, '\n').split('\n');
@@ -76,13 +76,13 @@ export function MarkdownViewer({ conteudo }: Props) {
       }
       i += 1;
       blocos.push(
-        <div key={`code-${key++}`} className="rounded-md border border-[#463a35] bg-[#080607] overflow-hidden">
+        <div key={`code-${key++}`} className="rounded-md border border-v-border bg-v-bg overflow-hidden">
           {lang && (
-            <div className="px-3 py-1 border-b border-white/[0.06] bg-[#1c1616] font-mono-vitral text-[11px] text-[#9e9183]">
+            <div className="px-3 py-1 border-b border-v-subtle bg-v-card font-mono-vitral text-[11px] text-v-dim">
               {lang}
             </div>
           )}
-          <pre className="p-3 overflow-x-auto vitral-scroll font-mono-vitral text-xs text-[#f2e7ce] leading-relaxed">
+          <pre className="p-3 overflow-x-auto vitral-scroll font-mono-vitral text-xs text-v-ivory leading-relaxed">
             {codigo.join('\n')}
           </pre>
         </div>,
@@ -91,7 +91,7 @@ export function MarkdownViewer({ conteudo }: Props) {
     }
 
     if (/^---+$/.test(linha.trim())) {
-      blocos.push(<hr key={`hr-${key++}`} className="border-white/[0.08]" />);
+      blocos.push(<hr key={`hr-${key++}`} className="border-v-subtle" />);
       i += 1;
       continue;
     }
@@ -102,10 +102,10 @@ export function MarkdownViewer({ conteudo }: Props) {
       const titulo = matchHeading[2].trim();
       const cls =
         nivel === 1
-          ? 'font-serif-vitral text-base text-[#e2ba5d] pt-1 pb-1 border-b border-[#8a642c]/40'
+          ? 'font-serif-vitral text-base text-v-accent pt-1 pb-1 border-b border-v-accent-dim/40'
           : nivel === 2
-            ? 'font-serif-vitral text-sm text-[#e2ba5d] pt-2'
-            : 'text-xs font-semibold text-[#f2e7ce] uppercase tracking-wider pt-1';
+            ? 'font-serif-vitral text-sm text-v-accent pt-2'
+            : 'text-xs font-semibold text-v-ivory uppercase tracking-wider pt-1';
       blocos.push(
         <div key={`h-${key++}`} className={cls}>
           {renderInline(titulo)}
@@ -128,10 +128,10 @@ export function MarkdownViewer({ conteudo }: Props) {
         i += 1;
       }
       blocos.push(
-        <div key={`tbl-${key++}`} className="overflow-x-auto vitral-scroll rounded-md border border-white/[0.08]">
+        <div key={`tbl-${key++}`} className="overflow-x-auto vitral-scroll rounded-md border border-v-subtle">
           <table className="w-full text-left border-collapse text-xs">
             <thead>
-              <tr className="bg-[#1c1616] border-b border-white/[0.08] text-[#e2ba5d]">
+              <tr className="bg-v-card border-b border-v-subtle text-v-accent">
                 {cabecalho.map((c, idx) => (
                   <th key={idx} className="py-2 px-2.5 font-medium whitespace-nowrap">
                     {renderInline(c)}
@@ -139,11 +139,11 @@ export function MarkdownViewer({ conteudo }: Props) {
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/[0.05] bg-[#110d0e]">
+            <tbody className="divide-y divide-white/[0.05] bg-v-surface">
               {corpo.map((row, rIdx) => (
                 <tr key={rIdx}>
                   {cabecalho.map((_, cIdx) => (
-                    <td key={cIdx} className="py-1.5 px-2.5 text-[#bfb3a4] align-top">
+                    <td key={cIdx} className="py-1.5 px-2.5 text-v-muted align-top">
                       {renderInline(row[cIdx] ?? '')}
                     </td>
                   ))}
@@ -172,13 +172,13 @@ export function MarkdownViewer({ conteudo }: Props) {
       blocos.push(
         <ul key={`ul-${key++}`} className="space-y-1.5 pl-1">
           {itens.map((it, idx) => (
-            <li key={idx} className="flex items-start gap-2 text-[13.5px] text-[#d6cab9] leading-relaxed">
+            <li key={idx} className="flex items-start gap-2 text-[13.5px] text-v-soft leading-relaxed">
               {it.check === 'x' ? (
-                <span className="font-mono-vitral text-[#7be08a] shrink-0">[✓]</span>
+                <span className="font-mono-vitral text-v-ok shrink-0">[✓]</span>
               ) : it.check === ' ' ? (
-                <span className="font-mono-vitral text-[#9e9183] shrink-0">[ ]</span>
+                <span className="font-mono-vitral text-v-dim shrink-0">[ ]</span>
               ) : (
-                <span className="text-[#e2ba5d] shrink-0">•</span>
+                <span className="text-v-accent shrink-0">•</span>
               )}
               <span className="min-w-0">{renderInline(it.texto)}</span>
             </li>
@@ -207,7 +207,7 @@ export function MarkdownViewer({ conteudo }: Props) {
       i += 1;
     }
     blocos.push(
-      <p key={`p-${key++}`} className="text-[13.5px] text-[#d6cab9] leading-relaxed">
+      <p key={`p-${key++}`} className="text-[13.5px] text-v-soft leading-relaxed">
         {renderInline(paragrafo.join(' '))}
       </p>,
     );

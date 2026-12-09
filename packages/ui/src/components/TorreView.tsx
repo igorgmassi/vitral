@@ -8,11 +8,14 @@ interface Props {
   estado: EstadoProjetoCompleto;
   swarms: SwarmEnxame[];
   customizacao: ConfigCustomizacao;
-  aoAbrirCustomizacao: () => void;
+  focarNoId?: string | null;
+  aoConsumirFocoNo?: () => void;
   aoNavegar: (visao: VisaoAtiva, extra?: { swarmId?: string }) => void;
   aoNotificar: (msg: string) => void;
   aoAtualizar: () => void;
 }
+
+type FiltroCanvas = 'todos' | 'running' | 'alertas' | 'sem-nucleos';
 
 const MUNDO_W = 1520;
 const MUNDO_H = 960;
@@ -42,7 +45,8 @@ export function TorreView({
   estado,
   swarms,
   customizacao,
-  aoAbrirCustomizacao,
+  focarNoId,
+  aoConsumirFocoNo,
   aoNavegar,
   aoNotificar,
   aoAtualizar,
@@ -50,10 +54,12 @@ export function TorreView({
   const nos = estado.registro.nos;
   const [selectedId, setSelectedId] = useState<string>(nos[0]?.id ?? 'orquestrador');
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const [filtroCanvas, setFiltroCanvas] = useState<FiltroCanvas>('todos');
   const [inspetorAberto, setInspetorAberto] = useState<boolean>(customizacao.inspetorInicial);
   const [zoom, setZoom] = useState<number>(0.82);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 24, y: 24 });
   const [arrastando, setArrastando] = useState<boolean>(false);
+  const [canvasDim, setCanvasDim] = useState<{ width: number; height: number }>({ width: 1200, height: 700 });
 
   const canvasRef = useRef<HTMLDivElement | null>(null);
   const dragRef = useRef<{ ativo: boolean; startX: number; startY: number; origX: number; origY: number }>({
@@ -158,7 +164,11 @@ export function TorreView({
   useEffect(() => {
     const el = canvasRef.current;
     if (!el) return;
-    const ro = new ResizeObserver(() => {
+    const ro = new ResizeObserver(entries => {
+      const rect = entries[0]?.contentRect;
+      if (rect && rect.width > 0 && rect.height > 0) {
+        setCanvasDim({ width: rect.width, height: rect.height });
+      }
       if (!enquadrouInicialRef.current) {
         enquadrouInicialRef.current = true;
         enquadrarEspaco();
@@ -172,7 +182,7 @@ export function TorreView({
     enquadrarEspaco();
   }, [customizacao.layoutHub, enquadrarEspaco]);
 
-  function focarPonto(xMundo: number, yMundo: number, novoZoom = 1.02) {
+  const focarPonto = useCallback((xMundo: number, yMundo: number, novoZoom = 1.02) => {
     const el = canvasRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
@@ -182,22 +192,51 @@ export function TorreView({
       x: rect.width / 2 - xMundo * z,
       y: rect.height / 2 - yMundo * z,
     });
-  }
+  }, []);
 
-  function ajustarZoomCentro(delta: number) {
+  const ajustarZoomCentro = useCallback((delta: number) => {
     const el = canvasRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
     const cx = rect.width / 2;
     const cy = rect.height / 2;
-    const prox = Math.max(0.45, Math.min(2.0, zoom + delta));
-    const fator = prox / zoom;
-    setPan({
-      x: cx - (cx - pan.x) * fator,
-      y: cy - (cy - pan.y) * fator,
+    setZoom(currZoom => {
+      const prox = Math.max(0.45, Math.min(2.0, currZoom + delta));
+      const fator = prox / currZoom;
+      setPan(currPan => ({
+        x: cx - (cx - currPan.x) * fator,
+        y: cy - (cy - currPan.y) * fator,
+      }));
+      return prox;
     });
-    setZoom(prox);
-  }
+  }, []);
+
+  useEffect(() => {
+    if (!focarNoId) return;
+    const pos = posicoes.get(focarNoId);
+    setSelectedId(focarNoId);
+    setInspetorAberto(true);
+    if (pos) {
+      focarPonto(pos.x, pos.y, 1.05);
+    }
+    aoConsumirFocoNo?.();
+  }, [focarNoId]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === '0') {
+        enquadrarEspaco();
+      } else if (e.key === '+' || e.key === '=') {
+        ajustarZoomCentro(0.12);
+      } else if (e.key === '-') {
+        ajustarZoomCentro(-0.12);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [enquadrarEspaco, ajustarZoomCentro]);
 
   function aoRodaMouse(e: ReactWheelEvent<HTMLDivElement>) {
     e.preventDefault();
@@ -305,6 +344,28 @@ export function TorreView({
         ? 0.85
         : 0.52;
 
+  const lateraisVisiveis = laterais.filter(no => {
+    const desync = no.syncRegras !== estado.registro.ultimaVersaoRegras;
+    const hasAlert = no.estado === 'BLOCKED' || desync;
+    if (filtroCanvas === 'running') return no.estado === 'RUNNING';
+    if (filtroCanvas === 'alertas') return hasAlert;
+    if (filtroCanvas === 'sem-nucleos') return no.tipo !== 'nucleo';
+    return true;
+  });
+
+  const miniW = 168;
+  const miniH = Math.round((mundoHReal / MUNDO_W) * miniW);
+  const viewX = Math.max(0, Math.min(MUNDO_W, -pan.x / zoom));
+  const viewY = Math.max(0, Math.min(mundoHReal, -pan.y / zoom));
+  const viewW = Math.min(MUNDO_W, canvasDim.width / zoom);
+  const viewH = Math.min(mundoHReal, canvasDim.height / zoom);
+
+  function navegarPeloMinimapa(clientX: number, clientY: number, rect: DOMRect) {
+    const rx = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    const ry = Math.max(0, Math.min(1, (clientY - rect.top) / rect.height));
+    focarPonto(rx * MUNDO_W, ry * mundoHReal, zoom);
+  }
+
   return (
     <section className="h-full w-full flex overflow-hidden relative">
       <div
@@ -323,54 +384,71 @@ export function TorreView({
             <button
               type="button"
               onClick={() => focarPonto(hubPos.x, hubPos.y, 0.95)}
-              className="vitral-focus px-3 py-1.5 rounded-full border border-[#8a642c]/60 bg-[#110d0e]/90 backdrop-blur text-xs flex items-center gap-2 hover:border-[#e2ba5d]"
+              className="vitral-focus px-3 py-1.5 rounded-full border border-v-accent-dim/60 bg-v-surface/90 backdrop-blur text-xs flex items-center gap-2 hover:border-v-accent"
             >
-              <span className={`w-2 h-2 rounded-full ${runningCount > 0 ? 'bg-[#7be08a] v-pulse-dot' : 'bg-[#e2ba5d]'}`} />
-              <span className="font-mono-vitral text-[#e2ba5d]">{runningCount}/{nos.length}</span>
-              <span className="text-[#bfb3a4]">RUNNING</span>
+              <span className={`w-2 h-2 rounded-full ${runningCount > 0 ? 'bg-v-ok v-pulse-dot' : 'bg-v-accent'}`} />
+              <span className="font-mono-vitral text-v-accent">{runningCount}/{nos.length}</span>
+              <span className="text-v-muted">RUNNING</span>
             </button>
 
             <button
               type="button"
               onClick={() => aoNavegar('ordens')}
-              className="vitral-focus px-3 py-1.5 rounded-full border border-white/[0.1] bg-[#110d0e]/90 backdrop-blur text-xs flex items-center gap-2 hover:border-[#8a642c]"
+              className="vitral-focus px-3 py-1.5 rounded-full border border-v-subtle bg-v-surface/90 backdrop-blur text-xs flex items-center gap-2 hover:border-v-accent-dim"
             >
-              <span className="font-mono-vitral text-[#e2ba5d]">{activeOrders}</span>
-              <span className="text-[#bfb3a4]">Ordens ativas</span>
+              <span className="font-mono-vitral text-v-accent">{activeOrders}</span>
+              <span className="text-v-muted">Ordens ativas</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => aoNavegar('aprovacoes')}
-              className={`vitral-focus px-3 py-1.5 rounded-full border backdrop-blur text-xs flex items-center gap-2 ${
-                pendingApr > 0
-                  ? 'border-[#961b26] bg-[#470b12]/90 text-[#f2e7ce]'
-                  : 'border-white/[0.1] bg-[#110d0e]/90 text-[#bfb3a4] hover:border-[#8a642c]'
-              }`}
-            >
-              <span className={`font-mono-vitral ${pendingApr > 0 ? 'text-[#f08a96]' : 'text-[#7be08a]'}`}>
-                {pendingApr}
-              </span>
-              <span>APR</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => aoNavegar('swarm')}
-              className="vitral-focus px-3 py-1.5 rounded-full border border-white/[0.1] bg-[#110d0e]/90 backdrop-blur text-xs flex items-center gap-2 hover:border-[#8a642c]"
-            >
-              <span className="font-mono-vitral text-[#7be08a]">
-                {swarmsParaKpi.length > 0 ? `${swarmWorking}/${swarmTotal}` : 'off'}
-              </span>
-              <span className="text-[#bfb3a4]">Swarm</span>
-            </button>
+            {swarmsParaKpi.length > 0 && (
+              <button
+                type="button"
+                onClick={() => aoNavegar('swarm')}
+                className="vitral-focus px-3 py-1.5 rounded-full border border-v-subtle bg-v-surface/90 backdrop-blur text-xs flex items-center gap-2 hover:border-v-accent-dim"
+              >
+                <span className="font-mono-vitral text-v-ok">
+                  {swarmWorking}/{swarmTotal}
+                </span>
+                <span className="text-v-muted">Swarm</span>
+              </button>
+            )}
           </div>
 
-          {estado.alertas.length > 0 && (
-            <div className="pointer-events-auto px-3 py-1.5 rounded-full border border-[#8a642c]/70 bg-[#1c1616]/90 backdrop-blur text-xs text-[#e2ba5d]">
-              {estado.alertas.length} alerta(s) ativo(s)
+          <div className="flex flex-wrap items-center gap-1.5 pointer-events-auto">
+            <div
+              role="group"
+              aria-label="Filtros rápidos da Torre"
+              className="inline-flex items-center gap-1 p-1 rounded-full border border-v-subtle bg-v-surface/90 backdrop-blur text-[11px]"
+            >
+              {(
+                [
+                  ['todos', 'Todos'],
+                  ['running', 'Só RUNNING'],
+                  ['alertas', 'Alertas'],
+                  ['sem-nucleos', 'Sem Núcleos'],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setFiltroCanvas(id)}
+                  className={`vitral-focus px-2.5 py-0.5 rounded-full transition-colors ${
+                    filtroCanvas === id
+                      ? 'bg-v-elev text-v-accent font-medium border border-v-accent-dim/70'
+                      : 'text-v-muted hover:text-v-ivory border border-transparent'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
-          )}
+
+            {estado.alertas.length > 0 && (
+              <div className="px-3 py-1 rounded-full border border-v-accent-dim/70 bg-v-card/90 backdrop-blur text-xs text-v-accent">
+                {estado.alertas.length} alerta(s)
+              </div>
+            )}
+          </div>
         </div>
 
         <div
@@ -390,20 +468,20 @@ export function TorreView({
           >
             {customizacao.layoutHub === 'hub-lateral' && (
               <>
-                <text x={220} y={42} textAnchor="middle" fill="#9e9183" fontSize="13" letterSpacing="2">
+                <text x={220} y={42} textAnchor="middle" fill="var(--v-dim)" fontSize="13" letterSpacing="2">
                   TIMES DE ENTREGA (WORKTREES)
                 </text>
-                <text x={HUB_X} y={42} textAnchor="middle" fill="#e2ba5d" fontSize="14" letterSpacing="3">
+                <text x={HUB_X} y={42} textAnchor="middle" fill="var(--v-gold)" fontSize="14" letterSpacing="3">
                   HUB CENTRAL
                 </text>
-                <text x={MUNDO_W - 220} y={42} textAnchor="middle" fill="#9e9183" fontSize="13" letterSpacing="2">
+                <text x={MUNDO_W - 220} y={42} textAnchor="middle" fill="var(--v-dim)" fontSize="13" letterSpacing="2">
                   NÚCLEOS ESPECIALIZADOS
                 </text>
               </>
             )}
 
             {customizacao.estiloConexao !== 'oculta' &&
-              laterais.map(no => {
+              lateraisVisiveis.map(no => {
                 const p = posicoes.get(no.id);
                 if (!p) return null;
                 const isRun = no.estado === 'RUNNING';
@@ -418,12 +496,12 @@ export function TorreView({
                 }
 
                 const cor = alert
-                  ? '#f08a96'
+                  ? 'var(--v-err)'
                   : isRun
-                    ? '#7be08a'
+                    ? 'var(--v-ok)'
                     : isSel || isHov
-                      ? '#e2ba5d'
-                      : '#6b5a4e';
+                      ? 'var(--v-gold)'
+                      : 'var(--v-border)';
 
                 const op =
                   hoveredId && !emFoco
@@ -483,26 +561,28 @@ export function TorreView({
                   transform: 'translate(-50%, -50%)',
                 }}
                 className={`vitral-focus absolute rounded-xl border-2 p-4 cursor-pointer transition-all shadow-2xl ${
-                  isSel
-                    ? 'bg-[#29211f] border-[#e2ba5d] shadow-[#e2ba5d]/15'
-                    : isRun
-                      ? 'bg-[#1c1616]/95 border-[#7be08a]'
-                      : 'bg-[#1c1616]/95 border-[#8a642c]'
+                  hoveredId === orq.id
+                    ? 'bg-v-elev border-v-accent shadow-v-accent/20 z-30'
+                    : isSel
+                      ? 'bg-v-elev border-v-accent shadow-v-accent/15 z-20'
+                      : isRun
+                        ? 'bg-v-card/95 border-v-ok z-10'
+                        : 'bg-v-card/95 border-v-accent-dim z-10'
                 }`}
               >
-                <div className="flex items-center justify-between gap-2 pb-2 border-b border-white/[0.08]">
+                <div className="flex items-center justify-between gap-2 pb-2 border-b border-v-subtle">
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className={`w-3 h-3 rounded-full shrink-0 ${isRun ? 'bg-[#7be08a] v-pulse-dot' : 'bg-[#e2ba5d]'}`} />
-                    <span className="font-serif-vitral text-base text-[#e2ba5d] tracking-wider truncate">
+                    <span className={`w-3 h-3 rounded-full shrink-0 ${isRun ? 'bg-v-ok v-pulse-dot' : 'bg-v-accent'}`} />
+                    <span className="font-serif-vitral text-base text-v-accent tracking-wider truncate">
                       {orq.nome}
                     </span>
                   </div>
-                  <span className={`font-mono-vitral text-xs px-2 py-0.5 rounded-full border ${isRun ? 'text-[#7be08a] border-[#7be08a]/50 bg-[#7be08a]/10' : 'text-[#e2ba5d] border-[#8a642c] bg-[#110d0e]'}`}>
+                  <span className={`font-mono-vitral text-xs px-2 py-0.5 rounded-full border ${isRun ? 'text-v-ok border-v-ok/50 bg-v-ok/10' : 'text-v-accent border-v-accent-dim bg-v-surface'}`}>
                     {orq.estado}
                   </span>
                 </div>
 
-                <div className="mt-2 flex items-center justify-between font-mono-vitral text-xs text-[#bfb3a4]">
+                <div className="mt-2 flex items-center justify-between font-mono-vitral text-xs text-v-muted">
                   <span>{orq.modelo}</span>
                   <span>{orq.syncRegras} · {formatarHoraCurta(orq.ultimaAtividade)}</span>
                 </div>
@@ -510,15 +590,15 @@ export function TorreView({
                 <div className={`v-expand-grid ${expandido ? 'v-expand-grid-open' : ''}`}>
                   <div className="overflow-hidden">
                     <div className="mt-2.5 space-y-2 text-xs">
-                      <p className="text-[#f2e7ce] line-clamp-2 leading-relaxed">
+                      <p className="text-v-ivory line-clamp-2 leading-relaxed">
                         {orq.atividadeAtual || orq.resumo || 'Coordenação estratégica ativa'}
                       </p>
                       {orq.tokens && (
-                        <div className="flex items-center justify-between pt-1.5 border-t border-white/[0.06] font-mono-vitral text-[11px]">
-                          <span className="text-[#e2ba5d]">
+                        <div className="flex items-center justify-between pt-1.5 border-t border-v-subtle font-mono-vitral text-[11px]">
+                          <span className="text-v-accent">
                             Hoje: {formatarTokensCurtos(orq.tokens.entradaHoje)} in / {formatarTokensCurtos(orq.tokens.saidaHoje)} out
                           </span>
-                          <span className="text-[#7be08a]">{orq.tokens.taxaCachePct}% cache</span>
+                          <span className="text-v-ok">{orq.tokens.taxaCachePct}% cache</span>
                         </div>
                       )}
                     </div>
@@ -528,7 +608,7 @@ export function TorreView({
             );
           })()}
 
-          {laterais.map(no => {
+          {lateraisVisiveis.map(no => {
             const p = posicoes.get(no.id);
             if (!p) return null;
             const isSel = selected?.id === no.id;
@@ -570,63 +650,63 @@ export function TorreView({
                   opacity: dimmed ? 0.52 : 1,
                 }}
                 className={`vitral-focus absolute rounded-lg border p-3.5 cursor-pointer transition-all shadow-xl ${
-                  isSel
-                    ? 'bg-[#29211f] border-[#e2ba5d] shadow-[#e2ba5d]/15 z-10'
-                    : hoveredId === no.id
-                      ? 'bg-[#221b1b] border-[#8a642c] z-10'
+                  hoveredId === no.id
+                    ? 'bg-v-card border-v-accent-dim z-30'
+                    : isSel
+                      ? 'bg-v-elev border-v-accent shadow-v-accent/15 z-20'
                       : hasAlert
-                        ? 'bg-[#1c1616]/95 border-[#961b26]'
+                        ? 'bg-v-card/95 border-v-crimson'
                         : isRun
-                          ? 'bg-[#1c1616]/95 border-[#7be08a]/80'
-                          : 'bg-[#1c1616]/95 border-white/[0.12]'
+                          ? 'bg-v-card/95 border-v-ok/80'
+                          : 'bg-v-card/95 border-v-subtle'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <span
                       className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                        isRun ? 'bg-[#7be08a] v-pulse-dot' : hasAlert ? 'bg-[#f08a96]' : 'bg-[#e2ba5d]'
+                        isRun ? 'bg-v-ok v-pulse-dot' : hasAlert ? 'bg-v-err' : 'bg-v-accent'
                       }`}
                     />
-                    <span className="font-semibold text-sm text-[#f2e7ce] truncate">{no.nome}</span>
+                    <span className="font-semibold text-sm text-v-ivory truncate">{no.nome}</span>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0 font-mono-vitral text-[11px]">
-                    <span className={isRun ? 'text-[#7be08a]' : hasAlert ? 'text-[#f08a96]' : 'text-[#9e9183]'}>
+                    <span className={isRun ? 'text-v-ok' : hasAlert ? 'text-v-err' : 'text-v-dim'}>
                       {no.estado}
                     </span>
-                    <span className="text-[#7d7166]">· {formatarHoraCurta(no.ultimaAtividade)}</span>
+                    <span className="text-v-dim">· {formatarHoraCurta(no.ultimaAtividade)}</span>
                   </div>
                 </div>
 
-                <div className="mt-1.5 flex items-center justify-between gap-2 font-mono-vitral text-[11px] text-[#bfb3a4]">
+                <div className="mt-1.5 flex items-center justify-between gap-2 font-mono-vitral text-[11px] text-v-muted">
                   <span className="truncate">{no.modelo}</span>
                   <div className="flex items-center gap-1.5 shrink-0">
                     {no.ordemAtual && (
-                      <span className="px-1.5 py-0.5 rounded bg-[#080607] border border-[#463a35] text-[#e2ba5d]">
+                      <span className="px-1.5 py-0.5 rounded bg-v-bg border border-v-border text-v-accent">
                         {no.ordemAtual}
                       </span>
                     )}
-                    <span className={desync ? 'text-[#f08a96]' : 'text-[#7be08a]'}>{no.syncRegras}</span>
+                    <span className={desync ? 'text-v-err' : 'text-v-ok'}>{no.syncRegras}</span>
                   </div>
                 </div>
 
                 <div className={`v-expand-grid ${expandido ? 'v-expand-grid-open' : ''}`}>
                   <div className="overflow-hidden">
-                    <p className="mt-2 text-xs text-[#d6cab9] line-clamp-2 leading-relaxed">
+                    <p className="mt-2 text-xs text-v-soft line-clamp-2 leading-relaxed">
                       {no.atividadeAtual || no.resumo || no.faseAtual || 'Ocioso'}
                     </p>
 
                     {(no.tokens || sw) && (
-                      <div className="mt-2.5 pt-2 border-t border-white/[0.06] flex items-center justify-between gap-2 font-mono-vitral text-[11px]">
+                      <div className="mt-2.5 pt-2 border-t border-v-subtle flex items-center justify-between gap-2 font-mono-vitral text-[11px]">
                         {no.tokens ? (
-                          <span className="text-[#9e9183] truncate">
+                          <span className="text-v-dim truncate">
                             {formatarTokensCurtos(no.tokens.entradaHoje + no.tokens.saidaHoje)} hj · {no.tokens.taxaCachePct}% cache
                           </span>
                         ) : (
-                          <span className="text-[#7d7166]">sem tokens</span>
+                          <span className="text-v-dim">sem tokens</span>
                         )}
                         {sw && (
-                          <span className="px-1.5 py-0.5 rounded bg-[#110d0e] border border-[#8a642c]/70 text-[#7be08a] shrink-0">
+                          <span className="px-1.5 py-0.5 rounded bg-v-surface border border-v-accent-dim/70 text-v-ok shrink-0">
                             SW {swW}/{swT}
                           </span>
                         )}
@@ -639,65 +719,108 @@ export function TorreView({
           })}
         </div>
 
-        <div className="absolute bottom-3 left-3 z-20 flex flex-wrap items-center gap-1.5 bg-[#110d0e]/92 backdrop-blur border border-[#8a642c]/60 rounded-lg p-1.5 shadow-2xl text-xs">
+        <div className="absolute bottom-3 left-3 z-20 flex flex-wrap items-center gap-1.5 bg-v-surface/92 backdrop-blur border border-v-accent-dim/60 rounded-lg p-1.5 shadow-2xl text-xs">
           <button
             type="button"
             title="Diminuir zoom"
             onClick={() => ajustarZoomCentro(-0.12)}
-            className="vitral-focus px-2.5 py-1 rounded bg-[#1c1616] border border-[#463a35] hover:border-[#8a642c] text-[#f2e7ce]"
+            className="vitral-focus px-2.5 py-1 rounded bg-v-card border border-v-border hover:border-v-accent-dim text-v-ivory"
           >
             −
           </button>
-          <span className="font-mono-vitral px-2 text-[#e2ba5d]">{Math.round(zoom * 100)}%</span>
+          <span className="font-mono-vitral px-2 text-v-accent">{Math.round(zoom * 100)}%</span>
           <button
             type="button"
             title="Aumentar zoom"
             onClick={() => ajustarZoomCentro(0.12)}
-            className="vitral-focus px-2.5 py-1 rounded bg-[#1c1616] border border-[#463a35] hover:border-[#8a642c] text-[#f2e7ce]"
+            className="vitral-focus px-2.5 py-1 rounded bg-v-card border border-v-border hover:border-v-accent-dim text-v-ivory"
           >
             +
           </button>
           <button
             type="button"
             onClick={enquadrarEspaco}
-            className="vitral-focus px-2.5 py-1 rounded bg-[#1c1616] border border-[#463a35] hover:border-[#8a642c] text-[#bfb3a4] hover:text-[#f2e7ce]"
+            className="vitral-focus px-2.5 py-1 rounded bg-v-card border border-v-border hover:border-v-accent-dim text-v-muted hover:text-v-ivory"
           >
             Enquadrar
           </button>
           <button
             type="button"
             onClick={() => focarPonto(hubPos.x, hubPos.y, 0.96)}
-            className="vitral-focus px-2.5 py-1 rounded bg-[#1c1616] border border-[#463a35] hover:border-[#8a642c] text-[#bfb3a4] hover:text-[#f2e7ce]"
+            className="vitral-focus px-2.5 py-1 rounded bg-v-card border border-v-border hover:border-v-accent-dim text-v-muted hover:text-v-ivory"
           >
             Hub
           </button>
           <button
             type="button"
-            onClick={aoAbrirCustomizacao}
-            className="vitral-focus px-2.5 py-1 rounded bg-[#1c1616] border border-[#8a642c]/60 hover:border-[#e2ba5d] text-[#e2ba5d]"
-          >
-            Customizar
-          </button>
-          <button
-            type="button"
             onClick={() => setInspetorAberto(v => !v)}
             className={`vitral-focus px-2.5 py-1 rounded border ${
-              inspetorAberto ? 'border-[#8a642c] bg-[#29211f] text-[#e2ba5d]' : 'border-[#463a35] bg-[#1c1616] text-[#bfb3a4]'
+              inspetorAberto ? 'border-v-accent-dim bg-v-elev text-v-accent' : 'border-v-border bg-v-card text-v-muted'
             }`}
           >
             {inspetorAberto ? 'Ocultar Inspetor' : 'Abrir Inspetor'}
           </button>
         </div>
+
+        {customizacao.mostrarMinimapa && (
+          <div
+            data-vitral-node="true"
+            aria-label="Minimapa da Torre Espacial"
+            style={{ width: `${miniW}px`, height: `${miniH}px` }}
+            onPointerDown={e => {
+              e.stopPropagation();
+              navegarPeloMinimapa(e.clientX, e.clientY, e.currentTarget.getBoundingClientRect());
+            }}
+            onPointerMove={e => {
+              if (e.buttons !== 1) return;
+              e.stopPropagation();
+              navegarPeloMinimapa(e.clientX, e.clientY, e.currentTarget.getBoundingClientRect());
+            }}
+            className="hidden sm:block absolute bottom-3 right-3 z-20 rounded-lg border border-v-accent-dim/60 bg-v-surface/90 backdrop-blur shadow-2xl overflow-hidden cursor-crosshair"
+          >
+            <svg width={miniW} height={miniH} viewBox={`0 0 ${MUNDO_W} ${mundoHReal}`} className="block">
+              <rect
+                x={viewX}
+                y={viewY}
+                width={viewW}
+                height={viewH}
+                fill="var(--v-gold)"
+                fillOpacity={0.12}
+                stroke="var(--v-gold)"
+                strokeWidth={14}
+              />
+              {orq && posicoes.get(orq.id) && (
+                <circle
+                  cx={posicoes.get(orq.id)!.x}
+                  cy={posicoes.get(orq.id)!.y}
+                  r={46}
+                  fill="var(--v-gold)"
+                />
+              )}
+              {lateraisVisiveis.map(no => {
+                const pos = posicoes.get(no.id);
+                if (!pos) return null;
+                const cor =
+                  no.estado === 'BLOCKED' || no.syncRegras !== estado.registro.ultimaVersaoRegras
+                    ? 'var(--v-err)'
+                    : no.estado === 'RUNNING'
+                      ? 'var(--v-ok)'
+                      : 'var(--v-muted)';
+                return <circle key={`mm-${no.id}`} cx={pos.x} cy={pos.y} r={30} fill={cor} />;
+              })}
+            </svg>
+          </div>
+        )}
       </div>
 
       {selected && inspetorAberto && (
-        <aside className="v-drawer-in w-full sm:w-[390px] shrink-0 h-full overflow-y-auto vitral-scroll border-l border-[#8a642c]/70 bg-[#110d0e]/98 p-4 space-y-4 z-30 absolute sm:static right-0 top-0 bottom-0">
-          <div className="flex items-start justify-between gap-2 pb-3 border-b border-white/[0.08]">
+        <aside className="v-drawer-in w-full sm:w-[390px] shrink-0 h-full overflow-y-auto vitral-scroll border-l border-v-accent-dim/70 bg-v-surface/98 p-4 space-y-4 z-30 absolute sm:static right-0 top-0 bottom-0">
+          <div className="flex items-start justify-between gap-2 pb-3 border-b border-v-subtle">
             <div className="min-w-0">
-              <span className="font-mono-vitral text-[11px] text-[#a4752c] uppercase">{selected.tipo}</span>
-              <h3 className="font-serif-vitral text-lg text-[#e2ba5d] truncate">{selected.nome}</h3>
+              <span className="font-mono-vitral text-[11px] text-v-accent-dim uppercase">{selected.tipo}</span>
+              <h3 className="font-serif-vitral text-lg text-v-accent truncate">{selected.nome}</h3>
               {selected.tituloConversa && selected.tituloConversa !== selected.nome && (
-                <div className="text-xs text-[#9e9183] truncate">{selected.tituloConversa}</div>
+                <div className="text-xs text-v-dim truncate">{selected.tituloConversa}</div>
               )}
               {selected.conversationId && (
                 <button
@@ -706,7 +829,7 @@ export function TorreView({
                     navigator.clipboard?.writeText(selected.conversationId).catch(() => {});
                     aoNotificar(`ID copiado: ${selected.conversationId}`);
                   }}
-                  className="vitral-focus mt-1 font-mono-vitral text-[11px] text-[#9e9183] hover:text-[#e2ba5d]"
+                  className="vitral-focus mt-1 font-mono-vitral text-[11px] text-v-dim hover:text-v-accent"
                 >
                   ID: {selected.conversationId.slice(0, 13)}… (copiar)
                 </button>
@@ -716,8 +839,8 @@ export function TorreView({
               <span
                 className={`font-mono-vitral text-xs px-2.5 py-1 rounded-full border ${
                   selected.estado === 'RUNNING'
-                    ? 'text-[#7be08a] border-[#7be08a]/50 bg-[#7be08a]/10'
-                    : 'text-[#e2ba5d] border-[#8a642c] bg-[#29211f]'
+                    ? 'text-v-ok border-v-ok/50 bg-v-ok/10'
+                    : 'text-v-accent border-v-accent-dim bg-v-elev'
                 }`}
               >
                 {selected.estado}
@@ -725,49 +848,49 @@ export function TorreView({
               <button
                 type="button"
                 onClick={() => setInspetorAberto(false)}
-                className="vitral-focus px-2 py-1 rounded border border-[#463a35] text-xs text-[#9e9183] hover:text-[#f2e7ce]"
+                className="vitral-focus px-2 py-1 rounded border border-v-border text-xs text-v-dim hover:text-v-ivory"
               >
                 ×
               </button>
             </div>
           </div>
 
-          <div className="p-3 rounded-md bg-[#1c1616] border border-[#8a642c]/50 space-y-1.5">
+          <div className="p-3 rounded-md bg-v-card border border-v-accent-dim/50 space-y-1.5">
             <div className="flex items-center justify-between gap-2 text-[11px]">
-              <span className="font-medium text-[#e2ba5d] uppercase tracking-wider">Atividade ao Vivo</span>
-              <span className="font-mono-vitral text-[#7be08a]">
+              <span className="font-medium text-v-accent uppercase tracking-wider">Atividade ao Vivo</span>
+              <span className="font-mono-vitral text-v-ok">
                 {rotuloFonte(selected.fonteEstadoVivo)} · {formatarHoraCurta(selected.ultimaAtividade)}
               </span>
             </div>
-            <p className="text-xs text-[#f2e7ce] leading-relaxed">
+            <p className="text-xs text-v-ivory leading-relaxed">
               {selected.atividadeAtual || selected.resumo || 'Sem atividade recente registrada.'}
             </p>
           </div>
 
           {selected.ultimosPassos && selected.ultimosPassos.length > 0 && (
-            <div className="p-3 rounded-md bg-[#1c1616] border border-white/[0.08] space-y-2">
-              <div className="text-xs font-medium text-[#e2ba5d]">Últimos Passos da Conversa</div>
-              <ul className="space-y-2 border-l-2 border-[#463a35] pl-3">
+            <div className="p-3 rounded-md bg-v-card border border-v-subtle space-y-2">
+              <div className="text-xs font-medium text-v-accent">Últimos Passos da Conversa</div>
+              <ul className="space-y-2 border-l-2 border-v-border pl-3">
                 {selected.ultimosPassos.map((passo, idx) => (
                   <li key={idx} className="space-y-0.5 text-xs">
                     <div className="flex items-center justify-between gap-2 font-mono-vitral text-[10px]">
                       <span
                         className={
                           passo.tipo === 'foco'
-                            ? 'text-[#e2ba5d]'
+                            ? 'text-v-accent'
                             : passo.tipo === 'ferramenta'
-                              ? 'text-[#7d9cc8]'
-                              : 'text-[#7be08a]'
+                              ? 'text-v-info'
+                              : 'text-v-ok'
                         }
                       >
                         {passo.tipo.toUpperCase()}
                       </span>
-                      <span className="text-[#9e9183]">
+                      <span className="text-v-dim">
                         {formatarHoraCurta(passo.hora)}
                         {passo.tokens ? ` · ${formatarTokensCurtos(passo.tokens)} tk` : ''}
                       </span>
                     </div>
-                    <p className="text-[#d6cab9] leading-snug">{passo.texto}</p>
+                    <p className="text-v-soft leading-snug">{passo.texto}</p>
                   </li>
                 ))}
               </ul>
@@ -775,25 +898,25 @@ export function TorreView({
           )}
 
           {selected.tokens && (
-            <div className="p-3 rounded-md bg-[#1c1616] border border-white/[0.08] space-y-2 text-xs">
+            <div className="p-3 rounded-md bg-v-card border border-v-subtle space-y-2 text-xs">
               <div className="flex items-center justify-between">
-                <span className="text-[#e2ba5d] font-medium">Tokens &amp; Esforço</span>
-                <span className="font-mono-vitral text-[#7be08a]">{selected.tokens.taxaCachePct}% cache</span>
+                <span className="text-v-accent font-medium">Tokens &amp; Esforço</span>
+                <span className="font-mono-vitral text-v-ok">{selected.tokens.taxaCachePct}% cache</span>
               </div>
-              <div className="h-1.5 rounded bg-[#080607] overflow-hidden">
-                <div className="h-full bg-[#7be08a]" style={{ width: `${selected.tokens.taxaCachePct}%` }} />
+              <div className="h-1.5 rounded bg-v-bg overflow-hidden">
+                <div className="h-full bg-v-ok" style={{ width: `${selected.tokens.taxaCachePct}%` }} />
               </div>
               <div className="grid grid-cols-2 gap-2 font-mono-vitral text-[11px]">
-                <div className="bg-[#110d0e] rounded p-2">
-                  <div className="text-[#9e9183]">Hoje ({selected.tokens.turnosHoje} turnos)</div>
-                  <div className="text-[#e2ba5d] mt-0.5">
+                <div className="bg-v-surface rounded p-2">
+                  <div className="text-v-dim">Hoje ({selected.tokens.turnosHoje} turnos)</div>
+                  <div className="text-v-accent mt-0.5">
                     {formatarTokensCurtos(selected.tokens.entradaHoje)} in /{' '}
                     {formatarTokensCurtos(selected.tokens.saidaHoje)} out
                   </div>
                 </div>
-                <div className="bg-[#110d0e] rounded p-2">
-                  <div className="text-[#9e9183]">Sessão ({selected.tokens.turnosTotal} turnos)</div>
-                  <div className="text-[#f2e7ce] mt-0.5">
+                <div className="bg-v-surface rounded p-2">
+                  <div className="text-v-dim">Sessão ({selected.tokens.turnosTotal} turnos)</div>
+                  <div className="text-v-ivory mt-0.5">
                     {formatarTokensCurtos(selected.tokens.entradaTotal)} in /{' '}
                     {formatarTokensCurtos(selected.tokens.saidaTotal)} out
                   </div>
@@ -802,21 +925,21 @@ export function TorreView({
             </div>
           )}
 
-          <dl className="p-3 rounded-md bg-[#1c1616] border border-white/[0.08] space-y-2 text-xs">
+          <dl className="p-3 rounded-md bg-v-card border border-v-subtle space-y-2 text-xs">
             <div className="flex justify-between gap-2">
-              <dt className="text-[#9e9183]">Ordem Atual</dt>
-              <dd className="font-mono-vitral text-[#f2e7ce]">{selected.ordemAtual ?? 'Ocioso'}</dd>
+              <dt className="text-v-dim">Ordem Atual</dt>
+              <dd className="font-mono-vitral text-v-ivory">{selected.ordemAtual ?? 'Ocioso'}</dd>
             </div>
             <div className="flex justify-between gap-2">
-              <dt className="text-[#9e9183]">Worktree</dt>
-              <dd className="font-mono-vitral text-[#bfb3a4] text-right truncate">{selected.worktree}</dd>
+              <dt className="text-v-dim">Worktree</dt>
+              <dd className="font-mono-vitral text-v-muted text-right truncate">{selected.worktree}</dd>
             </div>
             <div className="flex justify-between gap-2 items-center">
-              <dt className="text-[#9e9183]">Sync de Regras</dt>
+              <dt className="text-v-dim">Sync de Regras</dt>
               <dd className="flex items-center gap-2">
                 <span
                   className={`font-mono-vitral ${
-                    selected.syncRegras === estado.registro.ultimaVersaoRegras ? 'text-[#7be08a]' : 'text-[#f08a96]'
+                    selected.syncRegras === estado.registro.ultimaVersaoRegras ? 'text-v-ok' : 'text-v-err'
                   }`}
                 >
                   {selected.syncRegras} / {estado.registro.ultimaVersaoRegras}
@@ -825,7 +948,7 @@ export function TorreView({
                   <button
                     type="button"
                     onClick={() => sincronizarNo(selected.id)}
-                    className="vitral-focus px-2 py-0.5 rounded border border-[#8a642c] bg-[#29211f] text-xs text-[#e2ba5d]"
+                    className="vitral-focus px-2 py-0.5 rounded border border-v-accent-dim bg-v-elev text-xs text-v-accent"
                   >
                     Sync
                   </button>
@@ -835,14 +958,14 @@ export function TorreView({
           </dl>
 
           {selected.tipo === 'time' && (
-            <div className="p-3 rounded-md bg-[#1c1616] border border-white/[0.08] space-y-2">
+            <div className="p-3 rounded-md bg-v-card border border-v-subtle space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-[#e2ba5d]">Swarm Vinculado</span>
+                <span className="text-xs font-medium text-v-accent">Swarm Vinculado</span>
                 {nodeSwarm && (
                   <button
                     type="button"
                     onClick={() => aoNavegar('swarm', { swarmId: nodeSwarm.id })}
-                    className="vitral-focus text-xs text-[#7be08a] hover:underline font-mono-vitral"
+                    className="vitral-focus text-xs text-v-ok hover:underline font-mono-vitral"
                   >
                     Abrir Swarm →
                   </button>
@@ -852,21 +975,21 @@ export function TorreView({
                 <div className="space-y-1">
                   {nodeSwarm.workers.map(w => (
                     <div key={w.id} className="flex items-center justify-between text-xs">
-                      <span className="font-mono-vitral text-[#f2e7ce]">@{w.id}</span>
-                      <span className="font-mono-vitral text-[#9e9183]">{w.estado}</span>
+                      <span className="font-mono-vitral text-v-ivory">@{w.id}</span>
+                      <span className="font-mono-vitral text-v-dim">{w.estado}</span>
                     </div>
                   ))}
                 </div>
               ) : (
-                <p className="text-xs text-[#9e9183]">Nenhum /swarm ativo vinculado a este time.</p>
+                <p className="text-xs text-v-dim">Nenhum /swarm ativo vinculado a este time.</p>
               )}
             </div>
           )}
 
-          <div className="p-3 rounded-md bg-[#1c1616] border border-white/[0.08] space-y-2">
+          <div className="p-3 rounded-md bg-v-card border border-v-subtle space-y-2">
             <div className="flex items-center justify-between text-xs">
-              <span className="text-[#9e9183]">Calibrar Modelo</span>
-              <span className="font-mono-vitral text-[#e2ba5d]">{selected.modelo}</span>
+              <span className="text-v-dim">Calibrar Modelo</span>
+              <span className="font-mono-vitral text-v-accent">{selected.modelo}</span>
             </div>
             <div className="grid grid-cols-2 gap-1.5">
               {MODELOS_DISPONIVEIS.map(m => (
@@ -876,13 +999,13 @@ export function TorreView({
                   onClick={() => trocarModelo(selected.id, m.id)}
                   className={`vitral-focus px-2 py-1.5 rounded border text-left text-xs transition-colors ${
                     selected.modelo === m.id
-                      ? 'border-[#e2ba5d] bg-[#29211f] text-[#e2ba5d]'
-                      : 'border-[#463a35] bg-[#110d0e] text-[#bfb3a4] hover:border-[#8a642c]'
+                      ? 'border-v-accent bg-v-elev text-v-accent'
+                      : 'border-v-border bg-v-surface text-v-muted hover:border-v-accent-dim'
                   }`}
                 >
                   <div className="flex items-center justify-between">
                     <span>{m.label}</span>
-                    <span className="font-mono-vitral text-[#9e9183]">{m.cost}</span>
+                    <span className="font-mono-vitral text-v-dim">{m.cost}</span>
                   </div>
                 </button>
               ))}

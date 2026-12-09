@@ -40,7 +40,7 @@ export function DockOperacao({ estado, expandirNoHover = true, aoNavegar }: Prop
     if (!expandirNoHover || aberto) return;
     enterTimerRef.current = setTimeout(() => {
       setAberto(true);
-    }, 130);
+    }, 220);
   }
 
   function aoSairMouse() {
@@ -80,13 +80,17 @@ export function DockOperacao({ estado, expandirNoHover = true, aoNavegar }: Prop
 
   return (
     <footer
-      onMouseEnter={aoEntrarMouse}
+      role="region"
+      aria-label="Dock operacional"
       onMouseLeave={aoSairMouse}
-      className="relative shrink-0 z-30 border-t border-[#8a642c]/60 bg-[#110d0e]/95 backdrop-blur shadow-2xl"
+      className="relative shrink-0 z-30 border-t border-v-accent-dim/60 bg-v-surface/95 backdrop-blur shadow-2xl"
     >
       {aberto && (
-        <div className="v-dock-up absolute bottom-full left-0 right-0 z-40 border-t border-b border-[#8a642c]/70 bg-[#110d0e]/98 backdrop-blur-md shadow-2xl max-h-[45vh] flex flex-col">
-          <div className="max-w-[1600px] w-full mx-auto px-4 py-2 bg-[#1c1616] border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div
+          onMouseEnter={cancelarTimers}
+          className="v-dock-up absolute bottom-full left-0 right-0 z-40 border-t border-b border-v-accent-dim/70 bg-v-surface/98 backdrop-blur-md shadow-2xl max-h-[45vh] flex flex-col"
+        >
+          <div className="max-w-[1600px] w-full mx-auto px-4 py-2 bg-v-card border-b border-v-subtle flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
@@ -102,8 +106,8 @@ export function DockOperacao({ estado, expandirNoHover = true, aoNavegar }: Prop
                   onClick={() => setAba(id)}
                   className={`vitral-focus px-3 py-1 rounded border transition-colors ${
                     aba === id
-                      ? 'border-[#8a642c] bg-[#29211f] text-[#e2ba5d]'
-                      : 'border-[#463a35] bg-[#110d0e] text-[#bfb3a4] hover:text-[#f2e7ce]'
+                      ? 'border-v-accent-dim bg-v-elev text-v-accent'
+                      : 'border-v-border bg-v-surface text-v-muted hover:text-v-ivory'
                   }`}
                 >
                   {label}
@@ -116,8 +120,8 @@ export function DockOperacao({ estado, expandirNoHover = true, aoNavegar }: Prop
                 onClick={() => setFixadoAberto(v => !v)}
                 className={`vitral-focus px-2.5 py-1 rounded border text-xs ${
                   fixadoAberto
-                    ? 'border-[#8a642c] bg-[#29211f] text-[#e2ba5d]'
-                    : 'border-[#463a35] bg-[#110d0e] text-[#9e9183] hover:text-[#f2e7ce]'
+                    ? 'border-v-accent-dim bg-v-elev text-v-accent'
+                    : 'border-v-border bg-v-surface text-v-dim hover:text-v-ivory'
                 }`}
               >
                 {fixadoAberto ? 'Fixado' : 'Fixar'}
@@ -125,7 +129,7 @@ export function DockOperacao({ estado, expandirNoHover = true, aoNavegar }: Prop
               <button
                 type="button"
                 onClick={fecharDock}
-                className="vitral-focus px-2.5 py-1 rounded border border-[#463a35] text-[#bfb3a4] hover:text-[#f2e7ce]"
+                className="vitral-focus px-2.5 py-1 rounded border border-v-border text-v-muted hover:text-v-ivory"
               >
                 Recolher ↓
               </button>
@@ -143,19 +147,19 @@ export function DockOperacao({ estado, expandirNoHover = true, aoNavegar }: Prop
                       aoNavegar('torre');
                       setAberto(false);
                     }}
-                    className="vitral-focus text-left p-2.5 rounded border border-white/[0.08] bg-[#1c1616] hover:border-[#8a642c] space-y-1 text-xs"
+                    className="vitral-focus text-left p-2.5 rounded border border-v-subtle bg-v-card hover:border-v-accent-dim space-y-1 text-xs"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-medium text-[#f2e7ce] truncate">{n.nome}</span>
+                      <span className="font-medium text-v-ivory truncate">{n.nome}</span>
                       <span
                         className={`font-mono-vitral text-[11px] ${
-                          n.estado === 'RUNNING' ? 'text-[#7be08a]' : 'text-[#9e9183]'
+                          n.estado === 'RUNNING' ? 'text-v-ok' : 'text-v-dim'
                         }`}
                       >
                         {n.estado}
                       </span>
                     </div>
-                    <div className="text-[11px] text-[#bfb3a4] truncate">
+                    <div className="text-[11px] text-v-muted truncate">
                       {n.atividadeAtual || n.resumo || n.faseAtual || 'Ocioso'}
                     </div>
                   </button>
@@ -167,7 +171,7 @@ export function DockOperacao({ estado, expandirNoHover = true, aoNavegar }: Prop
               <div className="overflow-x-auto vitral-scroll">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="border-b border-white/[0.08] text-[#9e9183]">
+                    <tr className="border-b border-v-subtle text-v-dim">
                       <th className="py-1.5 px-2 font-medium">Nó</th>
                       <th className="py-1.5 px-2 font-medium">Modelo</th>
                       <th className="py-1.5 px-2 font-medium">Hoje (In / Out)</th>
@@ -179,22 +183,22 @@ export function DockOperacao({ estado, expandirNoHover = true, aoNavegar }: Prop
                   <tbody className="divide-y divide-white/[0.05]">
                     {nos.map(n => (
                       <tr key={n.id}>
-                        <td className="py-1.5 px-2 text-[#f2e7ce] font-medium">{n.nome}</td>
-                        <td className="py-1.5 px-2 font-mono-vitral text-[#bfb3a4]">{n.modelo}</td>
-                        <td className="py-1.5 px-2 font-mono-vitral text-[#e2ba5d]">
+                        <td className="py-1.5 px-2 text-v-ivory font-medium">{n.nome}</td>
+                        <td className="py-1.5 px-2 font-mono-vitral text-v-muted">{n.modelo}</td>
+                        <td className="py-1.5 px-2 font-mono-vitral text-v-accent">
                           {n.tokens
                             ? `${formatarTokensCurtos(n.tokens.entradaHoje)} / ${formatarTokensCurtos(n.tokens.saidaHoje)}`
                             : '-'}
                         </td>
-                        <td className="py-1.5 px-2 font-mono-vitral text-[#bfb3a4]">
+                        <td className="py-1.5 px-2 font-mono-vitral text-v-muted">
                           {n.tokens
                             ? `${formatarTokensCurtos(n.tokens.entradaTotal)} / ${formatarTokensCurtos(n.tokens.saidaTotal)}`
                             : '-'}
                         </td>
-                        <td className="py-1.5 px-2 font-mono-vitral text-[#7be08a]">
+                        <td className="py-1.5 px-2 font-mono-vitral text-v-ok">
                           {n.tokens ? `${n.tokens.taxaCachePct}%` : '-'}
                         </td>
-                        <td className="py-1.5 px-2 font-mono-vitral text-[#9e9183]">
+                        <td className="py-1.5 px-2 font-mono-vitral text-v-dim">
                           {n.tokens ? `${n.tokens.turnosHoje} / ${n.tokens.turnosTotal}` : '-'}
                         </td>
                       </tr>
@@ -207,7 +211,7 @@ export function DockOperacao({ estado, expandirNoHover = true, aoNavegar }: Prop
             {aba === 'revisao' && (
               <div className="space-y-2">
                 {pendentesRevisao.length === 0 ? (
-                  <div className="text-xs text-[#7be08a] py-2">Nenhuma entrega pendente de revisão.</div>
+                  <div className="text-xs text-v-ok py-2">Nenhuma entrega pendente de revisão.</div>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
                     {pendentesRevisao.slice(0, 6).map(o => (
@@ -218,13 +222,13 @@ export function DockOperacao({ estado, expandirNoHover = true, aoNavegar }: Prop
                           aoNavegar('revisao');
                           setAberto(false);
                         }}
-                        className="vitral-focus text-left p-2.5 rounded border border-[#8a642c]/60 bg-[#1c1616] hover:border-[#e2ba5d] space-y-1 text-xs"
+                        className="vitral-focus text-left p-2.5 rounded border border-v-accent-dim/60 bg-v-card hover:border-v-accent space-y-1 text-xs"
                       >
                         <div className="flex items-center justify-between font-mono-vitral">
-                          <span className="text-[#e2ba5d]">{o.id}</span>
-                          <span className="text-[#9e9183]">{o.referenciaBoard || o.timeId}</span>
+                          <span className="text-v-accent">{o.id}</span>
+                          <span className="text-v-dim">{o.referenciaBoard || o.timeId}</span>
                         </div>
-                        <div className="text-[#f2e7ce] truncate">{o.titulo}</div>
+                        <div className="text-v-ivory truncate">{o.titulo}</div>
                       </button>
                     ))}
                   </div>
@@ -235,7 +239,7 @@ export function DockOperacao({ estado, expandirNoHover = true, aoNavegar }: Prop
             {aba === 'resumo' && (
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 text-xs">
                 <div className="lg:col-span-6 space-y-2">
-                  <div className="text-[11px] uppercase tracking-wider text-[#e2ba5d]">
+                  <div className="text-[11px] uppercase tracking-wider text-v-accent">
                     Linha do Tempo Recente ({(estado.timeline ?? []).length})
                   </div>
                   <div className="space-y-1.5 max-h-48 overflow-y-auto vitral-scroll pr-1">
@@ -256,13 +260,13 @@ export function DockOperacao({ estado, expandirNoHover = true, aoNavegar }: Prop
                             aoNavegar(destino);
                             setAberto(false);
                           }}
-                          className="vitral-focus w-full text-left p-2 rounded border border-white/[0.06] bg-[#1c1616] hover:border-[#8a642c] flex items-center justify-between gap-2"
+                          className="vitral-focus w-full text-left p-2 rounded border border-v-subtle bg-v-card hover:border-v-accent-dim flex items-center justify-between gap-2"
                         >
                           <div className="min-w-0">
-                            <div className="text-[#f2e7ce] font-medium truncate">{ev.titulo}</div>
-                            <div className="text-[11px] text-[#9e9183] truncate">{ev.detalhe}</div>
+                            <div className="text-v-ivory font-medium truncate">{ev.titulo}</div>
+                            <div className="text-[11px] text-v-dim truncate">{ev.detalhe}</div>
                           </div>
-                          <span className="font-mono-vitral text-[10px] text-[#e2ba5d] shrink-0">
+                          <span className="font-mono-vitral text-[10px] text-v-accent shrink-0">
                             {ev.data.slice(5, 16).replace('T', ' ')}
                           </span>
                         </button>
@@ -273,7 +277,7 @@ export function DockOperacao({ estado, expandirNoHover = true, aoNavegar }: Prop
 
                 <div className="lg:col-span-6 grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div className="space-y-1.5">
-                    <div className="text-[11px] uppercase tracking-wider text-[#e2ba5d]">
+                    <div className="text-[11px] uppercase tracking-wider text-v-accent">
                       Ordens por Status ({estado.metricas?.totalOrdens ?? estado.ordens.length})
                     </div>
                     {Object.entries(estado.metricas?.porStatus ?? {}).map(([st, qtd]) => {
@@ -282,11 +286,11 @@ export function DockOperacao({ estado, expandirNoHover = true, aoNavegar }: Prop
                       return (
                         <div key={st} className="space-y-0.5">
                           <div className="flex justify-between font-mono-vitral text-[11px]">
-                            <span className="text-[#f2e7ce]">{st}</span>
-                            <span className="text-[#bfb3a4]">{qtd} ({pct}%)</span>
+                            <span className="text-v-ivory">{st}</span>
+                            <span className="text-v-muted">{qtd} ({pct}%)</span>
                           </div>
-                          <div className="h-1.5 rounded bg-[#1c1616] overflow-hidden">
-                            <div className="h-full bg-[#e2ba5d]" style={{ width: `${pct}%` }} />
+                          <div className="h-1.5 rounded bg-v-card overflow-hidden">
+                            <div className="h-full bg-v-accent" style={{ width: `${pct}%` }} />
                           </div>
                         </div>
                       );
@@ -294,20 +298,20 @@ export function DockOperacao({ estado, expandirNoHover = true, aoNavegar }: Prop
                   </div>
 
                   <div className="space-y-1.5">
-                    <div className="text-[11px] uppercase tracking-wider text-[#e2ba5d]">
+                    <div className="text-[11px] uppercase tracking-wider text-v-accent">
                       Top Times &amp; Repositórios
                     </div>
                     <div className="space-y-1">
                       {Object.entries(estado.metricas?.porTime ?? {}).slice(0, 4).map(([tm, qtd]) => (
-                        <div key={tm} className="flex justify-between font-mono-vitral text-[11px] bg-[#1c1616] px-2 py-1 rounded">
-                          <span className="text-[#f2e7ce] truncate">{tm}</span>
-                          <span className="text-[#e2ba5d]">{qtd}</span>
+                        <div key={tm} className="flex justify-between font-mono-vitral text-[11px] bg-v-card px-2 py-1 rounded">
+                          <span className="text-v-ivory truncate">{tm}</span>
+                          <span className="text-v-accent">{qtd}</span>
                         </div>
                       ))}
                       {(estado.metricas?.porRepositorio ?? []).slice(0, 4).map(r => (
-                        <div key={r.repositorio} className="flex justify-between font-mono-vitral text-[11px] bg-[#1c1616] px-2 py-1 rounded">
-                          <span className="text-[#bfb3a4] truncate">{r.repositorio}</span>
-                          <span className="text-[#7be08a]">{r.total}</span>
+                        <div key={r.repositorio} className="flex justify-between font-mono-vitral text-[11px] bg-v-card px-2 py-1 rounded">
+                          <span className="text-v-muted truncate">{r.repositorio}</span>
+                          <span className="text-v-ok">{r.total}</span>
                         </div>
                       ))}
                     </div>
@@ -319,7 +323,10 @@ export function DockOperacao({ estado, expandirNoHover = true, aoNavegar }: Prop
         </div>
       )}
 
-      <div className="max-w-[1600px] mx-auto px-3 sm:px-5 h-10 flex items-center justify-between gap-2 text-xs">
+      <div
+        onMouseEnter={aoEntrarMouse}
+        className="max-w-[1600px] mx-auto px-3 sm:px-5 h-10 flex items-center justify-between gap-2 text-xs"
+      >
         <div className="flex items-center gap-2 sm:gap-3 overflow-x-auto vitral-scroll">
           <button
             type="button"
@@ -328,10 +335,10 @@ export function DockOperacao({ estado, expandirNoHover = true, aoNavegar }: Prop
               setFixadoAberto(true);
               setAberto(true);
             }}
-            className="vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#1c1616] border border-white/[0.08] hover:border-[#8a642c] whitespace-nowrap"
+            className="vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-v-card border border-v-subtle hover:border-v-accent-dim whitespace-nowrap"
           >
-            <span className={`w-2 h-2 rounded-full ${ativos.length > 0 ? 'bg-[#7be08a] v-pulse-dot' : 'bg-[#e2ba5d]'}`} />
-            <span className="text-[#f2e7ce]">
+            <span className={`w-2 h-2 rounded-full ${ativos.length > 0 ? 'bg-v-ok v-pulse-dot' : 'bg-v-accent'}`} />
+            <span className="text-v-ivory">
               {ativos.length > 0 ? `${ativos.length} ativo(s): ${ativos.map(a => a.nome).join(', ')}` : 'Frota em espera'}
             </span>
           </button>
@@ -343,10 +350,10 @@ export function DockOperacao({ estado, expandirNoHover = true, aoNavegar }: Prop
               setFixadoAberto(true);
               setAberto(true);
             }}
-            className="vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#1c1616] border border-white/[0.08] hover:border-[#8a642c] whitespace-nowrap"
+            className="vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-v-card border border-v-subtle hover:border-v-accent-dim whitespace-nowrap"
           >
-            <span className="font-mono-vitral text-[#e2ba5d]">{pendentesRevisao.length}</span>
-            <span className="text-[#bfb3a4]">para revisão</span>
+            <span className="font-mono-vitral text-v-accent">{pendentesRevisao.length}</span>
+            <span className="text-v-muted">para revisão</span>
           </button>
 
           <button
@@ -356,13 +363,13 @@ export function DockOperacao({ estado, expandirNoHover = true, aoNavegar }: Prop
               setFixadoAberto(true);
               setAberto(true);
             }}
-            className="vitral-focus hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#1c1616] border border-white/[0.08] hover:border-[#8a642c] whitespace-nowrap font-mono-vitral"
+            className="vitral-focus hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-v-card border border-v-subtle hover:border-v-accent-dim whitespace-nowrap font-mono-vitral"
           >
-            <span className="text-[#9e9183]">Hoje:</span>
-            <span className="text-[#e2ba5d]">
+            <span className="text-v-dim">Hoje:</span>
+            <span className="text-v-accent">
               {formatarTokensCurtos(entradaHoje)} in / {formatarTokensCurtos(saidaHoje)} out
             </span>
-            <span className="text-[#7be08a]">({cachePctGeral}% cache)</span>
+            <span className="text-v-ok">({cachePctGeral}% cache)</span>
           </button>
 
           <button
@@ -372,7 +379,7 @@ export function DockOperacao({ estado, expandirNoHover = true, aoNavegar }: Prop
               setFixadoAberto(true);
               setAberto(true);
             }}
-            className="vitral-focus hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#1c1616] border border-white/[0.08] hover:border-[#8a642c] whitespace-nowrap text-[#bfb3a4]"
+            className="vitral-focus hidden md:inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-v-card border border-v-subtle hover:border-v-accent-dim whitespace-nowrap text-v-muted"
           >
             <span>Timeline &amp; Métricas</span>
           </button>
@@ -388,7 +395,7 @@ export function DockOperacao({ estado, expandirNoHover = true, aoNavegar }: Prop
               setAberto(true);
             }
           }}
-          className="vitral-focus px-2.5 py-1 rounded border border-[#8a642c]/70 bg-[#29211f] text-[#e2ba5d] shrink-0"
+          className="vitral-focus px-2.5 py-1 rounded border border-v-accent-dim/70 bg-v-elev text-v-accent shrink-0"
         >
           {aberto ? 'Recolher ↓' : 'Dock ↑'}
         </button>

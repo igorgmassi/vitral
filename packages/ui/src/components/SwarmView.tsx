@@ -2,10 +2,10 @@ import { useState } from 'react';
 import type { SwarmEnxame } from '../types';
 
 const WORKER_STATUS: Record<string, { cls: string; dot: string }> = {
-  working: { cls: 'text-[#7be08a] border-[#7be08a]/50 bg-[#7be08a]/10', dot: 'bg-[#7be08a] v-pulse-dot' },
-  waiting: { cls: 'text-[#e2ba5d] border-[#8a642c] bg-[#29211f]', dot: 'bg-[#e2ba5d]' },
-  stopped: { cls: 'text-[#bfb3a4] border-[#463a35] bg-[#110d0e]', dot: 'bg-[#9e9183]' },
-  killed: { cls: 'text-[#f08a96] border-[#961b26] bg-[#470b12]/60', dot: 'bg-[#f08a96]' },
+  working: { cls: 'text-v-ok border-v-ok/50 bg-v-ok/10', dot: 'bg-v-ok v-pulse-dot' },
+  waiting: { cls: 'text-v-accent border-v-accent-dim bg-v-elev', dot: 'bg-v-accent' },
+  stopped: { cls: 'text-v-muted border-v-border bg-v-surface', dot: 'bg-v-dim' },
+  killed: { cls: 'text-v-err border-v-crimson bg-v-blood/60', dot: 'bg-v-err' },
 };
 
 interface Props {
@@ -21,15 +21,15 @@ export function SwarmView({ nomeProjeto, swarms, swarmSelecionadoId, aoSeleciona
   if (swarms.length === 0) {
     return (
       <section className="max-w-3xl mx-auto py-8">
-        <div className="bg-[#110d0e] border border-[#8a642c]/60 rounded-lg p-6 text-center space-y-3">
-          <h2 className="font-serif-vitral text-lg text-[#e2ba5d]">Nenhum Swarm Ativo em {nomeProjeto}</h2>
-          <p className="text-xs text-[#bfb3a4] max-w-xl mx-auto">
+        <div className="bg-v-surface border border-v-accent-dim/60 rounded-lg p-6 text-center space-y-3">
+          <h2 className="font-serif-vitral text-lg text-v-accent">Nenhum Swarm Ativo em {nomeProjeto}</h2>
+          <p className="text-xs text-v-muted max-w-xl mx-auto">
             O Vitral monitora automaticamente{' '}
-            <code className="font-mono-vitral text-[#e2ba5d]">.system_generated/swarm/</code> (
+            <code className="font-mono-vitral text-v-accent">.system_generated/swarm/</code> (
             <code className="font-mono-vitral">members.json</code>,{' '}
             <code className="font-mono-vitral">plan.json</code>,{' '}
             <code className="font-mono-vitral">board.jsonl</code>). Quando você ativar{' '}
-            <code className="font-mono-vitral text-[#7be08a]">/swarm</code> em uma sessão deste projeto, os workers e o
+            <code className="font-mono-vitral text-v-ok">/swarm</code> em uma sessão deste projeto, os workers e o
             mural interno aparecerão aqui automaticamente.
           </p>
         </div>
@@ -47,7 +47,7 @@ export function SwarmView({ nomeProjeto, swarms, swarmSelecionadoId, aoSeleciona
 
   return (
     <section className="space-y-4">
-      <div className="bg-[#110d0e] border border-[#8a642c]/70 rounded-lg p-4 space-y-3">
+      <div className="bg-v-surface border border-v-accent-dim/70 rounded-lg p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             {swarms.map(sw => (
@@ -60,8 +60,8 @@ export function SwarmView({ nomeProjeto, swarms, swarmSelecionadoId, aoSeleciona
                 }}
                 className={`vitral-focus px-3 py-1.5 rounded text-xs border ${
                   sw.id === ativo.id
-                    ? 'border-[#e2ba5d] bg-[#29211f] text-[#e2ba5d] font-medium'
-                    : 'border-[#463a35] bg-[#1c1616] text-[#bfb3a4]'
+                    ? 'border-v-accent bg-v-elev text-v-accent font-medium'
+                    : 'border-v-border bg-v-card text-v-muted'
                 }`}
               >
                 {sw.timeIdVinculado ? `${sw.timeIdVinculado} · ` : ''}
@@ -71,23 +71,23 @@ export function SwarmView({ nomeProjeto, swarms, swarmSelecionadoId, aoSeleciona
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-xs font-mono-vitral">
-            <span className="px-2.5 py-1 rounded-full border border-[#7be08a]/50 bg-[#7be08a]/10 text-[#7be08a]">
+            <span className="px-2.5 py-1 rounded-full border border-v-ok/50 bg-v-ok/10 text-v-ok">
               {workingC} working
             </span>
-            <span className="px-2.5 py-1 rounded-full border border-[#8a642c] bg-[#29211f] text-[#e2ba5d]">
+            <span className="px-2.5 py-1 rounded-full border border-v-accent-dim bg-v-elev text-v-accent">
               {waitingC} waiting ($0)
             </span>
             {stoppedC > 0 && (
-              <span className="px-2.5 py-1 rounded-full border border-[#463a35] bg-[#1c1616] text-[#bfb3a4]">
+              <span className="px-2.5 py-1 rounded-full border border-v-border bg-v-card text-v-muted">
                 {stoppedC} stopped
               </span>
             )}
           </div>
         </div>
 
-        <div className="pt-2 border-t border-white/[0.08]">
-          <h2 className="font-serif-vitral text-base text-[#e2ba5d]">{ativo.titulo}</h2>
-          <p className="text-xs text-[#bfb3a4] mt-0.5">{ativo.objetivo}</p>
+        <div className="pt-2 border-t border-v-subtle">
+          <h2 className="font-serif-vitral text-base text-v-accent">{ativo.titulo}</h2>
+          <p className="text-xs text-v-muted mt-0.5">{ativo.objetivo}</p>
         </div>
 
         {ativo.grupos.length > 0 && (
@@ -95,16 +95,16 @@ export function SwarmView({ nomeProjeto, swarms, swarmSelecionadoId, aoSeleciona
             {ativo.grupos.map((g, i) => {
               const pct = Math.round((g.feito / Math.max(1, g.total)) * 100);
               return (
-                <div key={i} className="bg-[#1c1616] border border-white/[0.08] rounded p-2.5 space-y-1.5">
+                <div key={i} className="bg-v-card border border-v-subtle rounded p-2.5 space-y-1.5">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-[#f2e7ce] font-medium truncate">{g.nome}</span>
-                    <span className="font-mono-vitral text-[#e2ba5d]">
+                    <span className="text-v-ivory font-medium truncate">{g.nome}</span>
+                    <span className="font-mono-vitral text-v-accent">
                       {g.feito}/{g.total}
                     </span>
                   </div>
-                  <div className="h-1.5 rounded bg-[#080607] overflow-hidden">
+                  <div className="h-1.5 rounded bg-v-bg overflow-hidden">
                     <div
-                      className={`h-full ${pct === 100 ? 'bg-[#7be08a]' : 'bg-[#e2ba5d]'}`}
+                      className={`h-full ${pct === 100 ? 'bg-v-ok' : 'bg-v-accent'}`}
                       style={{ width: `${pct}%` }}
                     />
                   </div>
@@ -122,17 +122,17 @@ export function SwarmView({ nomeProjeto, swarms, swarmSelecionadoId, aoSeleciona
             return (
               <article
                 key={w.id}
-                className={`bg-[#1c1616] border ${
-                  w.estado === 'working' ? 'border-[#7be08a]/50' : 'border-white/[0.08]'
+                className={`bg-v-card border ${
+                  w.estado === 'working' ? 'border-v-ok/50' : 'border-v-subtle'
                 } rounded-lg p-3.5 space-y-2.5`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="font-mono-vitral text-sm font-semibold text-[#e2ba5d]">@{w.id}</span>
-                      <span className="text-xs text-[#9e9183]">{w.papel}</span>
+                      <span className="font-mono-vitral text-sm font-semibold text-v-accent">@{w.id}</span>
+                      <span className="text-xs text-v-dim">{w.papel}</span>
                     </div>
-                    <div className="font-mono-vitral text-xs text-[#9e9183] mt-0.5">ws: {w.workspace}</div>
+                    <div className="font-mono-vitral text-xs text-v-dim mt-0.5">ws: {w.workspace}</div>
                   </div>
                   <span
                     className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border text-xs font-mono-vitral ${st.cls}`}
@@ -141,10 +141,10 @@ export function SwarmView({ nomeProjeto, swarms, swarmSelecionadoId, aoSeleciona
                     <span>{w.estado}</span>
                   </span>
                 </div>
-                <div className="p-2.5 rounded bg-[#110d0e] border border-white/[0.06] text-xs text-[#f2e7ce]">
+                <div className="p-2.5 rounded bg-v-surface border border-v-subtle text-xs text-v-ivory">
                   {w.foco}
                 </div>
-                <div className="flex items-center justify-between text-xs font-mono-vitral text-[#9e9183]">
+                <div className="flex items-center justify-between text-xs font-mono-vitral text-v-dim">
                   <span>modelo: {w.modelo}</span>
                   <span>{w.ultimaAtividade}</span>
                 </div>
@@ -153,16 +153,16 @@ export function SwarmView({ nomeProjeto, swarms, swarmSelecionadoId, aoSeleciona
           })}
         </div>
 
-        <div className="xl:col-span-5 bg-[#110d0e] border border-white/[0.08] rounded-lg p-4 space-y-3">
-          <div className="pb-2 border-b border-white/[0.08]">
-            <h3 className="font-serif-vitral text-sm text-[#e2ba5d] tracking-wider">Mural Interno (board.jsonl)</h3>
+        <div className="xl:col-span-5 bg-v-surface border border-v-subtle rounded-lg p-4 space-y-3">
+          <div className="pb-2 border-b border-v-subtle">
+            <h3 className="font-serif-vitral text-sm text-v-accent tracking-wider">Mural Interno (board.jsonl)</h3>
           </div>
           <div className="flex flex-wrap gap-1.5">
             <button
               type="button"
               onClick={() => setFiltroWorker('todos')}
               className={`vitral-focus px-2 py-0.5 rounded text-xs border ${
-                filtroWorker === 'todos' ? 'border-[#8a642c] bg-[#29211f] text-[#e2ba5d]' : 'border-[#463a35] text-[#bfb3a4]'
+                filtroWorker === 'todos' ? 'border-v-accent-dim bg-v-elev text-v-accent' : 'border-v-border text-v-muted'
               }`}
             >
               Todos
@@ -173,7 +173,7 @@ export function SwarmView({ nomeProjeto, swarms, swarmSelecionadoId, aoSeleciona
                 type="button"
                 onClick={() => setFiltroWorker(w.id)}
                 className={`vitral-focus px-2 py-0.5 rounded text-xs font-mono-vitral border ${
-                  filtroWorker === w.id ? 'border-[#8a642c] bg-[#29211f] text-[#e2ba5d]' : 'border-[#463a35] text-[#bfb3a4]'
+                  filtroWorker === w.id ? 'border-v-accent-dim bg-v-elev text-v-accent' : 'border-v-border text-v-muted'
                 }`}
               >
                 @{w.id}
@@ -182,17 +182,17 @@ export function SwarmView({ nomeProjeto, swarms, swarmSelecionadoId, aoSeleciona
           </div>
           <div className="space-y-2 max-h-96 overflow-y-auto vitral-scroll pr-1">
             {msgs.map(m => (
-              <div key={m.id} className="bg-[#1c1616] border border-white/[0.08] rounded p-2.5 text-xs space-y-1">
+              <div key={m.id} className="bg-v-card border border-v-subtle rounded p-2.5 text-xs space-y-1">
                 <div className="flex items-center justify-between font-mono-vitral">
-                  <span className="text-[#f2e7ce]">
-                    @{m.de} → <span className="text-[#e2ba5d]">{m.para}</span>
+                  <span className="text-v-ivory">
+                    @{m.de} → <span className="text-v-accent">{m.para}</span>
                   </span>
-                  <span className="text-[#9e9183]">{m.hora}</span>
+                  <span className="text-v-dim">{m.hora}</span>
                 </div>
-                <p className="text-[#bfb3a4]">{m.texto}</p>
+                <p className="text-v-muted">{m.texto}</p>
               </div>
             ))}
-            {msgs.length === 0 && <div className="text-xs text-[#9e9183] py-4 text-center">Sem mensagens.</div>}
+            {msgs.length === 0 && <div className="text-xs text-v-dim py-4 text-center">Sem mensagens.</div>}
           </div>
         </div>
       </div>

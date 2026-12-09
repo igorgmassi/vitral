@@ -3,6 +3,7 @@ import { alternarFavoritoApi, buscarEstado, resolverCaminhoApi, selecionarProjet
 import { AprovacoesView } from './components/AprovacoesView';
 import { AttachModal } from './components/AttachModal';
 import { BibliotecaView } from './components/BibliotecaView';
+import { CommandPalette } from './components/CommandPalette';
 import { CustomizacaoDrawer } from './components/CustomizacaoDrawer';
 import { DockOperacao } from './components/DockOperacao';
 import { DocumentoPopupModal } from './components/DocumentoPopupModal';
@@ -16,6 +17,7 @@ import { SwarmView } from './components/SwarmView';
 import { TorreView } from './components/TorreView';
 import {
   CUSTOMIZACAO_PADRAO,
+  aplicarCustomizacaoNoDocumento,
   carregarCustomizacao,
   salvarCustomizacao,
   type ConfigCustomizacao,
@@ -132,18 +134,20 @@ const VISOES: Array<{ id: VisaoAtiva; label: string; shortcut: string; icon: Rea
 
 export function App() {
   const [snapshot, setSnapshot] = useState<SnapshotSidecar | null>(null);
-  const [visao, setVisao] = useState<VisaoAtiva>('torre');
+  const [customizacao, setCustomizacao] = useState<ConfigCustomizacao>(() => carregarCustomizacao());
+  const [visao, setVisao] = useState<VisaoAtiva>(() => carregarCustomizacao().abaInicial);
   const [popoverAberto, setPopoverAberto] = useState(false);
+  const [favHoverAberto, setFavHoverAberto] = useState(false);
   const [buscaProjeto, setBuscaProjeto] = useState('');
   const [attachAberto, setAttachAberto] = useState(false);
   const [fontesAberto, setFontesAberto] = useState(false);
   const [customizacaoAberta, setCustomizacaoAberta] = useState(false);
-  const [customizacao, setCustomizacao] = useState<ConfigCustomizacao>(() => carregarCustomizacao());
   const [docPopupFav, setDocPopupFav] = useState<FavoritoProjeto | null>(null);
   const [sinoAberto, setSinoAberto] = useState(false);
   const [docInicialId, setDocInicialId] = useState<string | null>(null);
   const [ordemInicialId, setOrdemInicialId] = useState<string | null>(null);
   const [repoInicialNome, setRepoInicialNome] = useState<string | null>(null);
+  const [focarNoId, setFocarNoId] = useState<string | null>(null);
   const [notifNavAtiva, setNotifNavAtiva] = useState<boolean>(() => {
     try {
       return localStorage.getItem('vitral.notif.nav') === 'true';
@@ -166,7 +170,6 @@ export function App() {
     aprs: Set<string>;
   } | null>(null);
   const [cmdkAberto, setCmdkAberto] = useState(false);
-  const [cmdkQuery, setCmdkQuery] = useState('');
   const [swarmId, setSwarmId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [sseAtivo, setSseAtivo] = useState(false);
@@ -208,12 +211,17 @@ export function App() {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setCmdkAberto(v => !v);
-        setCmdkQuery('');
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key === ',') {
+        e.preventDefault();
+        setCustomizacaoAberta(v => !v);
         return;
       }
       if (e.key === 'Escape') {
         setCmdkAberto(false);
         setPopoverAberto(false);
+        setFavHoverAberto(false);
         setAttachAberto(false);
         setFontesAberto(false);
         setSinoAberto(false);
@@ -223,14 +231,27 @@ export function App() {
       }
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
-      const achada = VISOES.find(v => v.shortcut === e.key);
+      if (e.key === ',' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        setCustomizacaoAberta(v => !v);
+        return;
+      }
+      if (e.key.toLowerCase() === 'z' && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        setCustomizacao(curr => {
+          const prox = { ...curr, modoZen: !curr.modoZen };
+          salvarCustomizacao(prox);
+          return prox;
+        });
+        return;
+      }
+      const achada = VISOES.find(v => v.shortcut === e.key && !customizacao.abasOcultas.includes(v.id));
       if (achada) {
         setVisao(achada.id);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [customizacao.abasOcultas]);
 
   async function trocarProjeto(slug: string) {
     setPopoverAberto(false);
@@ -377,14 +398,14 @@ export function App() {
   }
 
   useEffect(() => {
-    const tam =
-      customizacao.escalaFonte === 'compacto'
-        ? '13px'
-        : customizacao.escalaFonte === 'amplo'
-          ? '15px'
-          : '14px';
-    document.body.style.fontSize = tam;
-  }, [customizacao.escalaFonte]);
+    aplicarCustomizacaoNoDocumento(customizacao);
+  }, [customizacao]);
+
+  useEffect(() => {
+    if (customizacao.abasOcultas.includes(visao)) {
+      setVisao('torre');
+    }
+  }, [customizacao.abasOcultas, visao]);
 
   async function alternarNotifNavegador() {
     if (notifNavAtiva) {
@@ -441,198 +462,315 @@ export function App() {
     }
   }
 
+  const visoesVisiveis = VISOES.filter(v => !customizacao.abasOcultas.includes(v.id));
+
+  function renderBadgeVisao(id: VisaoAtiva): ReactElement | null {
+    if (id === 'aprovacoes' && pendentesApr > 0) {
+      return (
+        <span className="font-mono-vitral text-[11px] px-1.5 rounded-full bg-v-crimson text-v-ivory">
+          {pendentesApr}
+        </span>
+      );
+    }
+    if (id === 'ordens' && ordensAtivas > 0) {
+      return (
+        <span className="font-mono-vitral text-[11px] px-1.5 rounded bg-v-elev text-v-muted">
+          {ordensAtivas}
+        </span>
+      );
+    }
+    if (id === 'revisao' && pendentesRevisao > 0) {
+      return (
+        <span className="font-mono-vitral text-[11px] px-1.5 rounded bg-v-elev border border-v-accent-dim/60 text-v-accent">
+          {pendentesRevisao}
+        </span>
+      );
+    }
+    if (id === 'swarm') {
+      return (
+        <span
+          className={`font-mono-vitral text-[11px] px-1.5 rounded-full ${
+            swarmsParaKpi.length > 0
+              ? 'bg-v-ok/15 border border-v-ok/40 text-v-ok'
+              : 'text-v-dim'
+          }`}
+        >
+          {swarmsParaKpi.length > 0 ? `${swarmWorking}/${swarmTotal}` : 'off'}
+        </span>
+      );
+    }
+    return null;
+  }
+
   return (
     <div
-      className={`h-screen w-screen overflow-hidden flex flex-col bg-[#080607] text-[#f2e7ce] ${
+      className={`h-screen w-screen overflow-hidden flex flex-col bg-v-bg text-v-ivory ${
         customizacao.animacoes === 'minimas' ? 'vitral-reduced-motion' : ''
       }`}
     >
-      <header className="shrink-0 z-30 border-b border-white/[0.08] bg-[#110d0e]/95 backdrop-blur">
-        <div className="px-3 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2.5 border-b border-white/[0.06]">
-          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
-            <div className="flex items-center gap-2 pr-2 border-r border-white/[0.08]">
-              <div className="w-7 h-7 shrink-0 rounded-md border border-[#8a642c]/80 bg-[#1c1616] flex items-center justify-center">
-                <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none">
-                  <path
-                    d="M12 2L20 9L12 22L4 9L12 2Z"
-                    stroke="#e2ba5d"
-                    strokeWidth="1.5"
-                    fill="#470b12"
-                    fillOpacity="0.6"
-                  />
-                  <path d="M12 2V22M4 9H20M8.5 5.5L12 9L15.5 5.5" stroke="#e2ba5d" strokeWidth="1.1" />
-                </svg>
-              </div>
-              <span className="font-serif-vitral text-sm tracking-[0.2em] text-[#e2ba5d] font-semibold">
-                VITRAL
-              </span>
-              <span className="font-mono-vitral text-[11px] px-1.5 rounded bg-[#29211f] border border-[#463a35] text-[#bfb3a4]">
-                2.0
-              </span>
-            </div>
+      {customizacao.modoZen && (
+        <div className="fixed top-3 right-3 z-40 flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setCmdkAberto(true)}
+            className="vitral-focus px-2.5 py-1 rounded-full border border-v-border bg-v-surface/90 backdrop-blur text-[11px] font-mono-vitral text-v-muted hover:border-v-accent-dim hover:text-v-ivory shadow-lg"
+          >
+            Ctrl+K
+          </button>
+          <button
+            type="button"
+            onClick={() => atualizarCustomizacao({ modoZen: false })}
+            className="vitral-focus px-3 py-1 rounded-full border border-v-accent-dim bg-v-card/95 backdrop-blur text-xs text-v-accent hover:border-v-accent shadow-lg"
+          >
+            Sair do Zen [Z]
+          </button>
+        </div>
+      )}
 
-            <div className="relative">
+      {!customizacao.modoZen && (
+        <header className="shrink-0 z-30 border-b border-v-subtle bg-v-surface/95 backdrop-blur">
+          <div className="px-3 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2 border-b border-v-subtle">
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <div className="flex items-center gap-2 pr-2 border-r border-v-subtle">
+                <div className="w-7 h-7 shrink-0 rounded-md border border-v-accent-dim/80 bg-v-card flex items-center justify-center">
+                  <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none">
+                    <path
+                      d="M12 2L20 9L12 22L4 9L12 2Z"
+                      stroke="var(--v-gold)"
+                      strokeWidth="1.5"
+                      fill="var(--v-blood)"
+                      fillOpacity="0.65"
+                    />
+                    <path d="M12 2V22M4 9H20M8.5 5.5L12 9L15.5 5.5" stroke="var(--v-gold)" strokeWidth="1.1" />
+                  </svg>
+                </div>
+                <span className="font-serif-vitral text-sm tracking-[0.2em] text-v-accent font-semibold">
+                  VITRAL
+                </span>
+                <span className="font-mono-vitral text-[11px] px-1.5 rounded bg-v-elev border border-v-border text-v-muted">
+                  2.0
+                </span>
+              </div>
+
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setPopoverAberto(v => !v)}
+                  className="vitral-focus inline-flex items-center gap-2 px-3 py-1 rounded-md border border-v-border hover:border-v-accent-dim bg-v-card text-left max-w-[230px]"
+                >
+                  <span className="w-2 h-2 rounded-full bg-v-accent shrink-0" />
+                  <span className="text-xs font-semibold text-v-ivory truncate">
+                    {estado?.manifesto.projeto.nome ?? 'Nenhum projeto'}
+                  </span>
+                  {estado && (
+                    <span className="hidden sm:inline font-mono-vitral text-[11px] text-v-dim">
+                      {estado.manifesto.repositorios.length}r
+                    </span>
+                  )}
+                </button>
+
+                {popoverAberto && (
+                  <div className="absolute left-0 mt-1.5 w-80 rounded-lg border border-v-accent-dim bg-v-surface shadow-2xl z-50 overflow-hidden">
+                    <div className="p-2.5 border-b border-v-subtle bg-v-card">
+                      <input
+                        type="search"
+                        value={buscaProjeto}
+                        onChange={e => setBuscaProjeto(e.target.value)}
+                        placeholder="Filtrar projetos..."
+                        className="vitral-focus w-full bg-v-bg border border-v-border rounded px-2.5 py-1.5 text-xs text-v-ivory"
+                      />
+                    </div>
+                    <div className="max-h-60 overflow-y-auto vitral-scroll p-1.5 space-y-1">
+                      {projetos
+                        .filter(p => p.nome.toLowerCase().includes(buscaProjeto.toLowerCase()))
+                        .map(p => (
+                          <button
+                            key={p.slug}
+                            type="button"
+                            onClick={() => trocarProjeto(p.slug)}
+                            className={`vitral-focus w-full text-left px-2.5 py-2 rounded flex items-center justify-between gap-2 ${
+                              p.slug === snapshot?.projetoAtivo
+                                ? 'bg-v-elev border border-v-accent-dim/70'
+                                : 'hover:bg-v-card border border-transparent'
+                            }`}
+                          >
+                            <div className="min-w-0">
+                              <div className="text-xs font-semibold text-v-ivory truncate">{p.nome}</div>
+                              <div className="font-mono-vitral text-xs text-v-dim truncate">
+                                {p.repositorios.join(', ')}
+                              </div>
+                            </div>
+                            {p.slug === snapshot?.projetoAtivo && (
+                              <span className="text-xs text-v-accent shrink-0">Ativo</span>
+                            )}
+                          </button>
+                        ))}
+                    </div>
+                    <div className="p-2 border-t border-v-subtle bg-v-card flex justify-end">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPopoverAberto(false);
+                          setAttachAberto(true);
+                        }}
+                        className="vitral-focus px-2.5 py-1 rounded border border-v-accent-dim bg-v-elev text-xs text-v-accent"
+                      >
+                        + Anexar projeto
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+
               <button
                 type="button"
-                onClick={() => setPopoverAberto(v => !v)}
-                className="vitral-focus inline-flex items-center gap-2 px-3 py-1 rounded-md border border-[#463a35] hover:border-[#8a642c] bg-[#1c1616] text-left max-w-[240px]"
+                onClick={() => setAttachAberto(true)}
+                className="vitral-focus hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-v-accent-dim/60 bg-v-elev/70 hover:bg-v-elev text-xs text-v-accent"
               >
-                <span className="w-2 h-2 rounded-full bg-[#e2ba5d] shrink-0" />
-                <span className="text-xs font-semibold text-[#f2e7ce] truncate">
-                  {estado?.manifesto.projeto.nome ?? 'Nenhum projeto'}
-                </span>
-                {estado && (
-                  <span className="hidden sm:inline font-mono-vitral text-[11px] text-[#9e9183]">
-                    {estado.manifesto.repositorios.length}r
-                  </span>
-                )}
+                <span>+ Anexar</span>
               </button>
 
-              {popoverAberto && (
-                <div className="absolute left-0 mt-1.5 w-80 rounded-lg border border-[#8a642c] bg-[#110d0e] shadow-2xl z-50 overflow-hidden">
-                  <div className="p-2.5 border-b border-white/[0.08] bg-[#1c1616]">
-                    <input
-                      type="search"
-                      value={buscaProjeto}
-                      onChange={e => setBuscaProjeto(e.target.value)}
-                      placeholder="Filtrar projetos..."
-                      className="vitral-focus w-full bg-[#080607] border border-[#463a35] rounded px-2.5 py-1.5 text-xs text-[#f2e7ce]"
-                    />
-                  </div>
-                  <div className="max-h-60 overflow-y-auto vitral-scroll p-1.5 space-y-1">
-                    {projetos
-                      .filter(p => p.nome.toLowerCase().includes(buscaProjeto.toLowerCase()))
-                      .map(p => (
-                        <button
-                          key={p.slug}
-                          type="button"
-                          onClick={() => trocarProjeto(p.slug)}
-                          className={`vitral-focus w-full text-left px-2.5 py-2 rounded flex items-center justify-between gap-2 ${
-                            p.slug === snapshot?.projetoAtivo
-                              ? 'bg-[#29211f] border border-[#8a642c]/70'
-                              : 'hover:bg-[#1c1616] border border-transparent'
-                          }`}
+              <button
+                type="button"
+                onClick={() => setCmdkAberto(true)}
+                className="vitral-focus inline-flex items-center gap-2 px-2.5 py-1 rounded-md border border-v-subtle bg-v-card/80 hover:border-v-accent-dim/70 text-xs text-v-dim"
+              >
+                <span className="hidden md:inline">Comandos...</span>
+                <kbd className="font-mono-vitral text-[11px] px-1.5 rounded bg-v-surface border border-v-border text-v-muted">
+                  Ctrl+K
+                </kbd>
+              </button>
+
+              {estado && favoritos.length > 0 && customizacao.posicaoFavoritos === 'hover-topo' && (
+                <div
+                  className="relative"
+                  onMouseEnter={() => setFavHoverAberto(true)}
+                  onMouseLeave={() => setFavHoverAberto(false)}
+                >
+                  <button
+                    type="button"
+                    onClick={() => setFavHoverAberto(v => !v)}
+                    className="vitral-focus inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-v-border hover:border-v-accent-dim bg-v-card text-xs text-v-accent"
+                  >
+                    <span>★</span>
+                    <span>{favoritos.length}</span>
+                  </button>
+                  {favHoverAberto && (
+                    <div className="v-fade-slide absolute left-0 mt-1 w-72 rounded-lg border border-v-accent-dim bg-v-surface shadow-2xl z-50 p-1.5 space-y-1">
+                      {favoritos.map(fav => (
+                        <div
+                          key={fav.id}
+                          className="flex items-center justify-between gap-2 px-2 py-1.5 rounded hover:bg-v-card text-xs"
                         >
-                          <div className="min-w-0">
-                            <div className="text-xs font-semibold text-[#f2e7ce] truncate">{p.nome}</div>
-                            <div className="font-mono-vitral text-xs text-[#9e9183] truncate">
-                              {p.repositorios.join(', ')}
-                            </div>
-                          </div>
-                          {p.slug === snapshot?.projetoAtivo && (
-                            <span className="text-xs text-[#e2ba5d] shrink-0">Ativo</span>
-                          )}
-                        </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setFavHoverAberto(false);
+                              abrirFavorito(fav);
+                            }}
+                            className="vitral-focus text-left text-v-ivory hover:text-v-accent truncate flex-1"
+                          >
+                            ★ {fav.titulo}
+                          </button>
+                          <button
+                            type="button"
+                            title="Remover favorito"
+                            onClick={() => alternarFavorito(fav)}
+                            className="vitral-focus text-v-dim hover:text-v-err px-1"
+                          >
+                            ×
+                          </button>
+                        </div>
                       ))}
-                  </div>
-                  <div className="p-2 border-t border-white/[0.08] bg-[#1c1616] flex justify-end">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setPopoverAberto(false);
-                        setAttachAberto(true);
-                      }}
-                      className="vitral-focus px-2.5 py-1 rounded border border-[#8a642c] bg-[#29211f] text-xs text-[#e2ba5d]"
-                    >
-                      + Anexar projeto
-                    </button>
-                  </div>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={() => setAttachAberto(true)}
-              className="vitral-focus hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[#8a642c]/60 bg-[#29211f]/70 hover:bg-[#29211f] text-xs text-[#e2ba5d]"
-            >
-              <span>+ Anexar</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <div
+                title={sseAtivo ? 'Stream SSE ativo' : 'Sincronização em espera'}
+                className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-v-subtle bg-v-card font-mono-vitral text-[11px] text-v-muted"
+              >
+                <span className={`w-2 h-2 rounded-full ${sseAtivo ? 'bg-v-ok v-pulse-dot' : 'bg-v-accent'}`} />
+                <span className={sseAtivo ? 'text-v-ok' : 'text-v-accent'}>{sseAtivo ? 'SSE' : 'Sync'}</span>
+                {estado && (
+                  <>
+                    <span className="text-v-dim">·</span>
+                    <span>{estado.registro.ultimaVersaoRegras}</span>
+                  </>
+                )}
+              </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                setCmdkAberto(true);
-                setCmdkQuery('');
-              }}
-              className="vitral-focus inline-flex items-center gap-2 px-2.5 py-1 rounded-md border border-white/[0.08] bg-[#1c1616]/80 hover:border-[#8a642c]/70 text-xs text-[#9e9183]"
-            >
-              <span className="hidden md:inline">Buscar...</span>
-              <kbd className="font-mono-vitral text-[11px] px-1.5 rounded bg-[#110d0e] border border-[#463a35] text-[#bfb3a4]">
-                Ctrl+K
-              </kbd>
-            </button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-white/[0.08] bg-[#1c1616] font-mono-vitral text-[11px] text-[#7be08a]">
-              <span className={`w-2 h-2 rounded-full ${sseAtivo ? 'bg-[#7be08a] v-pulse-dot' : 'bg-[#e2ba5d]'}`} />
-              <span>{sseAtivo ? 'SSE' : 'Sync'}</span>
-            </span>
-
-            {estado && (
-              <>
+              {estado && (
                 <button
                   type="button"
                   onClick={() => setFontesAberto(true)}
-                  className="vitral-focus inline-flex items-center px-2.5 py-1 rounded-full border border-[#463a35] hover:border-[#8a642c] bg-[#1c1616] text-[#e2ba5d]"
+                  className="vitral-focus inline-flex items-center px-2.5 py-1 rounded-full border border-v-border hover:border-v-accent-dim bg-v-card text-v-accent"
                 >
                   Fontes
                 </button>
-                <div className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-full border border-[#463a35] bg-[#1c1616] text-[#bfb3a4] font-mono-vitral">
-                  Regras: {estado.registro.ultimaVersaoRegras}
-                </div>
-              </>
-            )}
+              )}
 
-            <button
-              type="button"
-              onClick={() => setCustomizacaoAberta(true)}
-              className="vitral-focus inline-flex items-center px-2.5 py-1 rounded-full border border-[#8a642c]/70 hover:border-[#e2ba5d] bg-[#29211f] text-[#e2ba5d]"
-            >
-              Customizar
-            </button>
-
-            <div className="relative">
               <button
                 type="button"
-                onClick={() => setSinoAberto(v => !v)}
-                className={`vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border ${
-                  naoLidas > 0
-                    ? 'border-[#8a642c] bg-[#29211f] text-[#e2ba5d]'
-                    : 'border-[#463a35] bg-[#1c1616] text-[#bfb3a4] hover:border-[#8a642c]'
-                }`}
+                title="Abrir Studio de Customização (,)"
+                onClick={() => setCustomizacaoAberta(true)}
+                className="vitral-focus inline-flex items-center px-2.5 py-1 rounded-full border border-v-accent-dim/70 hover:border-v-accent bg-v-elev text-v-accent"
               >
-                <span>Notif.</span>
-                {naoLidas > 0 && (
-                  <span className="font-mono-vitral px-1.5 rounded-full bg-[#961b26] text-[#f2e7ce]">
-                    {naoLidas}
-                  </span>
-                )}
+                Customizar
               </button>
 
+              <button
+                type="button"
+                title="Alternar Modo Foco / Zen (Z)"
+                onClick={() => atualizarCustomizacao({ modoZen: true })}
+                className="vitral-focus hidden sm:inline-flex items-center px-2.5 py-1 rounded-full border border-v-border hover:border-v-accent-dim bg-v-card text-v-muted hover:text-v-ivory"
+              >
+                Zen
+              </button>
+
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={() => setSinoAberto(v => !v)}
+                  className={`vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border ${
+                    naoLidas > 0
+                      ? 'border-v-accent-dim bg-v-elev text-v-accent'
+                      : 'border-v-border bg-v-card text-v-muted hover:border-v-accent-dim'
+                  }`}
+                >
+                  <span>Notif.</span>
+                  {naoLidas > 0 && (
+                    <span className="font-mono-vitral px-1.5 rounded-full bg-v-crimson text-v-ivory">
+                      {naoLidas}
+                    </span>
+                  )}
+                </button>
+
               {sinoAberto && (
-                <div className="v-fade-slide absolute right-0 mt-1.5 w-80 rounded-lg border border-[#8a642c] bg-[#110d0e] shadow-2xl z-50 overflow-hidden text-xs">
-                  <div className="px-3.5 py-2.5 border-b border-white/[0.08] bg-[#1c1616] flex items-center justify-between">
-                    <span className="font-serif-vitral text-[#e2ba5d]">Notificações</span>
+                <div className="v-fade-slide absolute right-0 mt-1.5 w-80 rounded-lg border border-v-accent-dim bg-v-surface shadow-2xl z-50 overflow-hidden text-xs">
+                  <div className="px-3.5 py-2.5 border-b border-v-subtle bg-v-card flex items-center justify-between">
+                    <span className="font-serif-vitral text-v-accent">Notificações</span>
                     {alertasSessao.length > 0 && (
                       <button
                         type="button"
                         onClick={() => setAlertasSessao(curr => curr.map(a => ({ ...a, lido: true })))}
-                        className="vitral-focus text-[#9e9183] hover:text-[#e2ba5d]"
+                        className="vitral-focus text-v-dim hover:text-v-accent"
                       >
                         Marcar lidas
                       </button>
                     )}
                   </div>
-                  <div className="px-3.5 py-2 border-b border-white/[0.08] flex flex-col gap-1.5 bg-[#080607]/60">
+                  <div className="px-3.5 py-2 border-b border-v-subtle flex flex-col gap-1.5 bg-v-bg/60">
                     <button
                       type="button"
                       onClick={alternarNotifNavegador}
                       className="vitral-focus flex items-center justify-between text-left"
                     >
-                      <span className="text-[#bfb3a4]">Alertas no navegador</span>
-                      <span className={`font-mono-vitral ${notifNavAtiva ? 'text-[#7be08a]' : 'text-[#9e9183]'}`}>
+                      <span className="text-v-muted">Alertas no navegador</span>
+                      <span className={`font-mono-vitral ${notifNavAtiva ? 'text-v-ok' : 'text-v-dim'}`}>
                         {notifNavAtiva ? 'Ativo' : 'Ativar'}
                       </span>
                     </button>
@@ -641,15 +779,15 @@ export function App() {
                       onClick={alternarSom}
                       className="vitral-focus flex items-center justify-between text-left"
                     >
-                      <span className="text-[#bfb3a4]">Som discreto</span>
-                      <span className={`font-mono-vitral ${somAtivo ? 'text-[#7be08a]' : 'text-[#9e9183]'}`}>
+                      <span className="text-v-muted">Som discreto</span>
+                      <span className={`font-mono-vitral ${somAtivo ? 'text-v-ok' : 'text-v-dim'}`}>
                         {somAtivo ? 'Ativo' : 'Mudo'}
                       </span>
                     </button>
                   </div>
                   <div className="max-h-60 overflow-y-auto vitral-scroll p-2 space-y-1.5">
                     {alertasSessao.length === 0 ? (
-                      <div className="text-center text-[#9e9183] py-4">
+                      <div className="text-center text-v-dim py-4">
                         Sem transições recentes nesta sessão.
                       </div>
                     ) : (
@@ -663,14 +801,14 @@ export function App() {
                             setSinoAberto(false);
                           }}
                           className={`vitral-focus w-full text-left p-2 rounded border ${
-                            al.lido ? 'border-white/[0.05] bg-[#1c1616]/50' : 'border-[#8a642c]/60 bg-[#1c1616]'
+                            al.lido ? 'border-v-subtle bg-v-card/50' : 'border-v-accent-dim/60 bg-v-card'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-medium text-[#f2e7ce] truncate">{al.titulo}</span>
-                            <span className="font-mono-vitral text-[10px] text-[#9e9183]">{al.hora}</span>
+                            <span className="font-medium text-v-ivory truncate">{al.titulo}</span>
+                            <span className="font-mono-vitral text-[10px] text-v-dim">{al.hora}</span>
                           </div>
-                          <div className="text-[11px] text-[#bfb3a4] truncate mt-0.5">{al.detalhe}</div>
+                          <div className="text-[11px] text-v-muted truncate mt-0.5">{al.detalhe}</div>
                         </button>
                       ))
                     )}
@@ -684,130 +822,154 @@ export function App() {
               onClick={() => setVisao('aprovacoes')}
               className={`vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border font-medium ${
                 pendentesApr > 0
-                  ? 'border-[#961b26] bg-[#470b12]/80 text-[#f2e7ce]'
-                  : 'border-[#463a35] bg-[#1c1616] text-[#7be08a]'
+                  ? 'border-v-crimson bg-v-blood/80 text-v-ivory'
+                  : 'border-v-border bg-v-card text-v-ok'
               }`}
             >
-              <span className={`w-2 h-2 rounded-full ${pendentesApr > 0 ? 'bg-[#f08a96] v-pulse-dot' : 'bg-[#7be08a]'}`} />
+              <span className={`w-2 h-2 rounded-full ${pendentesApr > 0 ? 'bg-v-err v-pulse-dot' : 'bg-v-ok'}`} />
               <span>{pendentesApr} APR</span>
             </button>
           </div>
         </div>
 
-        <nav className="px-3 sm:px-5 pt-1.5 flex items-center gap-1 overflow-x-auto vitral-scroll">
-          {VISOES.map(v => {
-            const ativo = visao === v.id;
-            let badge: ReactElement | null = null;
-            if (v.id === 'aprovacoes' && pendentesApr > 0) {
-              badge = (
-                <span className="font-mono-vitral text-[11px] px-1.5 rounded-full bg-[#961b26] text-[#f2e7ce]">
-                  {pendentesApr}
-                </span>
-              );
-            } else if (v.id === 'ordens' && ordensAtivas > 0) {
-              badge = (
-                <span className="font-mono-vitral text-[11px] px-1.5 rounded bg-[#29211f] text-[#bfb3a4]">
-                  {ordensAtivas}
-                </span>
-              );
-            } else if (v.id === 'revisao' && pendentesRevisao > 0) {
-              badge = (
-                <span className="font-mono-vitral text-[11px] px-1.5 rounded bg-[#29211f] border border-[#8a642c]/60 text-[#e2ba5d]">
-                  {pendentesRevisao}
-                </span>
-              );
-            } else if (v.id === 'swarm') {
-              badge = (
-                <span
-                  className={`font-mono-vitral text-[11px] px-1.5 rounded-full ${
-                    swarmsParaKpi.length > 0
-                      ? 'bg-[#7be08a]/15 border border-[#7be08a]/40 text-[#7be08a]'
-                      : 'text-[#9e9183]'
+          {customizacao.modoNavegacao === 'abas-topo' && (
+            <nav
+              role="tablist"
+              aria-label="Visões principais"
+              className="px-3 sm:px-5 pt-1.5 flex items-center gap-1 overflow-x-auto vitral-scroll"
+            >
+              {visoesVisiveis.map(v => {
+                const ativo = visao === v.id;
+                const badge = renderBadgeVisao(v.id);
+                return (
+                  <button
+                    key={v.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={ativo}
+                    title={`${v.label} (atalho ${v.shortcut})`}
+                    onClick={() => setVisao(v.id)}
+                    className={`vitral-focus inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium whitespace-nowrap rounded-t-md border border-b-0 transition-colors shrink-0 ${
+                      ativo
+                        ? 'bg-v-bg border-v-accent-dim/80 text-v-accent'
+                        : 'bg-transparent border-transparent text-v-muted hover:text-v-ivory hover:bg-v-card/70'
+                    }`}
+                  >
+                    <svg
+                      viewBox="0 0 20 20"
+                      className="w-3.5 h-3.5 shrink-0"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      {v.icon}
+                    </svg>
+                    <span>{v.label}</span>
+                    {badge}
+                    {customizacao.mostrarAtalhosAbas && (
+                      <span className="hidden xl:inline font-mono-vitral text-[10px] text-v-dim">
+                        [{v.shortcut}]
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+          )}
+
+          {estado && favoritos.length > 0 && customizacao.posicaoFavoritos === 'barra-topo' && (
+            <div className="px-3 sm:px-5 py-1.5 border-t border-v-subtle bg-v-bg/70 flex items-center gap-1.5 overflow-x-auto vitral-scroll text-xs">
+              <span className="font-mono-vitral text-[11px] text-v-accent shrink-0 mr-1">★ Favoritos:</span>
+              {favoritos.map(fav => (
+                <div
+                  key={fav.id}
+                  className="group inline-flex items-center gap-1 rounded-full border border-v-border hover:border-v-accent-dim bg-v-card px-2.5 py-0.5 shrink-0"
+                >
+                  <button
+                    type="button"
+                    onClick={() => abrirFavorito(fav)}
+                    className="vitral-focus text-v-ivory hover:text-v-accent max-w-[180px] truncate"
+                  >
+                    {fav.titulo}
+                  </button>
+                  <button
+                    type="button"
+                    title="Remover favorito"
+                    onClick={() => alternarFavorito(fav)}
+                    className="vitral-focus text-v-dim hover:text-v-err pl-0.5"
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </header>
+      )}
+
+      <div className="flex-1 min-h-0 flex overflow-hidden">
+        {!customizacao.modoZen && customizacao.modoNavegacao === 'rail-lateral' && (
+          <aside
+            role="navigation"
+            aria-label="Navegação lateral"
+            className="w-14 hover:w-56 transition-all duration-200 border-r border-v-subtle bg-v-surface/95 flex flex-col py-2 px-2 gap-1 overflow-y-auto overflow-x-hidden group shrink-0"
+          >
+            {visoesVisiveis.map(v => {
+              const ativo = visao === v.id;
+              const badge = renderBadgeVisao(v.id);
+              return (
+                <button
+                  key={v.id}
+                  type="button"
+                  title={`${v.label} [${v.shortcut}]`}
+                  onClick={() => setVisao(v.id)}
+                  className={`vitral-focus w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-md border text-xs transition-colors shrink-0 ${
+                    ativo
+                      ? 'bg-v-elev border-v-accent-dim text-v-accent font-medium'
+                      : 'bg-transparent border-transparent text-v-muted hover:text-v-ivory hover:bg-v-card'
                   }`}
                 >
-                  {swarmsParaKpi.length > 0 ? `${swarmWorking}/${swarmTotal}` : 'off'}
-                </span>
-              );
-            }
-
-            return (
-              <button
-                key={v.id}
-                type="button"
-                title={`${v.label} (atalho ${v.shortcut})`}
-                onClick={() => setVisao(v.id)}
-                className={`vitral-focus inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium whitespace-nowrap rounded-t-md border border-b-0 transition-colors shrink-0 ${
-                  ativo
-                    ? 'bg-[#080607] border-[#8a642c]/80 text-[#e2ba5d]'
-                    : 'bg-transparent border-transparent text-[#bfb3a4] hover:text-[#f2e7ce] hover:bg-[#1c1616]/70'
-                }`}
-              >
-                <svg
-                  viewBox="0 0 20 20"
-                  className="w-3.5 h-3.5 shrink-0"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                >
-                  {v.icon}
-                </svg>
-                <span>{v.label}</span>
-                {badge}
-                {customizacao.mostrarAtalhosAbas && (
-                  <span className="hidden xl:inline font-mono-vitral text-[10px] text-[#7d7166]">
-                    [{v.shortcut}]
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <svg
+                      viewBox="0 0 20 20"
+                      className="w-4 h-4 shrink-0"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      {v.icon}
+                    </svg>
+                    <span className="truncate opacity-0 group-hover:opacity-100 transition-opacity duration-150">
+                      {v.label}
+                    </span>
                   </span>
-                )}
-              </button>
-            );
-          })}
-        </nav>
-
-        {estado && favoritos.length > 0 && (
-          <div className="px-3 sm:px-5 py-1.5 border-t border-white/[0.06] bg-[#080607]/70 flex items-center gap-1.5 overflow-x-auto vitral-scroll text-xs">
-            <span className="font-mono-vitral text-[11px] text-[#e2ba5d] shrink-0 mr-1">★ Favoritos:</span>
-            {favoritos.map(fav => (
-              <div
-                key={fav.id}
-                className="group inline-flex items-center gap-1 rounded-full border border-[#463a35] hover:border-[#8a642c] bg-[#1c1616] px-2.5 py-0.5 shrink-0"
-              >
-                <button
-                  type="button"
-                  onClick={() => abrirFavorito(fav)}
-                  className="vitral-focus text-[#f2e7ce] hover:text-[#e2ba5d] max-w-[180px] truncate"
-                >
-                  {fav.titulo}
+                  <span className="opacity-0 group-hover:opacity-100 transition-opacity duration-150 shrink-0">
+                    {badge}
+                  </span>
                 </button>
-                <button
-                  type="button"
-                  title="Remover favorito"
-                  onClick={() => alternarFavorito(fav)}
-                  className="vitral-focus text-[#7d7166] hover:text-[#f08a96] pl-0.5"
-                >
-                  ×
-                </button>
-              </div>
-            ))}
-          </div>
+              );
+            })}
+          </aside>
         )}
-      </header>
 
-      <main
-        className={
-          visao === 'torre'
-            ? 'flex-1 min-h-0 overflow-hidden flex flex-col relative'
-            : 'flex-1 min-h-0 overflow-y-auto vitral-scroll px-3 sm:px-5 py-4'
-        }
-      >
+        <main
+          className={
+            visao === 'torre'
+              ? 'flex-1 min-w-0 min-h-0 overflow-hidden flex flex-col relative'
+              : 'flex-1 min-w-0 min-h-0 overflow-y-auto vitral-scroll px-3 sm:px-5 py-4'
+          }
+        >
         {erroCarga && (
-          <div className="mx-3 mt-3 mb-2 p-3 rounded-lg border border-[#961b26] bg-[#470b12]/60 text-xs text-[#f08a96] flex items-center justify-between gap-2 shrink-0">
+          <div className="mx-3 mt-3 mb-2 p-3 rounded-lg border border-v-crimson bg-v-blood/60 text-xs text-v-err flex items-center justify-between gap-2 shrink-0">
             <span>Falha ao consultar sidecar: {erroCarga}</span>
             <button
               type="button"
               onClick={() => carregar()}
-              className="vitral-focus px-2.5 py-1 rounded border border-[#8a642c] bg-[#1c1616] text-[#e2ba5d]"
+              className="vitral-focus px-2.5 py-1 rounded border border-v-accent-dim bg-v-card text-v-accent"
             >
               Tentar novamente
             </button>
@@ -825,17 +987,17 @@ export function App() {
           </div>
         ) : !estado ? (
           <section className="max-w-2xl mx-auto py-12 px-4">
-            <div className="bg-[#110d0e] border border-[#8a642c]/70 rounded-lg p-6 text-center space-y-4">
-              <h1 className="font-serif-vitral text-xl text-[#e2ba5d] tracking-wider">Vitral 2.0 Pronto para Operar</h1>
-              <p className="text-xs text-[#bfb3a4]">
+            <div className="bg-v-surface border border-v-accent-dim/70 rounded-lg p-6 text-center space-y-4">
+              <h1 className="font-serif-vitral text-xl text-v-accent tracking-wider">Vitral 2.0 Pronto para Operar</h1>
+              <p className="text-xs text-v-muted">
                 Nenhum projeto foi anexado ainda neste ambiente. Anexe um repositório existente pela interface ou rode{' '}
-                <code className="font-mono-vitral text-[#e2ba5d]">vitral attach --caminho .</code> no terminal.
+                <code className="font-mono-vitral text-v-accent">vitral attach --caminho .</code> no terminal.
               </p>
               <div className="flex flex-wrap justify-center gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setAttachAberto(true)}
-                  className="vitral-focus px-4 py-2 rounded border border-[#8a642c] bg-[#961b26] hover:bg-[#b12330] text-xs font-medium text-[#f2e7ce]"
+                  className="vitral-focus px-4 py-2 rounded border border-v-accent-dim bg-v-crimson hover:bg-v-crimson text-xs font-medium text-v-ivory"
                 >
                   + Anexar projeto do disco
                 </button>
@@ -843,7 +1005,7 @@ export function App() {
                   <button
                     type="button"
                     onClick={() => setVisao('swarm')}
-                    className="vitral-focus px-4 py-2 rounded border border-[#8a642c] bg-[#29211f] hover:bg-[#352a27] text-xs font-medium text-[#e2ba5d]"
+                    className="vitral-focus px-4 py-2 rounded border border-v-accent-dim bg-v-elev hover:bg-v-elev text-xs font-medium text-v-accent"
                   >
                     Ver Swarms ativos agora ({swarms.length})
                   </button>
@@ -856,7 +1018,8 @@ export function App() {
             estado={estado}
             swarms={swarms}
             customizacao={customizacao}
-            aoAbrirCustomizacao={() => setCustomizacaoAberta(true)}
+            focarNoId={focarNoId}
+            aoConsumirFocoNo={() => setFocarNoId(null)}
             aoNavegar={(v, extra) => {
               if (extra?.swarmId) setSwarmId(extra.swarmId);
               setVisao(v);
@@ -937,79 +1100,34 @@ export function App() {
             )}
           </div>
         )}
-      </main>
+        </main>
+      </div>
 
-      {cmdkAberto && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/75 pt-20 px-3">
-          <div className="w-full max-w-xl rounded-lg border border-[#8a642c] bg-[#110d0e] shadow-2xl overflow-hidden">
-            <div className="flex items-center gap-2 px-3.5 py-2.5 border-b border-white/[0.08] bg-[#1c1616]">
-              <input
-                autoFocus
-                type="text"
-                value={cmdkQuery}
-                onChange={e => setCmdkQuery(e.target.value)}
-                placeholder="Ir para visão, favorito ou projeto..."
-                className="w-full bg-transparent text-xs text-[#f2e7ce] focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => setCmdkAberto(false)}
-                className="font-mono-vitral text-xs px-1.5 py-0.5 rounded bg-[#080607] border border-[#463a35] text-[#9e9183]"
-              >
-                ESC
-              </button>
-            </div>
-            <div className="max-h-72 overflow-y-auto p-2 space-y-1">
-              {VISOES.filter(v => v.label.toLowerCase().includes(cmdkQuery.toLowerCase())).map(v => (
-                <button
-                  key={v.id}
-                  type="button"
-                  onClick={() => {
-                    setVisao(v.id);
-                    setCmdkAberto(false);
-                  }}
-                  className="w-full text-left px-3 py-2 rounded hover:bg-[#1c1616] flex items-center justify-between text-xs text-[#f2e7ce]"
-                >
-                  <span>Ir para {v.label}</span>
-                  <span className="font-mono-vitral text-[#9e9183]">[{v.shortcut}]</span>
-                </button>
-              ))}
-              {favoritos
-                .filter(f => f.titulo.toLowerCase().includes(cmdkQuery.toLowerCase()))
-                .map(fav => (
-                  <button
-                    key={fav.id}
-                    type="button"
-                    onClick={() => {
-                      setCmdkAberto(false);
-                      abrirFavorito(fav);
-                    }}
-                    className="w-full text-left px-3 py-2 rounded hover:bg-[#1c1616] flex items-center justify-between text-xs text-[#e2ba5d]"
-                  >
-                    <span>★ {fav.titulo}</span>
-                    <span className="font-mono-vitral text-[#9e9183]">{fav.tipo}</span>
-                  </button>
-                ))}
-              {projetos
-                .filter(p => p.nome.toLowerCase().includes(cmdkQuery.toLowerCase()))
-                .map(p => (
-                  <button
-                    key={p.slug}
-                    type="button"
-                    onClick={() => {
-                      setCmdkAberto(false);
-                      trocarProjeto(p.slug);
-                    }}
-                    className="w-full text-left px-3 py-2 rounded hover:bg-[#1c1616] flex items-center justify-between text-xs text-[#e2ba5d]"
-                  >
-                    <span>Alternar para {p.nome}</span>
-                    <span className="font-mono-vitral text-[#9e9183]">{p.adaptador}</span>
-                  </button>
-                ))}
-            </div>
-          </div>
-        </div>
-      )}
+      <CommandPalette
+        aberto={cmdkAberto}
+        visoes={visoesVisiveis.map(v => ({ id: v.id, label: v.label, shortcut: v.shortcut }))}
+        estado={estado}
+        projetos={projetos}
+        projetoAtivoSlug={snapshot?.projetoAtivo ?? null}
+        favoritos={favoritos}
+        customizacao={customizacao}
+        aoFechar={() => setCmdkAberto(false)}
+        aoSelecionarVisao={v => setVisao(v)}
+        aoFocarNo={noId => {
+          setVisao('torre');
+          setFocarNoId(noId);
+        }}
+        aoAbrirOrdem={ordemId => {
+          setOrdemInicialId(ordemId);
+          setVisao('ordens');
+        }}
+        aoAbrirFavorito={abrirFavorito}
+        aoSelecionarProjeto={trocarProjeto}
+        aoAbrirCustomizacao={() => setCustomizacaoAberta(true)}
+        aoAbrirAttach={() => setAttachAberto(true)}
+        aoAbrirFontes={() => setFontesAberto(true)}
+        aoAlterarCustomizacao={atualizarCustomizacao}
+      />
 
       <AttachModal
         aberto={attachAberto}
@@ -1029,11 +1147,13 @@ export function App() {
         />
       )}
 
-      <DockOperacao
-        estado={estado}
-        expandirNoHover={customizacao.dockHover}
-        aoNavegar={setVisao}
-      />
+      {!customizacao.modoZen && (
+        <DockOperacao
+          estado={estado}
+          expandirNoHover={customizacao.dockHover}
+          aoNavegar={setVisao}
+        />
+      )}
 
       {estado && (
         <DocumentoPopupModal
@@ -1053,11 +1173,12 @@ export function App() {
         aoAlterar={atualizarCustomizacao}
         aoRestaurar={restaurarCustomizacao}
         aoFechar={() => setCustomizacaoAberta(false)}
+        aoNotificar={notificar}
       />
 
       {toast && (
-        <div className="fixed bottom-14 right-4 z-50 flex items-center gap-2 px-3.5 py-2.5 rounded-md border border-[#8a642c] bg-[#1c1616] text-xs text-[#f2e7ce] shadow-2xl">
-          <span className="w-2 h-2 rounded-full bg-[#e2ba5d]" />
+        <div className="fixed bottom-14 right-4 z-50 flex items-center gap-2 px-3.5 py-2.5 rounded-md border border-v-accent-dim bg-v-card text-xs text-v-ivory shadow-2xl">
+          <span className="w-2 h-2 rounded-full bg-v-accent" />
           <span>{toast}</span>
         </div>
       )}

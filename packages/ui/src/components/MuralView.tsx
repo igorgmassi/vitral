@@ -3,11 +3,11 @@ import { confirmarSyncApi, enviarMuralApi, publicarRegraApi } from '../api';
 import type { EntradaChangelog, MensagemMural, NoEquipe } from '../types';
 
 const TIPO_STYLE: Record<string, string> = {
-  ORDEM: 'text-[#7be08a] border-[#7be08a]/50 bg-[#7be08a]/10',
-  APROVACAO: 'text-[#f08a96] border-[#961b26] bg-[#470b12]/70',
-  REGRA: 'text-[#e2ba5d] border-[#8a642c] bg-[#e2ba5d]/10',
-  COORDENACAO: 'text-[#7d9cc8] border-[#7d9cc8]/50 bg-[#7d9cc8]/10',
-  HANDOFF: 'text-[#bfb3a4] border-[#463a35] bg-[#29211f]',
+  ORDEM: 'text-v-ok border-v-ok/50 bg-v-ok/10',
+  APROVACAO: 'text-v-err border-v-crimson bg-v-blood/70',
+  REGRA: 'text-v-accent border-v-accent-dim bg-v-accent/10',
+  COORDENACAO: 'text-v-info border-v-info/50 bg-v-info/10',
+  HANDOFF: 'text-v-muted border-v-border bg-v-elev',
 };
 
 interface Props {
@@ -88,28 +88,28 @@ export function MuralView({ slugProjeto, versaoVigente, nos, mural, changelog, a
 
   return (
     <section className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-      <div className="xl:col-span-7 bg-[#110d0e] border border-white/[0.08] rounded-lg p-4 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-white/[0.08]">
+      <div className="xl:col-span-7 bg-v-surface border border-v-subtle rounded-lg p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-v-subtle">
           <div>
-            <h2 className="font-serif-vitral text-sm text-[#e2ba5d] tracking-wider">Mural Inter-Times</h2>
-            <p className="text-xs text-[#9e9183]">Coordenação persistida e publicação de regras versionadas.</p>
+            <h2 className="font-serif-vitral text-sm text-v-accent tracking-wider">Mural Inter-Times</h2>
+            <p className="text-xs text-v-dim">Coordenação persistida e publicação de regras versionadas.</p>
           </div>
           <input
             type="search"
             value={busca}
             onChange={e => setBusca(e.target.value)}
             placeholder="Buscar no mural..."
-            className="vitral-focus bg-[#1c1616] border border-[#463a35] rounded px-2.5 py-1 text-xs text-[#f2e7ce] w-full sm:w-52"
+            className="vitral-focus bg-v-card border border-v-border rounded px-2.5 py-1 text-xs text-v-ivory w-full sm:w-52"
           />
         </div>
 
-        <form onSubmit={aoEnviar} className="bg-[#1c1616] border border-[#8a642c]/60 rounded-md p-3 space-y-2">
+        <form onSubmit={aoEnviar} className="bg-v-card border border-v-accent-dim/60 rounded-md p-3 space-y-2">
           <div className="flex items-center gap-2 text-xs">
             <button
               type="button"
               onClick={() => setModoComposer('mensagem')}
               className={`vitral-focus px-2.5 py-1 rounded border ${
-                modoComposer === 'mensagem' ? 'border-[#8a642c] bg-[#29211f] text-[#e2ba5d]' : 'border-[#463a35] text-[#bfb3a4]'
+                modoComposer === 'mensagem' ? 'border-v-accent-dim bg-v-elev text-v-accent' : 'border-v-border text-v-muted'
               }`}
             >
               Mensagem ao Mural
@@ -118,7 +118,7 @@ export function MuralView({ slugProjeto, versaoVigente, nos, mural, changelog, a
               type="button"
               onClick={() => setModoComposer('regra')}
               className={`vitral-focus px-2.5 py-1 rounded border ${
-                modoComposer === 'regra' ? 'border-[#8a642c] bg-[#29211f] text-[#e2ba5d]' : 'border-[#463a35] text-[#bfb3a4]'
+                modoComposer === 'regra' ? 'border-v-accent-dim bg-v-elev text-v-accent' : 'border-v-border text-v-muted'
               }`}
             >
               Publicar Nova Regra
@@ -134,12 +134,12 @@ export function MuralView({ slugProjeto, versaoVigente, nos, mural, changelog, a
                   ? 'Descreva a nova regra (incrementa versão vigente)...'
                   : 'Enviar aviso para todos os times...'
               }
-              className="vitral-focus flex-1 bg-[#080607] border border-[#463a35] rounded px-3 py-1.5 text-xs text-[#f2e7ce]"
+              className="vitral-focus flex-1 bg-v-bg border border-v-border rounded px-3 py-1.5 text-xs text-v-ivory"
             />
             <button
               type="submit"
               disabled={enviando}
-              className="vitral-focus px-3.5 py-1.5 rounded border border-[#8a642c] bg-[#961b26] hover:bg-[#b12330] disabled:opacity-50 text-xs font-medium text-[#f2e7ce] whitespace-nowrap"
+              className="vitral-focus px-3.5 py-1.5 rounded border border-v-accent-dim bg-v-crimson hover:bg-v-crimson disabled:opacity-50 text-xs font-medium text-v-ivory whitespace-nowrap"
             >
               {enviando ? 'Enviando...' : modoComposer === 'regra' ? 'Publicar regra' : 'Publicar no mural'}
             </button>
@@ -153,7 +153,7 @@ export function MuralView({ slugProjeto, versaoVigente, nos, mural, changelog, a
               type="button"
               onClick={() => setFiltro(tp)}
               className={`vitral-focus px-2.5 py-1 rounded text-xs border ${
-                filtro === tp ? 'border-[#8a642c] bg-[#29211f] text-[#e2ba5d]' : 'border-[#463a35] bg-[#1c1616] text-[#bfb3a4]'
+                filtro === tp ? 'border-v-accent-dim bg-v-elev text-v-accent' : 'border-v-border bg-v-card text-v-muted'
               }`}
             >
               {tp}
@@ -163,41 +163,41 @@ export function MuralView({ slugProjeto, versaoVigente, nos, mural, changelog, a
 
         <div className="space-y-2">
           {filtradas.map(m => (
-            <div key={m.id} className="bg-[#1c1616] border border-white/[0.08] rounded-md p-3">
+            <div key={m.id} className="bg-v-card border border-v-subtle rounded-md p-3">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                 <div className="flex items-center gap-2">
-                  <span className="font-mono-vitral text-[#9e9183]">{m.id}</span>
+                  <span className="font-mono-vitral text-v-dim">{m.id}</span>
                   <span className={`px-2 py-0.5 rounded border text-xs ${TIPO_STYLE[m.tipo] ?? TIPO_STYLE.HANDOFF}`}>
                     {m.tipo}
                   </span>
-                  <span className="font-mono-vitral text-[#f2e7ce]">
+                  <span className="font-mono-vitral text-v-ivory">
                     {m.de} → {m.para}
                   </span>
                 </div>
-                <span className="font-mono-vitral text-[#9e9183]">{m.hora}</span>
+                <span className="font-mono-vitral text-v-dim">{m.hora}</span>
               </div>
-              <p className="text-xs text-[#f2e7ce] mt-1.5">{m.assunto}</p>
+              <p className="text-xs text-v-ivory mt-1.5">{m.assunto}</p>
             </div>
           ))}
           {filtradas.length === 0 && (
-            <div className="text-xs text-[#9e9183] py-6 text-center">Nenhuma mensagem encontrada.</div>
+            <div className="text-xs text-v-dim py-6 text-center">Nenhuma mensagem encontrada.</div>
           )}
         </div>
       </div>
 
       <div className="xl:col-span-5 space-y-4">
-        <div className="bg-[#1c1616] border border-white/[0.08] rounded-lg p-4 space-y-3">
+        <div className="bg-v-card border border-v-subtle rounded-lg p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h3 className="font-serif-vitral text-sm text-[#e2ba5d] tracking-wider">Matriz de Sincronia</h3>
-              <span className="font-mono-vitral text-xs text-[#9e9183]">Vigente: {versaoVigente}</span>
+              <h3 className="font-serif-vitral text-sm text-v-accent tracking-wider">Matriz de Sincronia</h3>
+              <span className="font-mono-vitral text-xs text-v-dim">Vigente: {versaoVigente}</span>
             </div>
             {desyncCount > 0 && (
               <button
                 type="button"
                 disabled={sincronizandoId !== null}
                 onClick={() => sincronizar('todos')}
-                className="vitral-focus px-2.5 py-1 rounded border border-[#8a642c] bg-[#29211f] disabled:opacity-50 text-xs text-[#e2ba5d]"
+                className="vitral-focus px-2.5 py-1 rounded border border-v-accent-dim bg-v-elev disabled:opacity-50 text-xs text-v-accent"
               >
                 {sincronizandoId === 'todos' ? 'Sincronizando...' : `Sincronizar todos (${desyncCount})`}
               </button>
@@ -205,17 +205,17 @@ export function MuralView({ slugProjeto, versaoVigente, nos, mural, changelog, a
           </div>
 
           {ultimoSync && (
-            <div className="bg-[#7be08a]/10 border border-[#7be08a]/40 rounded px-3 py-2 text-xs text-[#f2e7ce] flex items-start justify-between gap-2">
+            <div className="bg-v-ok/10 border border-v-ok/40 rounded px-3 py-2 text-xs text-v-ivory flex items-start justify-between gap-2">
               <div>
-                <span className="font-mono-vitral text-[#7be08a] font-semibold">
+                <span className="font-mono-vitral text-v-ok font-semibold">
                   Sync confirmado em {ultimoSync.versao} ({ultimoSync.hora})
                 </span>
-                <div className="text-[#bfb3a4] mt-0.5">{ultimoSync.nomes.join(' · ')}</div>
+                <div className="text-v-muted mt-0.5">{ultimoSync.nomes.join(' · ')}</div>
               </div>
               <button
                 type="button"
                 onClick={() => setUltimoSync(null)}
-                className="vitral-focus text-[#9e9183] hover:text-[#f2e7ce] shrink-0"
+                className="vitral-focus text-v-dim hover:text-v-ivory shrink-0"
                 aria-label="Dispensar confirmação"
               >
                 ×
@@ -230,27 +230,27 @@ export function MuralView({ slugProjeto, versaoVigente, nos, mural, changelog, a
               return (
                 <div
                   key={n.id}
-                  className={`flex items-center justify-between gap-2 bg-[#110d0e] border ${
-                    ok ? 'border-white/[0.08]' : 'border-[#961b26]'
+                  className={`flex items-center justify-between gap-2 bg-v-surface border ${
+                    ok ? 'border-v-subtle' : 'border-v-crimson'
                   } rounded px-3 py-2 text-xs`}
                 >
                   <div className="min-w-0">
-                    <span className="text-[#f2e7ce] font-medium">{n.nome}</span>
-                    <span className="font-mono-vitral text-[#9e9183] ml-2">{n.syncRegras}</span>
+                    <span className="text-v-ivory font-medium">{n.nome}</span>
+                    <span className="font-mono-vitral text-v-dim ml-2">{n.syncRegras}</span>
                     {n.ultimaAtividade && (
-                      <span className="font-mono-vitral text-[#7d7166] ml-2">
+                      <span className="font-mono-vitral text-v-dim ml-2">
                         {formatarHoraCurta(n.ultimaAtividade)}
                       </span>
                     )}
                   </div>
                   {ok ? (
-                    <span className="font-mono-vitral text-[#7be08a] shrink-0">Sincronizado</span>
+                    <span className="font-mono-vitral text-v-ok shrink-0">Sincronizado</span>
                   ) : (
                     <button
                       type="button"
                       disabled={sincronizandoId !== null}
                       onClick={() => sincronizar(n.id)}
-                      className="vitral-focus px-2.5 py-1 rounded border border-[#8a642c] bg-[#29211f] disabled:opacity-50 text-xs text-[#e2ba5d] shrink-0"
+                      className="vitral-focus px-2.5 py-1 rounded border border-v-accent-dim bg-v-elev disabled:opacity-50 text-xs text-v-accent shrink-0"
                     >
                       {emSync ? 'Sincronizando...' : `Confirmar ${versaoVigente}`}
                     </button>
@@ -261,18 +261,18 @@ export function MuralView({ slugProjeto, versaoVigente, nos, mural, changelog, a
           </div>
         </div>
 
-        <div className="bg-[#1c1616] border border-white/[0.08] rounded-lg p-4 space-y-3">
-          <h3 className="font-serif-vitral text-sm text-[#e2ba5d] tracking-wider">Changelog de Regras</h3>
+        <div className="bg-v-card border border-v-subtle rounded-lg p-4 space-y-3">
+          <h3 className="font-serif-vitral text-sm text-v-accent tracking-wider">Changelog de Regras</h3>
           <ul className="space-y-2.5">
             {changelog.map(r => (
-              <li key={r.versao} className="bg-[#110d0e] border border-white/[0.08] rounded p-3 text-xs space-y-1">
+              <li key={r.versao} className="bg-v-surface border border-v-subtle rounded p-3 text-xs space-y-1">
                 <div className="flex items-center justify-between">
-                  <span className="font-mono-vitral text-[#e2ba5d] font-semibold">{r.versao}</span>
-                  <span className="text-[#9e9183]">
+                  <span className="font-mono-vitral text-v-accent font-semibold">{r.versao}</span>
+                  <span className="text-v-dim">
                     {r.data} · {r.autor}
                   </span>
                 </div>
-                <p className="text-[#f2e7ce]">{r.resumo}</p>
+                <p className="text-v-ivory">{r.resumo}</p>
               </li>
             ))}
           </ul>

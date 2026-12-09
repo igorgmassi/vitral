@@ -1,4 +1,13 @@
-import type { ConfigCustomizacao } from '../customizacao';
+import { useState } from 'react';
+import {
+  PRESETS_UI,
+  exportarCustomizacaoJson,
+  importarCustomizacaoJson,
+  type AcentoVitral,
+  type ConfigCustomizacao,
+  type TemaVitral,
+} from '../customizacao';
+import type { VisaoAtiva } from '../types';
 
 interface Props {
   aberto: boolean;
@@ -6,7 +15,88 @@ interface Props {
   aoAlterar: (parcial: Partial<ConfigCustomizacao>) => void;
   aoRestaurar: () => void;
   aoFechar: () => void;
+  aoNotificar?: (msg: string) => void;
 }
+
+type AbaStudio = 'aparencia' | 'layout' | 'hub' | 'presets';
+
+const TEMAS_CATALOGO: Array<{
+  id: TemaVitral;
+  nome: string;
+  descricao: string;
+  swatchBg: string;
+  swatchCard: string;
+  swatchAccent: string;
+  swatchText: string;
+}> = [
+  {
+    id: 'vitral-classico',
+    nome: 'Vitral Clássico',
+    descricao: 'Pedra escura & ouro velho',
+    swatchBg: '#080607',
+    swatchCard: '#1c1616',
+    swatchAccent: '#e2ba5d',
+    swatchText: '#f2e7ce',
+  },
+  {
+    id: 'obsidiana-linear',
+    nome: 'Obsidiana Linear',
+    descricao: 'Grafite neutro & violeta',
+    swatchBg: '#09090b',
+    swatchCard: '#18181c',
+    swatchAccent: '#a78bfa',
+    swatchText: '#f4f4f6',
+  },
+  {
+    id: 'esmeralda-comando',
+    nome: 'Esmeralda Comando',
+    descricao: 'Noturno técnico & verde',
+    swatchBg: '#050a09',
+    swatchCard: '#111f1c',
+    swatchAccent: '#4ade80',
+    swatchText: '#ecfdf5',
+  },
+  {
+    id: 'pergaminho-claro',
+    nome: 'Pergaminho Claro',
+    descricao: 'Modo claro executivo',
+    swatchBg: '#f5f1e8',
+    swatchCard: '#ffffff',
+    swatchAccent: '#8f6216',
+    swatchText: '#1c1613',
+  },
+  {
+    id: 'alto-contraste',
+    nome: 'Alto Contraste',
+    descricao: 'Legibilidade WCAG AAA',
+    swatchBg: '#000000',
+    swatchCard: '#121212',
+    swatchAccent: '#ffd452',
+    swatchText: '#ffffff',
+  },
+];
+
+const ACENTOS_CATALOGO: Array<{ id: AcentoVitral; label: string; cor: string }> = [
+  { id: 'tema', label: 'Do tema', cor: '' },
+  { id: 'ouro', label: 'Ouro', cor: '#e2ba5d' },
+  { id: 'carmim', label: 'Carmim', cor: '#e86b7a' },
+  { id: 'ciano', label: 'Ciano', cor: '#5cc8f5' },
+  { id: 'esmeralda', label: 'Esmeralda', cor: '#4ade80' },
+  { id: 'violeta', label: 'Violeta', cor: '#a78bfa' },
+  { id: 'custom', label: 'Personalizada', cor: '' },
+];
+
+const ABAS_DISPONIVEIS: Array<{ id: VisaoAtiva; label: string }> = [
+  { id: 'torre', label: 'Torre Espacial' },
+  { id: 'ordens', label: 'Esteira ORD' },
+  { id: 'revisao', label: 'Pronto p/ Revisão' },
+  { id: 'aprovacoes', label: 'Central APR' },
+  { id: 'evidencias', label: 'Evidências' },
+  { id: 'mural', label: 'Mural & Regras' },
+  { id: 'swarm', label: 'Swarm' },
+  { id: 'git', label: 'Repositórios & Git' },
+  { id: 'biblioteca', label: 'Biblioteca' },
+];
 
 function GrupoOpcoes<T extends string>({
   titulo,
@@ -21,7 +111,7 @@ function GrupoOpcoes<T extends string>({
 }) {
   return (
     <div className="space-y-1.5">
-      <div className="text-[11px] uppercase tracking-wider text-[#9e9183]">{titulo}</div>
+      <div className="text-[11px] uppercase tracking-wider text-v-dim">{titulo}</div>
       <div className="flex flex-wrap gap-1.5">
         {opcoes.map(op => (
           <button
@@ -30,8 +120,8 @@ function GrupoOpcoes<T extends string>({
             onClick={() => aoSelecionar(op.id)}
             className={`vitral-focus px-2.5 py-1 rounded border text-xs transition-colors ${
               valor === op.id
-                ? 'border-[#e2ba5d] bg-[#29211f] text-[#e2ba5d] font-medium'
-                : 'border-[#463a35] bg-[#1c1616] text-[#bfb3a4] hover:border-[#8a642c] hover:text-[#f2e7ce]'
+                ? 'border-v-accent bg-v-elev text-v-accent font-medium'
+                : 'border-v-border bg-v-card text-v-muted hover:border-v-accent-dim hover:text-v-ivory'
             }`}
           >
             {op.label}
@@ -57,17 +147,17 @@ function ToggleOpcao({
     <button
       type="button"
       onClick={() => aoAlternar(!ativo)}
-      className="vitral-focus w-full text-left p-2.5 rounded-md border border-white/[0.08] bg-[#1c1616] hover:border-[#8a642c] flex items-center justify-between gap-3"
+      className="vitral-focus w-full text-left p-2.5 rounded-md border border-v-subtle bg-v-card hover:border-v-accent-dim flex items-center justify-between gap-3"
     >
       <div className="min-w-0">
-        <div className="text-xs font-medium text-[#f2e7ce]">{titulo}</div>
-        <div className="text-[11px] text-[#9e9183]">{descricao}</div>
+        <div className="text-xs font-medium text-v-ivory">{titulo}</div>
+        <div className="text-[11px] text-v-dim">{descricao}</div>
       </div>
       <span
         className={`font-mono-vitral text-[11px] px-2 py-0.5 rounded border shrink-0 ${
           ativo
-            ? 'border-[#7be08a]/60 bg-[#7be08a]/15 text-[#7be08a]'
-            : 'border-[#463a35] bg-[#110d0e] text-[#9e9183]'
+            ? 'border-v-ok/60 bg-v-ok/15 text-v-ok'
+            : 'border-v-border bg-v-surface text-v-dim'
         }`}
       >
         {ativo ? 'Ativo' : 'Off'}
@@ -82,155 +172,511 @@ export function CustomizacaoDrawer({
   aoAlterar,
   aoRestaurar,
   aoFechar,
+  aoNotificar,
 }: Props) {
+  const [aba, setAba] = useState<AbaStudio>('aparencia');
+  const [jsonImport, setJsonImport] = useState('');
+  const [erroImport, setErroImport] = useState<string | null>(null);
+
   if (!aberto) return null;
+
+  function alternarVisibilidadeAba(id: VisaoAtiva) {
+    if (id === 'torre') return;
+    const ocultas = new Set(config.abasOcultas);
+    if (ocultas.has(id)) ocultas.delete(id);
+    else ocultas.add(id);
+    const lista = Array.from(ocultas);
+    const proxInicial = ocultas.has(config.abaInicial) ? 'torre' : config.abaInicial;
+    aoAlterar({ abasOcultas: lista, abaInicial: proxInicial });
+  }
+
+  async function copiarJson() {
+    const payload = exportarCustomizacaoJson(config);
+    try {
+      await navigator.clipboard.writeText(payload);
+      aoNotificar?.('Preset JSON copiado para a área de transferência');
+    } catch {
+      setJsonImport(payload);
+      aoNotificar?.('JSON colocado na caixa abaixo para cópia manual');
+    }
+  }
+
+  function aplicarJsonImportado() {
+    try {
+      setErroImport(null);
+      const parsed = importarCustomizacaoJson(jsonImport);
+      aoAlterar(parsed);
+      setJsonImport('');
+      aoNotificar?.('Customização importada e aplicada');
+    } catch (e) {
+      setErroImport(e instanceof Error ? e.message : 'JSON inválido');
+    }
+  }
 
   return (
     <>
-      <div onClick={aoFechar} className="fixed inset-0 z-40 bg-black/25" />
-      <aside className="v-drawer-in fixed top-0 right-0 bottom-0 z-50 w-full max-w-md bg-[#110d0e]/98 backdrop-blur border-l border-[#8a642c] shadow-2xl flex flex-col">
-        <div className="px-5 py-3.5 border-b border-white/[0.08] bg-[#1c1616] flex items-center justify-between gap-3">
+      <div onClick={aoFechar} className="fixed inset-0 z-40 bg-black/15" />
+      <aside
+        role="dialog"
+        aria-modal="true"
+        aria-label="Studio de Customização do Vitral"
+        className="v-drawer-in fixed top-0 right-0 bottom-0 z-50 w-full max-w-lg bg-v-surface/95 backdrop-blur border-l border-v-accent-dim shadow-2xl flex flex-col"
+      >
+        <div className="px-5 py-3.5 border-b border-v-subtle bg-v-card flex items-center justify-between gap-3">
           <div>
-            <h2 className="font-serif-vitral text-base text-[#e2ba5d] tracking-wider">Customizar Vitral</h2>
-            <p className="text-xs text-[#9e9183]">Ajuste conexões, layout, densidade e leitura ao vivo.</p>
+            <h2 className="font-serif-vitral text-base text-v-accent tracking-wider">Studio de Customização</h2>
+            <p className="text-xs text-v-dim">Personalize tema, layout, abas e Hub ao vivo.</p>
           </div>
           <button
             type="button"
             onClick={aoFechar}
-            className="vitral-focus px-2.5 py-1 rounded border border-[#463a35] hover:border-[#8a642c] text-xs text-[#bfb3a4]"
+            className="vitral-focus px-2.5 py-1 rounded border border-v-border hover:border-v-accent-dim text-xs text-v-muted"
           >
             Fechar
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto vitral-scroll p-5 space-y-5">
-          <section className="space-y-3 p-3.5 rounded-lg border border-white/[0.08] bg-[#110d0e]">
-            <h3 className="font-serif-vitral text-xs text-[#e2ba5d] uppercase tracking-wider">
-              Conexões do Orquestrador
-            </h3>
-            <GrupoOpcoes
-              titulo="Estilo das Linhas"
-              valor={config.estiloConexao}
-              opcoes={[
-                { id: 'hover', label: 'Só no hover / ativo' },
-                { id: 'solida', label: 'Sólida limpa' },
-                { id: 'pulso', label: 'Destaque ativo' },
-                { id: 'tracejada', label: 'Tracejada' },
-                { id: 'oculta', label: 'Sem linhas' },
-              ]}
-              aoSelecionar={v => aoAlterar({ estiloConexao: v })}
-            />
-            <GrupoOpcoes
-              titulo="Geometria"
-              valor={config.formaConexao}
-              opcoes={[
-                { id: 'curva', label: 'Curva suave' },
-                { id: 'reta', label: 'Linha reta' },
-                { id: 'ortogonal', label: 'Ortogonal' },
-              ]}
-              aoSelecionar={v => aoAlterar({ formaConexao: v })}
-            />
-            <GrupoOpcoes
-              titulo="Intensidade"
-              valor={config.opacidadeConexao}
-              opcoes={[
-                { id: 'sutil', label: 'Sutil' },
-                { id: 'normal', label: 'Normal' },
-                { id: 'forte', label: 'Forte' },
-              ]}
-              aoSelecionar={v => aoAlterar({ opacidadeConexao: v })}
-            />
-          </section>
-
-          <section className="space-y-3 p-3.5 rounded-lg border border-white/[0.08] bg-[#110d0e]">
-            <h3 className="font-serif-vitral text-xs text-[#e2ba5d] uppercase tracking-wider">
-              Hub Espacial &amp; Limpeza Visual
-            </h3>
-            <GrupoOpcoes
-              titulo="Organização dos Nós"
-              valor={config.layoutHub}
-              opcoes={[
-                { id: 'hub-lateral', label: 'Hub Lateral' },
-                { id: 'orbital', label: 'Orbital' },
-                { id: 'grade', label: 'Grade Organizada' },
-              ]}
-              aoSelecionar={v => aoAlterar({ layoutHub: v })}
-            />
-            <GrupoOpcoes
-              titulo="Cards no Espaço"
-              valor={config.modoCardHub}
-              opcoes={[
-                { id: 'hover-expand', label: 'Expandir ao passar mouse' },
-                { id: 'detalhado', label: 'Sempre detalhado' },
-                { id: 'compacto', label: 'Sempre limpo' },
-              ]}
-              aoSelecionar={v => aoAlterar({ modoCardHub: v })}
-            />
-            <ToggleOpcao
-              titulo="Expandir Dock inferior ao passar o mouse"
-              descricao="Abre a gaveta sem precisar clicar e recolhe ao tirar o ponteiro."
-              ativo={config.dockHover}
-              aoAlternar={v => aoAlterar({ dockHover: v })}
-            />
-            <ToggleOpcao
-              titulo="Abrir Inspetor automaticamente ao entrar na Torre"
-              descricao="Desligado deixa o espaço livre até você clicar em um agente."
-              ativo={config.inspetorInicial}
-              aoAlternar={v => aoAlterar({ inspetorInicial: v })}
-            />
-          </section>
-
-          <section className="space-y-3 p-3.5 rounded-lg border border-white/[0.08] bg-[#110d0e]">
-            <h3 className="font-serif-vitral text-xs text-[#e2ba5d] uppercase tracking-wider">
-              Atmosfera &amp; Leitura
-            </h3>
-            <GrupoOpcoes
-              titulo="Fundo do Espaço"
-              valor={config.fundoEspaco}
-              opcoes={[
-                { id: 'pontos', label: 'Pontos dourados' },
-                { id: 'grade', label: 'Grade fina' },
-                { id: 'liso', label: 'Liso escuro' },
-              ]}
-              aoSelecionar={v => aoAlterar({ fundoEspaco: v })}
-            />
-            <GrupoOpcoes
-              titulo="Animações"
-              valor={config.animacoes}
-              opcoes={[
-                { id: 'suaves', label: 'Suaves' },
-                { id: 'minimas', label: 'Mínimas' },
-              ]}
-              aoSelecionar={v => aoAlterar({ animacoes: v })}
-            />
-            <GrupoOpcoes
-              titulo="Escala de Fonte"
-              valor={config.escalaFonte}
-              opcoes={[
-                { id: 'compacto', label: 'Compacto' },
-                { id: 'confortavel', label: 'Confortável' },
-                { id: 'amplo', label: 'Amplo' },
-              ]}
-              aoSelecionar={v => aoAlterar({ escalaFonte: v })}
-            />
-            <ToggleOpcao
-              titulo="Mostrar números de atalho [1..9] nas abas"
-              descricao="Exibe a dica de teclado ao lado do nome de cada aba."
-              ativo={config.mostrarAtalhosAbas}
-              aoAlternar={v => aoAlterar({ mostrarAtalhosAbas: v })}
-            />
-          </section>
+        <div
+          role="tablist"
+          aria-label="Seções de customização"
+          className="px-4 py-2 border-b border-v-subtle bg-v-surface flex items-center gap-1.5 overflow-x-auto vitral-scroll text-xs"
+        >
+          {(
+            [
+              ['aparencia', 'Aparência'],
+              ['layout', 'Layout & Abas'],
+              ['hub', 'Hub Espacial'],
+              ['presets', 'Presets'],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              aria-selected={aba === id}
+              onClick={() => setAba(id)}
+              className={`vitral-focus px-3 py-1.5 rounded border whitespace-nowrap transition-colors ${
+                aba === id
+                  ? 'border-v-accent bg-v-elev text-v-accent font-medium'
+                  : 'border-v-border bg-v-card text-v-muted hover:text-v-ivory'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
         </div>
 
-        <div className="px-5 py-3 border-t border-white/[0.08] bg-[#1c1616] flex items-center justify-between gap-2">
+        <div className="flex-1 overflow-y-auto vitral-scroll p-4 space-y-4">
+          {aba === 'aparencia' && (
+            <>
+              <section className="space-y-2.5 p-3.5 rounded-lg border border-v-subtle bg-v-surface">
+                <h3 className="font-serif-vitral text-xs text-v-accent uppercase tracking-wider">
+                  Tema da Interface
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {TEMAS_CATALOGO.map(t => {
+                    const ativo = config.tema === t.id;
+                    return (
+                      <button
+                        key={t.id}
+                        type="button"
+                        onClick={() => aoAlterar({ tema: t.id })}
+                        className={`vitral-focus text-left p-2.5 rounded-md border flex items-center gap-2.5 transition-colors ${
+                          ativo
+                            ? 'border-v-accent bg-v-elev'
+                            : 'border-v-subtle bg-v-card hover:border-v-accent-dim'
+                        }`}
+                      >
+                        <span
+                          className="w-8 h-8 rounded border border-white/15 shrink-0 flex items-center justify-center"
+                          style={{ backgroundColor: t.swatchBg }}
+                        >
+                          <span
+                            className="w-4 h-4 rounded-sm border"
+                            style={{ backgroundColor: t.swatchCard, borderColor: t.swatchAccent }}
+                          />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-xs font-medium text-v-ivory truncate">{t.nome}</div>
+                          <div className="text-[11px] text-v-dim truncate">{t.descricao}</div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </section>
+
+              <section className="space-y-3 p-3.5 rounded-lg border border-v-subtle bg-v-surface">
+                <h3 className="font-serif-vitral text-xs text-v-accent uppercase tracking-wider">
+                  Cor de Acento &amp; Tipografia
+                </h3>
+                <div className="space-y-1.5">
+                  <div className="text-[11px] uppercase tracking-wider text-v-dim">Cor de Destaque</div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {ACENTOS_CATALOGO.map(ac => (
+                      <button
+                        key={ac.id}
+                        type="button"
+                        onClick={() => aoAlterar({ acento: ac.id })}
+                        className={`vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded border text-xs ${
+                          config.acento === ac.id
+                            ? 'border-v-accent bg-v-elev text-v-accent font-medium'
+                            : 'border-v-border bg-v-card text-v-muted hover:text-v-ivory'
+                        }`}
+                      >
+                        {ac.cor && (
+                          <span
+                            className="w-2.5 h-2.5 rounded-full border border-black/30"
+                            style={{ backgroundColor: ac.cor }}
+                          />
+                        )}
+                        <span>{ac.label}</span>
+                      </button>
+                    ))}
+                    {config.acento === 'custom' && (
+                      <label className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded border border-v-accent-dim bg-v-card text-xs text-v-ivory cursor-pointer">
+                        <input
+                          type="color"
+                          value={config.acentoCustomHex}
+                          onChange={e => aoAlterar({ acentoCustomHex: e.target.value })}
+                          className="w-5 h-5 bg-transparent border-0 cursor-pointer"
+                          aria-label="Escolher cor personalizada"
+                        />
+                        <span className="font-mono-vitral text-[11px]">{config.acentoCustomHex}</span>
+                      </label>
+                    )}
+                  </div>
+                </div>
+
+                <GrupoOpcoes
+                  titulo="Estilo Tipográfico"
+                  valor={config.tipografia}
+                  opcoes={[
+                    { id: 'editorial', label: 'Editorial Vitral (Cinzel)' },
+                    { id: 'tecnica', label: 'Técnico Limpo (Sans)' },
+                  ]}
+                  aoSelecionar={v => aoAlterar({ tipografia: v })}
+                />
+
+                <GrupoOpcoes
+                  titulo="Escala de Fonte"
+                  valor={config.escalaFonte}
+                  opcoes={[
+                    { id: 'compacto', label: 'Compacto' },
+                    { id: 'confortavel', label: 'Confortável' },
+                    { id: 'amplo', label: 'Amplo' },
+                  ]}
+                  aoSelecionar={v => aoAlterar({ escalaFonte: v })}
+                />
+              </section>
+
+              <section className="space-y-3 p-3.5 rounded-lg border border-v-subtle bg-v-surface">
+                <h3 className="font-serif-vitral text-xs text-v-accent uppercase tracking-wider">
+                  Superfícies, Densidade &amp; Movimento
+                </h3>
+                <GrupoOpcoes
+                  titulo="Densidade"
+                  valor={config.densidade}
+                  opcoes={[
+                    { id: 'compacta', label: 'Compacta' },
+                    { id: 'balanceada', label: 'Balanceada' },
+                    { id: 'espacosa', label: 'Espaçosa' },
+                  ]}
+                  aoSelecionar={v => aoAlterar({ densidade: v })}
+                />
+                <GrupoOpcoes
+                  titulo="Superfície dos Painéis"
+                  valor={config.superficie}
+                  opcoes={[
+                    { id: 'vidro', label: 'Vidro fosco' },
+                    { id: 'solido', label: 'Sólido opaco' },
+                    { id: 'minimal', label: 'Minimalista' },
+                  ]}
+                  aoSelecionar={v => aoAlterar({ superficie: v })}
+                />
+                <GrupoOpcoes
+                  titulo="Cantos e Bordas"
+                  valor={config.raioBorda}
+                  opcoes={[
+                    { id: 'reto', label: 'Reto' },
+                    { id: 'padrao', label: 'Padrão' },
+                    { id: 'suave', label: 'Suave' },
+                  ]}
+                  aoSelecionar={v => aoAlterar({ raioBorda: v })}
+                />
+                <GrupoOpcoes
+                  titulo="Animações"
+                  valor={config.animacoes}
+                  opcoes={[
+                    { id: 'suaves', label: 'Suaves' },
+                    { id: 'minimas', label: 'Mínimas' },
+                  ]}
+                  aoSelecionar={v => aoAlterar({ animacoes: v })}
+                />
+              </section>
+            </>
+          )}
+
+          {aba === 'layout' && (
+            <>
+              <section className="space-y-3 p-3.5 rounded-lg border border-v-subtle bg-v-surface">
+                <h3 className="font-serif-vitral text-xs text-v-accent uppercase tracking-wider">
+                  Navegação &amp; Favoritos
+                </h3>
+                <GrupoOpcoes
+                  titulo="Estilo da Barra de Navegação"
+                  valor={config.modoNavegacao}
+                  opcoes={[
+                    { id: 'abas-topo', label: 'Abas fixas no topo' },
+                    { id: 'rail-lateral', label: 'Rail lateral no hover' },
+                  ]}
+                  aoSelecionar={v => aoAlterar({ modoNavegacao: v })}
+                />
+                <GrupoOpcoes
+                  titulo="Favoritos"
+                  valor={config.posicaoFavoritos}
+                  opcoes={[
+                    { id: 'barra-topo', label: 'Faixa fixa no topo' },
+                    { id: 'hover-topo', label: 'Compacto no hover' },
+                    { id: 'somente-cmdk', label: 'Só no Ctrl+K' },
+                  ]}
+                  aoSelecionar={v => aoAlterar({ posicaoFavoritos: v })}
+                />
+                <div className="space-y-1.5">
+                  <div className="text-[11px] uppercase tracking-wider text-v-dim">Aba Inicial ao Abrir</div>
+                  <select
+                    value={config.abaInicial}
+                    onChange={e => aoAlterar({ abaInicial: e.target.value as VisaoAtiva })}
+                    className="vitral-focus w-full bg-v-card border border-v-border rounded px-2.5 py-1.5 text-xs text-v-ivory"
+                  >
+                    {ABAS_DISPONIVEIS.filter(a => !config.abasOcultas.includes(a.id)).map(a => (
+                      <option key={a.id} value={a.id}>
+                        {a.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </section>
+
+              <section className="space-y-2.5 p-3.5 rounded-lg border border-v-subtle bg-v-surface">
+                <h3 className="font-serif-vitral text-xs text-v-accent uppercase tracking-wider">
+                  Abas Visíveis
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                  {ABAS_DISPONIVEIS.map(a => {
+                    const fixa = a.id === 'torre';
+                    const visivel = !config.abasOcultas.includes(a.id);
+                    return (
+                      <label
+                        key={a.id}
+                        className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded border text-xs ${
+                          fixa
+                            ? 'border-v-subtle bg-v-card/50 text-v-dim cursor-not-allowed'
+                            : 'border-v-subtle bg-v-card text-v-ivory cursor-pointer hover:border-v-accent-dim'
+                        }`}
+                      >
+                        <span className="truncate">{a.label}</span>
+                        <input
+                          type="checkbox"
+                          disabled={fixa}
+                          checked={visivel}
+                          onChange={() => alternarVisibilidadeAba(a.id)}
+                          className="accent-current text-v-accent"
+                        />
+                      </label>
+                    );
+                  })}
+                </div>
+              </section>
+
+              <section className="space-y-2.5 p-3.5 rounded-lg border border-v-subtle bg-v-surface">
+                <h3 className="font-serif-vitral text-xs text-v-accent uppercase tracking-wider">
+                  Comportamento &amp; Foco
+                </h3>
+                <ToggleOpcao
+                  titulo="Modo Foco / Zen (atalho Z)"
+                  descricao="Oculta topo e Dock inferior deixando o conteúdo em tela cheia."
+                  ativo={config.modoZen}
+                  aoAlternar={v => aoAlterar({ modoZen: v })}
+                />
+                <ToggleOpcao
+                  titulo="Expandir Dock inferior ao passar o mouse"
+                  descricao="Abre a gaveta sem precisar clicar e recolhe ao tirar o ponteiro."
+                  ativo={config.dockHover}
+                  aoAlternar={v => aoAlterar({ dockHover: v })}
+                />
+                <ToggleOpcao
+                  titulo="Mostrar números de atalho [1..9] nas abas"
+                  descricao="Exibe a dica de teclado ao lado do nome de cada aba."
+                  ativo={config.mostrarAtalhosAbas}
+                  aoAlternar={v => aoAlterar({ mostrarAtalhosAbas: v })}
+                />
+              </section>
+            </>
+          )}
+
+          {aba === 'hub' && (
+            <>
+              <section className="space-y-3 p-3.5 rounded-lg border border-v-subtle bg-v-surface">
+                <h3 className="font-serif-vitral text-xs text-v-accent uppercase tracking-wider">
+                  Conexões do Orquestrador
+                </h3>
+                <GrupoOpcoes
+                  titulo="Estilo das Linhas"
+                  valor={config.estiloConexao}
+                  opcoes={[
+                    { id: 'hover', label: 'Só no hover / ativo' },
+                    { id: 'solida', label: 'Sólida limpa' },
+                    { id: 'pulso', label: 'Destaque ativo' },
+                    { id: 'tracejada', label: 'Tracejada' },
+                    { id: 'oculta', label: 'Sem linhas' },
+                  ]}
+                  aoSelecionar={v => aoAlterar({ estiloConexao: v })}
+                />
+                <GrupoOpcoes
+                  titulo="Geometria"
+                  valor={config.formaConexao}
+                  opcoes={[
+                    { id: 'curva', label: 'Curva suave' },
+                    { id: 'reta', label: 'Linha reta' },
+                    { id: 'ortogonal', label: 'Ortogonal' },
+                  ]}
+                  aoSelecionar={v => aoAlterar({ formaConexao: v })}
+                />
+                <GrupoOpcoes
+                  titulo="Intensidade"
+                  valor={config.opacidadeConexao}
+                  opcoes={[
+                    { id: 'sutil', label: 'Sutil' },
+                    { id: 'normal', label: 'Normal' },
+                    { id: 'forte', label: 'Forte' },
+                  ]}
+                  aoSelecionar={v => aoAlterar({ opacidadeConexao: v })}
+                />
+              </section>
+
+              <section className="space-y-3 p-3.5 rounded-lg border border-v-subtle bg-v-surface">
+                <h3 className="font-serif-vitral text-xs text-v-accent uppercase tracking-wider">
+                  Espaço &amp; Cards
+                </h3>
+                <GrupoOpcoes
+                  titulo="Organização dos Nós"
+                  valor={config.layoutHub}
+                  opcoes={[
+                    { id: 'hub-lateral', label: 'Hub Lateral' },
+                    { id: 'orbital', label: 'Orbital' },
+                    { id: 'grade', label: 'Grade Organizada' },
+                  ]}
+                  aoSelecionar={v => aoAlterar({ layoutHub: v })}
+                />
+                <GrupoOpcoes
+                  titulo="Cards no Espaço"
+                  valor={config.modoCardHub}
+                  opcoes={[
+                    { id: 'hover-expand', label: 'Expandir ao passar mouse' },
+                    { id: 'detalhado', label: 'Sempre detalhado' },
+                    { id: 'compacto', label: 'Sempre limpo' },
+                  ]}
+                  aoSelecionar={v => aoAlterar({ modoCardHub: v })}
+                />
+                <GrupoOpcoes
+                  titulo="Fundo do Espaço"
+                  valor={config.fundoEspaco}
+                  opcoes={[
+                    { id: 'pontos', label: 'Pontos sutis' },
+                    { id: 'grade', label: 'Grade fina' },
+                    { id: 'liso', label: 'Liso' },
+                  ]}
+                  aoSelecionar={v => aoAlterar({ fundoEspaco: v })}
+                />
+                <ToggleOpcao
+                  titulo="Exibir Minimapa no canto direito"
+                  descricao="Permite enxergar todo o mapa e navegar clicando."
+                  ativo={config.mostrarMinimapa}
+                  aoAlternar={v => aoAlterar({ mostrarMinimapa: v })}
+                />
+                <ToggleOpcao
+                  titulo="Abrir Inspetor automaticamente ao entrar na Torre"
+                  descricao="Desligado deixa o espaço livre até você clicar em um agente."
+                  ativo={config.inspetorInicial}
+                  aoAlternar={v => aoAlterar({ inspetorInicial: v })}
+                />
+              </section>
+            </>
+          )}
+
+          {aba === 'presets' && (
+            <>
+              <section className="space-y-2.5 p-3.5 rounded-lg border border-v-subtle bg-v-surface">
+                <h3 className="font-serif-vitral text-xs text-v-accent uppercase tracking-wider">
+                  Perfis Prontos (1 Clique)
+                </h3>
+                <div className="space-y-2">
+                  {PRESETS_UI.map(preset => (
+                    <button
+                      key={preset.id}
+                      type="button"
+                      onClick={() => {
+                        aoAlterar(preset.parcial);
+                        aoNotificar?.(`Preset "${preset.nome}" aplicado`);
+                      }}
+                      className="vitral-focus w-full text-left p-3 rounded-md border border-v-subtle bg-v-card hover:border-v-accent-dim space-y-1"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-v-accent">{preset.nome}</span>
+                        <span className="font-mono-vitral text-[11px] text-v-dim">Aplicar →</span>
+                      </div>
+                      <p className="text-[11px] text-v-muted">{preset.descricao}</p>
+                    </button>
+                  ))}
+                </div>
+              </section>
+
+              <section className="space-y-2.5 p-3.5 rounded-lg border border-v-subtle bg-v-surface">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-serif-vitral text-xs text-v-accent uppercase tracking-wider">
+                    Exportar / Importar JSON
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={copiarJson}
+                    className="vitral-focus px-2.5 py-1 rounded border border-v-accent-dim bg-v-elev text-xs text-v-accent"
+                  >
+                    Copiar JSON atual
+                  </button>
+                </div>
+                <textarea
+                  rows={5}
+                  value={jsonImport}
+                  onChange={e => setJsonImport(e.target.value)}
+                  placeholder="Cole aqui o JSON de configuração de UI para aplicar..."
+                  className="vitral-focus w-full bg-v-bg border border-v-border rounded p-2.5 font-mono-vitral text-[11px] text-v-ivory"
+                />
+                {erroImport && <div className="text-[11px] text-v-err">{erroImport}</div>}
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    disabled={!jsonImport.trim()}
+                    onClick={aplicarJsonImportado}
+                    className="vitral-focus px-3 py-1.5 rounded border border-v-accent-dim bg-v-card hover:bg-v-elev text-xs text-v-ivory disabled:opacity-50"
+                  >
+                    Aplicar JSON
+                  </button>
+                </div>
+              </section>
+            </>
+          )}
+        </div>
+
+        <div className="px-5 py-3 border-t border-v-subtle bg-v-card flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={aoRestaurar}
-            className="vitral-focus px-3 py-1.5 rounded border border-[#463a35] hover:border-[#8a642c] text-xs text-[#bfb3a4]"
+            className="vitral-focus px-3 py-1.5 rounded border border-v-border hover:border-v-accent-dim text-xs text-v-muted"
           >
             Restaurar padrão
           </button>
-          <span className="text-[11px] font-mono-vitral text-[#7be08a]">Salvo automaticamente</span>
+          <span className="text-[11px] font-mono-vitral text-v-ok">Salvo automaticamente</span>
         </div>
       </aside>
     </>

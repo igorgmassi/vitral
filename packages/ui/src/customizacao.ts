@@ -1,4 +1,28 @@
+import type { VisaoAtiva } from './types';
+
+export type TemaVitral =
+  | 'vitral-classico'
+  | 'obsidiana-linear'
+  | 'esmeralda-comando'
+  | 'pergaminho-claro'
+  | 'alto-contraste';
+
+export type AcentoVitral = 'tema' | 'ouro' | 'carmim' | 'ciano' | 'esmeralda' | 'violeta' | 'custom';
+
 export interface ConfigCustomizacao {
+  tema: TemaVitral;
+  acento: AcentoVitral;
+  acentoCustomHex: string;
+  tipografia: 'editorial' | 'tecnica';
+  densidade: 'compacta' | 'balanceada' | 'espacosa';
+  superficie: 'vidro' | 'solido' | 'minimal';
+  raioBorda: 'reto' | 'padrao' | 'suave';
+  modoNavegacao: 'abas-topo' | 'rail-lateral';
+  abasOcultas: VisaoAtiva[];
+  abaInicial: VisaoAtiva;
+  posicaoFavoritos: 'barra-topo' | 'hover-topo' | 'somente-cmdk';
+  modoZen: boolean;
+  mostrarMinimapa: boolean;
   estiloConexao: 'hover' | 'solida' | 'pulso' | 'tracejada' | 'oculta';
   formaConexao: 'curva' | 'reta' | 'ortogonal';
   opacidadeConexao: 'sutil' | 'normal' | 'forte';
@@ -13,6 +37,19 @@ export interface ConfigCustomizacao {
 }
 
 export const CUSTOMIZACAO_PADRAO: ConfigCustomizacao = {
+  tema: 'vitral-classico',
+  acento: 'tema',
+  acentoCustomHex: '#e2ba5d',
+  tipografia: 'editorial',
+  densidade: 'balanceada',
+  superficie: 'vidro',
+  raioBorda: 'padrao',
+  modoNavegacao: 'abas-topo',
+  abasOcultas: [],
+  abaInicial: 'torre',
+  posicaoFavoritos: 'barra-topo',
+  modoZen: false,
+  mostrarMinimapa: true,
   estiloConexao: 'hover',
   formaConexao: 'curva',
   opacidadeConexao: 'normal',
@@ -26,17 +63,120 @@ export const CUSTOMIZACAO_PADRAO: ConfigCustomizacao = {
   mostrarAtalhosAbas: true,
 };
 
-const CHAVE_STORAGE = 'vitral.customizacao.v1';
+export interface PresetUiItem {
+  id: string;
+  nome: string;
+  descricao: string;
+  parcial: Partial<ConfigCustomizacao>;
+}
+
+export const PRESETS_UI: PresetUiItem[] = [
+  {
+    id: 'executivo-limpo',
+    nome: 'Executivo Limpo',
+    descricao: 'Vitral clássico com hover progressivo, conexões sob demanda e leitura equilibrada.',
+    parcial: {
+      ...CUSTOMIZACAO_PADRAO,
+    },
+  },
+  {
+    id: 'war-room-denso',
+    nome: 'War Room Denso',
+    descricao: 'Alta densidade de informação: cards detalhados, linhas sólidas, inspetor e minimapa ativos.',
+    parcial: {
+      tema: 'vitral-classico',
+      acento: 'tema',
+      densidade: 'compacta',
+      escalaFonte: 'compacto',
+      modoCardHub: 'detalhado',
+      estiloConexao: 'solida',
+      inspetorInicial: true,
+      mostrarMinimapa: true,
+      fundoEspaco: 'grade',
+    },
+  },
+  {
+    id: 'obsidiana-linear',
+    nome: 'Obsidiana Linear',
+    descricao: 'Grafite neutro, tipografia 100% técnica sans, rail lateral no hover e estética cirúrgica.',
+    parcial: {
+      tema: 'obsidiana-linear',
+      acento: 'violeta',
+      tipografia: 'tecnica',
+      superficie: 'minimal',
+      raioBorda: 'padrao',
+      modoNavegacao: 'rail-lateral',
+      posicaoFavoritos: 'hover-topo',
+      fundoEspaco: 'liso',
+      estiloConexao: 'hover',
+    },
+  },
+  {
+    id: 'pergaminho-claro',
+    nome: 'Pergaminho Claro',
+    descricao: 'Modo claro de alto conforto para salas iluminadas, mantendo contraste editorial.',
+    parcial: {
+      tema: 'pergaminho-claro',
+      acento: 'tema',
+      tipografia: 'editorial',
+      superficie: 'solido',
+      fundoEspaco: 'pontos',
+      estiloConexao: 'hover',
+    },
+  },
+];
+
+const CHAVE_STORAGE_V2 = 'vitral.customizacao.v2';
+const CHAVE_STORAGE_V1 = 'vitral.customizacao.v1';
+
+const VISAO_VALIDA = new Set<VisaoAtiva>([
+  'torre',
+  'ordens',
+  'revisao',
+  'aprovacoes',
+  'evidencias',
+  'mural',
+  'swarm',
+  'git',
+  'biblioteca',
+]);
+
+function normalizarConfig(parsed: Partial<ConfigCustomizacao> | null | undefined): ConfigCustomizacao {
+  if (!parsed || typeof parsed !== 'object') {
+    return { ...CUSTOMIZACAO_PADRAO };
+  }
+  const abasOcultas = Array.isArray(parsed.abasOcultas)
+    ? parsed.abasOcultas.filter((a): a is VisaoAtiva => typeof a === 'string' && VISAO_VALIDA.has(a as VisaoAtiva) && a !== 'torre')
+    : CUSTOMIZACAO_PADRAO.abasOcultas;
+  const abaInicial =
+    typeof parsed.abaInicial === 'string' && VISAO_VALIDA.has(parsed.abaInicial as VisaoAtiva)
+      ? (parsed.abaInicial as VisaoAtiva)
+      : CUSTOMIZACAO_PADRAO.abaInicial;
+  const acentoCustomHex =
+    typeof parsed.acentoCustomHex === 'string' && /^#[0-9a-fA-F]{6}$/.test(parsed.acentoCustomHex)
+      ? parsed.acentoCustomHex
+      : CUSTOMIZACAO_PADRAO.acentoCustomHex;
+
+  return {
+    ...CUSTOMIZACAO_PADRAO,
+    ...parsed,
+    abasOcultas,
+    abaInicial,
+    acentoCustomHex,
+  };
+}
 
 export function carregarCustomizacao(): ConfigCustomizacao {
   try {
-    const bruto = localStorage.getItem(CHAVE_STORAGE);
-    if (!bruto) return { ...CUSTOMIZACAO_PADRAO };
-    const parsed = JSON.parse(bruto) as Partial<ConfigCustomizacao>;
-    return {
-      ...CUSTOMIZACAO_PADRAO,
-      ...parsed,
-    };
+    const brutoV2 = localStorage.getItem(CHAVE_STORAGE_V2);
+    if (brutoV2) {
+      return normalizarConfig(JSON.parse(brutoV2) as Partial<ConfigCustomizacao>);
+    }
+    const brutoV1 = localStorage.getItem(CHAVE_STORAGE_V1);
+    if (brutoV1) {
+      return normalizarConfig(JSON.parse(brutoV1) as Partial<ConfigCustomizacao>);
+    }
+    return { ...CUSTOMIZACAO_PADRAO };
   } catch {
     return { ...CUSTOMIZACAO_PADRAO };
   }
@@ -44,7 +184,76 @@ export function carregarCustomizacao(): ConfigCustomizacao {
 
 export function salvarCustomizacao(cfg: ConfigCustomizacao): void {
   try {
-    localStorage.setItem(CHAVE_STORAGE, JSON.stringify(cfg));
+    localStorage.setItem(CHAVE_STORAGE_V2, JSON.stringify(cfg));
   } catch {
   }
+}
+
+function hexParaRgb(hex: string): { r: number; g: number; b: number } | null {
+  const limpo = hex.trim();
+  if (!/^#[0-9a-fA-F]{6}$/.test(limpo)) return null;
+  return {
+    r: Number.parseInt(limpo.slice(1, 3), 16),
+    g: Number.parseInt(limpo.slice(3, 5), 16),
+    b: Number.parseInt(limpo.slice(5, 7), 16),
+  };
+}
+
+export function aplicarCustomizacaoNoDocumento(cfg: ConfigCustomizacao): void {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+
+  if (cfg.tema === 'vitral-classico') {
+    root.removeAttribute('data-vitral-tema');
+  } else {
+    root.setAttribute('data-vitral-tema', cfg.tema);
+  }
+
+  if (cfg.acento === 'custom') {
+    root.removeAttribute('data-vitral-acento');
+    const rgb = hexParaRgb(cfg.acentoCustomHex);
+    if (rgb) {
+      root.style.setProperty('--v-gold', cfg.acentoCustomHex);
+      root.style.setProperty(
+        '--v-border-gold',
+        `rgb(${Math.round(rgb.r * 0.65)}, ${Math.round(rgb.g * 0.65)}, ${Math.round(rgb.b * 0.65)})`,
+      );
+      root.style.setProperty('--v-accent-rgb', `${rgb.r}, ${rgb.g}, ${rgb.b}`);
+    }
+  } else {
+    root.style.removeProperty('--v-gold');
+    root.style.removeProperty('--v-border-gold');
+    root.style.removeProperty('--v-accent-rgb');
+    if (cfg.acento === 'tema') {
+      root.removeAttribute('data-vitral-acento');
+    } else {
+      root.setAttribute('data-vitral-acento', cfg.acento);
+    }
+  }
+
+  root.setAttribute('data-vitral-tipografia', cfg.tipografia);
+  root.setAttribute('data-vitral-densidade', cfg.densidade);
+  root.setAttribute('data-vitral-superficie', cfg.superficie);
+  root.setAttribute('data-vitral-raio', cfg.raioBorda);
+
+  root.style.fontSize =
+    cfg.escalaFonte === 'compacto' ? '13px' : cfg.escalaFonte === 'amplo' ? '15px' : '14px';
+
+  if (cfg.animacoes === 'minimas') {
+    root.classList.add('vitral-reduced-motion');
+  } else {
+    root.classList.remove('vitral-reduced-motion');
+  }
+}
+
+export function exportarCustomizacaoJson(cfg: ConfigCustomizacao): string {
+  return JSON.stringify(cfg, null, 2);
+}
+
+export function importarCustomizacaoJson(raw: string): ConfigCustomizacao {
+  const parsed = JSON.parse(raw) as Partial<ConfigCustomizacao>;
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('JSON de customização inválido.');
+  }
+  return normalizarConfig(parsed);
 }

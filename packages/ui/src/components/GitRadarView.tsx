@@ -108,28 +108,28 @@ export function GitRadarView({
   return (
     <section className="space-y-4">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-[#1c1616] border border-white/[0.08] rounded-lg p-3.5">
-          <div className="text-xs text-[#9e9183] uppercase tracking-wider">Repositórios</div>
-          <div className="font-serif-vitral text-2xl text-[#e2ba5d] mt-1 tabular-nums">{totalRepos}</div>
+        <div className="bg-v-card border border-v-subtle rounded-lg p-3.5">
+          <div className="text-xs text-v-dim uppercase tracking-wider">Repositórios</div>
+          <div className="font-serif-vitral text-2xl text-v-accent mt-1 tabular-nums">{totalRepos}</div>
         </div>
-        <div className="bg-[#1c1616] border border-white/[0.08] rounded-lg p-3.5">
-          <div className="text-xs text-[#9e9183] uppercase tracking-wider">Worktrees Descobertos</div>
-          <div className="font-serif-vitral text-2xl text-[#f2e7ce] mt-1 tabular-nums">{totalWorktrees}</div>
+        <div className="bg-v-card border border-v-subtle rounded-lg p-3.5">
+          <div className="text-xs text-v-dim uppercase tracking-wider">Worktrees Descobertos</div>
+          <div className="font-serif-vitral text-2xl text-v-ivory mt-1 tabular-nums">{totalWorktrees}</div>
         </div>
-        <div className="bg-[#1c1616] border border-white/[0.08] rounded-lg p-3.5">
-          <div className="text-xs text-[#9e9183] uppercase tracking-wider">Arquivos Modificados</div>
+        <div className="bg-v-card border border-v-subtle rounded-lg p-3.5">
+          <div className="text-xs text-v-dim uppercase tracking-wider">Arquivos Modificados</div>
           <div
             className={`font-serif-vitral text-2xl mt-1 tabular-nums ${
-              totalAlterados > 0 ? 'text-[#e2ba5d]' : 'text-[#7be08a]'
+              totalAlterados > 0 ? 'text-v-accent' : 'text-v-ok'
             }`}
           >
             {totalAlterados}
           </div>
         </div>
-        <div className="bg-[#1c1616] border border-white/[0.08] rounded-lg p-3.5 flex items-center justify-between gap-2">
+        <div className="bg-v-card border border-v-subtle rounded-lg p-3.5 flex items-center justify-between gap-2">
           <div>
-            <div className="text-xs text-[#9e9183] uppercase tracking-wider">Coleta Git</div>
-            <div className="font-mono-vitral text-xs text-[#bfb3a4] mt-1.5">
+            <div className="text-xs text-v-dim uppercase tracking-wider">Coleta Git</div>
+            <div className="font-mono-vitral text-xs text-v-muted mt-1.5">
               {radar ? formatarHora(radar.geradoEm) : 'Aguardando...'}
             </div>
           </div>
@@ -137,22 +137,22 @@ export function GitRadarView({
             type="button"
             disabled={carregando}
             onClick={() => carregar(true)}
-            className="vitral-focus px-3 py-1.5 rounded border border-[#8a642c] bg-[#29211f] hover:bg-[#352a27] disabled:opacity-50 text-xs text-[#e2ba5d]"
+            className="vitral-focus px-3 py-1.5 rounded border border-v-accent-dim bg-v-elev hover:bg-v-elev disabled:opacity-50 text-xs text-v-accent"
           >
             {carregando ? 'Lendo...' : 'Atualizar Git'}
           </button>
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 bg-[#110d0e] border border-white/[0.08] rounded-lg p-3 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-v-surface border border-v-subtle rounded-lg p-3 text-xs">
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => setSomenteAlterados(v => !v)}
             className={`vitral-focus px-2.5 py-1 rounded border ${
               somenteAlterados
-                ? 'border-[#8a642c] bg-[#29211f] text-[#e2ba5d]'
-                : 'border-[#463a35] bg-[#1c1616] text-[#bfb3a4]'
+                ? 'border-v-accent-dim bg-v-elev text-v-accent'
+                : 'border-v-border bg-v-card text-v-muted'
             }`}
           >
             Com alterações
@@ -162,8 +162,8 @@ export function GitRadarView({
             onClick={() => setSomenteMultiWt(v => !v)}
             className={`vitral-focus px-2.5 py-1 rounded border ${
               somenteMultiWt
-                ? 'border-[#8a642c] bg-[#29211f] text-[#e2ba5d]'
-                : 'border-[#463a35] bg-[#1c1616] text-[#bfb3a4]'
+                ? 'border-v-accent-dim bg-v-elev text-v-accent'
+                : 'border-v-border bg-v-card text-v-muted'
             }`}
           >
             Com worktrees extras
@@ -174,16 +174,16 @@ export function GitRadarView({
           value={busca}
           onChange={e => setBusca(e.target.value)}
           placeholder="Buscar repo, branch, arquivo ou commit..."
-          className="vitral-focus bg-[#1c1616] border border-[#463a35] rounded px-3 py-1.5 text-xs text-[#f2e7ce] w-full sm:w-72"
+          className="vitral-focus bg-v-card border border-v-border rounded px-3 py-1.5 text-xs text-v-ivory w-full sm:w-72"
         />
       </div>
 
       {carregando && !radar ? (
-        <div className="bg-[#1c1616] border border-white/[0.08] rounded-lg p-8 text-center text-xs text-[#bfb3a4]">
+        <div className="bg-v-card border border-v-subtle rounded-lg p-8 text-center text-xs text-v-muted">
           Coletando branches, worktrees e commits recentes...
         </div>
       ) : filtrados.length === 0 ? (
-        <div className="bg-[#1c1616] border border-white/[0.08] rounded-lg p-8 text-center text-xs text-[#bfb3a4]">
+        <div className="bg-v-card border border-v-subtle rounded-lg p-8 text-center text-xs text-v-muted">
           Nenhum repositório corresponde aos filtros aplicados.
         </div>
       ) : (
@@ -191,9 +191,9 @@ export function GitRadarView({
           {filtrados.map(repo => (
             <article
               key={repo.nome}
-              className="bg-[#110d0e] border border-white/[0.08] rounded-lg overflow-hidden flex flex-col"
+              className="bg-v-surface border border-v-subtle rounded-lg overflow-hidden flex flex-col"
             >
-              <div className="px-4 py-3 bg-[#1c1616] border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
+              <div className="px-4 py-3 bg-v-card border-b border-v-subtle flex flex-wrap items-center justify-between gap-2">
                 <div className="min-w-0">
                   <div className="flex items-center gap-2">
                     {aoAlternarFavorito && (
@@ -211,31 +211,31 @@ export function GitRadarView({
                         }
                         className={`vitral-focus text-sm leading-none ${
                           favoritosIds?.has(`repo:${repo.nome}`)
-                            ? 'text-[#e2ba5d]'
-                            : 'text-[#7d7166] hover:text-[#e2ba5d]'
+                            ? 'text-v-accent'
+                            : 'text-v-dim hover:text-v-accent'
                         }`}
                       >
                         {favoritosIds?.has(`repo:${repo.nome}`) ? '★' : '☆'}
                       </button>
                     )}
-                    <h3 className="font-serif-vitral text-sm text-[#e2ba5d]">{repo.nome}</h3>
-                    <span className="font-mono-vitral text-[11px] px-2 py-0.5 rounded bg-[#29211f] border border-[#463a35] text-[#f2e7ce]">
+                    <h3 className="font-serif-vitral text-sm text-v-accent">{repo.nome}</h3>
+                    <span className="font-mono-vitral text-[11px] px-2 py-0.5 rounded bg-v-elev border border-v-border text-v-ivory">
                       {repo.branchAtual}
                     </span>
-                    <span className="font-mono-vitral text-[11px] text-[#9e9183]">
+                    <span className="font-mono-vitral text-[11px] text-v-dim">
                       base: {repo.branchBase}
                     </span>
                   </div>
-                  <div className="font-mono-vitral text-[11px] text-[#7d7166] truncate mt-0.5">
+                  <div className="font-mono-vitral text-[11px] text-v-dim truncate mt-0.5">
                     {repo.caminho}
                   </div>
                 </div>
                 {repo.erro ? (
-                  <span className="px-2 py-0.5 rounded border border-[#961b26] bg-[#470b12]/70 text-[11px] text-[#f08a96]">
+                  <span className="px-2 py-0.5 rounded border border-v-crimson bg-v-blood/70 text-[11px] text-v-err">
                     {repo.erro}
                   </span>
                 ) : (
-                  <span className="font-mono-vitral text-xs text-[#bfb3a4]">
+                  <span className="font-mono-vitral text-xs text-v-muted">
                     {repo.worktrees.length} worktree(s)
                   </span>
                 )}
@@ -243,24 +243,24 @@ export function GitRadarView({
 
               <div className="p-4 space-y-3">
                 {repo.worktrees.map(wt => (
-                  <div key={wt.caminho} className="bg-[#1c1616] border border-[#463a35]/80 rounded-md p-3 space-y-2.5">
+                  <div key={wt.caminho} className="bg-v-card border border-v-border/80 rounded-md p-3 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                       <div className="min-w-0">
-                        <span className="font-mono-vitral text-[#e2ba5d] font-medium">{wt.branch}</span>
-                        <div className="font-mono-vitral text-[11px] text-[#9e9183] truncate">{wt.caminho}</div>
+                        <span className="font-mono-vitral text-v-accent font-medium">{wt.branch}</span>
+                        <div className="font-mono-vitral text-[11px] text-v-dim truncate">{wt.caminho}</div>
                       </div>
                       <div className="flex items-center gap-1.5 font-mono-vitral text-[11px] shrink-0">
-                        <span className="px-1.5 py-0.5 rounded bg-[#080607] border border-[#463a35] text-[#7be08a]">
+                        <span className="px-1.5 py-0.5 rounded bg-v-bg border border-v-border text-v-ok">
                           +{wt.ahead}
                         </span>
-                        <span className="px-1.5 py-0.5 rounded bg-[#080607] border border-[#463a35] text-[#bfb3a4]">
+                        <span className="px-1.5 py-0.5 rounded bg-v-bg border border-v-border text-v-muted">
                           -{wt.behind}
                         </span>
                         <span
                           className={`px-1.5 py-0.5 rounded border ${
                             wt.alterados.length > 0
-                              ? 'border-[#8a642c] bg-[#e2ba5d]/10 text-[#e2ba5d]'
-                              : 'border-[#463a35] text-[#7be08a]'
+                              ? 'border-v-accent-dim bg-v-accent/10 text-v-accent'
+                              : 'border-v-border text-v-ok'
                           }`}
                         >
                           {wt.alterados.length > 0 ? `${wt.alterados.length} alt.` : 'Limpo'}
@@ -270,7 +270,7 @@ export function GitRadarView({
 
                     {wt.alterados.length > 0 && (
                       <div className="space-y-1">
-                        <div className="text-[11px] uppercase tracking-wider text-[#9e9183]">
+                        <div className="text-[11px] uppercase tracking-wider text-v-dim">
                           Alterações Locais (clique para ver diff)
                         </div>
                         <div className="flex flex-wrap gap-1.5">
@@ -279,9 +279,9 @@ export function GitRadarView({
                               key={arq.caminho}
                               type="button"
                               onClick={() => abrirDiff(wt.caminho, { arquivo: arq.caminho }, `${repo.nome} · ${wt.branch}`)}
-                              className="vitral-focus inline-flex items-center gap-1.5 px-2 py-1 rounded bg-[#080607] border border-[#463a35] hover:border-[#8a642c] font-mono-vitral text-[11px] text-[#f2e7ce]"
+                              className="vitral-focus inline-flex items-center gap-1.5 px-2 py-1 rounded bg-v-bg border border-v-border hover:border-v-accent-dim font-mono-vitral text-[11px] text-v-ivory"
                             >
-                              <span className="text-[#e2ba5d]">{arq.status}</span>
+                              <span className="text-v-accent">{arq.status}</span>
                               <span className="truncate max-w-[220px]">{arq.caminho}</span>
                             </button>
                           ))}
@@ -291,7 +291,7 @@ export function GitRadarView({
 
                     {wt.commits.length > 0 && (
                       <div className="space-y-1">
-                        <div className="text-[11px] uppercase tracking-wider text-[#9e9183]">
+                        <div className="text-[11px] uppercase tracking-wider text-v-dim">
                           Últimos Commits
                         </div>
                         <ul className="space-y-1">
@@ -300,13 +300,13 @@ export function GitRadarView({
                               <button
                                 type="button"
                                 onClick={() => abrirDiff(wt.caminho, { commit: c.hash }, `${repo.nome} · ${wt.branch}`)}
-                                className="vitral-focus w-full text-left flex items-center justify-between gap-2 px-2 py-1 rounded hover:bg-[#110d0e] text-xs"
+                                className="vitral-focus w-full text-left flex items-center justify-between gap-2 px-2 py-1 rounded hover:bg-v-surface text-xs"
                               >
                                 <span className="flex items-center gap-2 min-w-0">
-                                  <span className="font-mono-vitral text-[#e2ba5d] shrink-0">{c.hash}</span>
-                                  <span className="text-[#f2e7ce] truncate">{c.mensagem}</span>
+                                  <span className="font-mono-vitral text-v-accent shrink-0">{c.hash}</span>
+                                  <span className="text-v-ivory truncate">{c.mensagem}</span>
                                 </span>
-                                <span className="font-mono-vitral text-[11px] text-[#9e9183] shrink-0">
+                                <span className="font-mono-vitral text-[11px] text-v-dim shrink-0">
                                   {c.data.slice(0, 10)}
                                 </span>
                               </button>
@@ -329,35 +329,41 @@ export function GitRadarView({
             onClick={() => setDiffDrawer(null)}
             className="fixed inset-0 z-40 bg-black/70 backdrop-blur-[1px]"
           />
-          <aside className="v-drawer-in fixed top-0 right-0 bottom-0 z-50 w-full max-w-3xl bg-[#110d0e] border-l border-[#8a642c] shadow-2xl flex flex-col">
-            <div className="px-5 py-3.5 border-b border-white/[0.08] bg-[#1c1616] flex items-center justify-between gap-3">
+          <aside className="v-drawer-in fixed top-0 right-0 bottom-0 z-50 w-full max-w-3xl bg-v-surface border-l border-v-accent-dim shadow-2xl flex flex-col">
+            <div className="px-5 py-3.5 border-b border-v-subtle bg-v-card flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <div className="font-mono-vitral text-xs text-[#9e9183]">{diffDrawer.subtitulo}</div>
-                <h3 className="font-serif-vitral text-base text-[#e2ba5d] truncate">{diffDrawer.titulo}</h3>
+                <div className="font-mono-vitral text-xs text-v-dim">{diffDrawer.subtitulo}</div>
+                <h3 className="font-serif-vitral text-base text-v-accent truncate">{diffDrawer.titulo}</h3>
               </div>
               <button
                 type="button"
                 onClick={() => setDiffDrawer(null)}
-                className="vitral-focus px-3 py-1 rounded border border-[#463a35] hover:border-[#8a642c] text-xs text-[#bfb3a4]"
+                className="vitral-focus px-3 py-1 rounded border border-v-border hover:border-v-accent-dim text-xs text-v-muted"
               >
                 Fechar
               </button>
             </div>
-            <div className="flex-1 overflow-auto vitral-scroll p-4 bg-[#080607]">
+            <div className="flex-1 overflow-auto vitral-scroll p-4 bg-v-bg">
               {carregandoDiff ? (
-                <div className="text-xs text-[#bfb3a4]">Carregando diff...</div>
+                <div className="space-y-2.5 p-1" aria-label="Carregando diff">
+                  <div className="h-3.5 w-2/3 v-skeleton" />
+                  <div className="h-3 w-full v-skeleton" />
+                  <div className="h-3 w-11/12 v-skeleton" />
+                  <div className="h-3 w-4/5 v-skeleton" />
+                  <div className="h-3 w-3/4 v-skeleton" />
+                </div>
               ) : (
                 <pre className="font-mono-vitral text-xs leading-relaxed whitespace-pre-wrap break-words">
                   {diffDrawer.diff.split('\n').map((linha, idx) => {
                     const cls = linha.startsWith('+') && !linha.startsWith('+++')
-                      ? 'text-[#7be08a] bg-[#7be08a]/5 block px-1'
+                      ? 'text-v-ok bg-v-ok/5 block px-1'
                       : linha.startsWith('-') && !linha.startsWith('---')
-                        ? 'text-[#f08a96] bg-[#961b26]/15 block px-1'
+                        ? 'text-v-err bg-v-crimson/15 block px-1'
                         : linha.startsWith('@@')
-                          ? 'text-[#e2ba5d] block px-1 pt-1'
+                          ? 'text-v-accent block px-1 pt-1'
                           : linha.startsWith('diff ') || linha.startsWith('index ') || linha.startsWith('---') || linha.startsWith('+++')
-                            ? 'text-[#9e9183] block px-1'
-                            : 'text-[#bfb3a4] block px-1';
+                            ? 'text-v-dim block px-1'
+                            : 'text-v-muted block px-1';
                     return (
                       <span key={idx} className={cls}>
                         {linha || ' '}
