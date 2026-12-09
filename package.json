@@ -1,0 +1,30 @@
+{
+  "name": "vitral-workspace",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build:core": "npm run build --workspace=@vitral/core",
+    "build:adapters": "npm run build --workspace=@vitral/adapters",
+    "build:cli": "npm run build --workspace=@vitral/cli",
+    "build:sidecar": "npm run build --workspace=@vitral/sidecar",
+    "build:ui": "npm run build --workspace=@vitral/ui",
+    "build": "npm run build:core && npm run build:adapters && npm run build:sidecar && npm run build:cli && npm run build:ui",
+    "start": "node packages/sidecar/dist/src/index.js --porta 5200 --abrir",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test:core": "node --test packages/core/dist/test/*.test.js",
+    "test:adapters": "node --test packages/adapters/dist/test/*.test.js",
+    "test:cli": "node --test packages/cli/dist/test/*.test.js",
+    "test:sidecar": "node --test packages/sidecar/dist/test/*.test.js",
+    "test": "npm run test:core && npm run test:adapters && npm run test:cli && npm run test:sidecar",
+    "pack-plugin": "node scripts/empacotar-plugin.mjs",
+    "install-plugin": "node scripts/instalar-plugin.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.3",
+    "typescript": "^5.8.3"
+  }
+}

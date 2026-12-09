@@ -1,0 +1,295 @@
+export type VisaoAtiva =
+  | 'torre'
+  | 'ordens'
+  | 'revisao'
+  | 'aprovacoes'
+  | 'evidencias'
+  | 'mural'
+  | 'swarm'
+  | 'git'
+  | 'biblioteca';
+
+export interface PassoConversaRecente {
+  hora: string;
+  tipo: 'foco' | 'ferramenta' | 'resposta';
+  texto: string;
+  tokens?: number;
+}
+
+export interface ConsumoTokensNo {
+  entradaTotal: number;
+  saidaTotal: number;
+  cacheLeituraTotal: number;
+  turnosTotal: number;
+  entradaHoje: number;
+  saidaHoje: number;
+  cacheLeituraHoje: number;
+  turnosHoje: number;
+  taxaCachePct: number;
+}
+
+export interface FavoritoProjeto {
+  id: string;
+  tipo: 'documento' | 'ordem' | 'repositorio';
+  titulo: string;
+  subtitulo?: string;
+  alvo: string;
+  origemIdx?: number;
+  criadoEm: string;
+}
+
+export interface PreferenciasOperador {
+  favoritos: FavoritoProjeto[];
+  ordensRevisadas: Record<string, string>;
+}
+
+export interface EntradaIndiceProjeto {
+  slug: string;
+  nome: string;
+  caminhoRaiz: string;
+  modoManifesto: 'hibrido' | 'externo';
+  caminhoManifesto: string;
+  adaptador: string;
+  autonomia: string;
+  repositorios: string[];
+}
+
+export interface NoEquipe {
+  id: string;
+  tipo: 'orquestrador' | 'time' | 'nucleo';
+  nome: string;
+  papel: string;
+  prefixoWorktree: string;
+  estado: 'RUNNING' | 'IDLE' | 'BLOCKED' | 'OFFLINE';
+  modelo: string;
+  complexidade: 'baixa' | 'media' | 'alta';
+  ordemAtual: string | null;
+  faseAtual: string;
+  worktree: string;
+  syncRegras: string;
+  conversationId: string;
+  swarmId: string | null;
+  resumo: string;
+  ultimaAtividade: string;
+  atividadeAtual?: string;
+  tituloConversa?: string;
+  fonteEstadoVivo?: 'conversa' | 'swarm' | 'transcript' | 'registro';
+  tokens?: ConsumoTokensNo;
+  ultimosPassos?: PassoConversaRecente[];
+}
+
+export interface Ordem {
+  id: string;
+  titulo: string;
+  timeId: string;
+  status: string;
+  etapa: number;
+  complexidade: string;
+  repositorios: string[];
+  branch: string;
+  worktree: string;
+  pr: string;
+  testes: string;
+  colisaoCom: string | null;
+  colisaoMitigada: boolean;
+  notaStatus: string;
+  escopo: string;
+  atualizadaEm: string;
+  historico: string[];
+  referenciaBoard?: string;
+}
+
+export interface Aprovacao {
+  id: string;
+  tipo: string;
+  timeId: string;
+  ordemId: string | null;
+  titulo: string;
+  detalhes: string;
+  impacto: string;
+  recomendacao: string;
+  status: 'pendente' | 'aprovada' | 'rejeitada' | 'ajustar';
+  decisaoUsuario: string;
+  criadaEm: string;
+}
+
+export interface MensagemMural {
+  id: string;
+  hora: string;
+  de: string;
+  para: string;
+  tipo: string;
+  assunto: string;
+  corpo: string;
+}
+
+export interface EntradaChangelog {
+  versao: string;
+  data: string;
+  autor: string;
+  resumo: string;
+}
+
+export interface EvidenciaItem {
+  id: string;
+  arquivo: string;
+  titulo: string;
+  tipo: 'imagem' | 'svg';
+  tamanhoBytes: number;
+  atualizadaEm: string;
+  grupo?: string;
+}
+
+export interface SwarmWorker {
+  id: string;
+  papel: string;
+  estado: 'working' | 'waiting' | 'stopped' | 'killed';
+  workspace: string;
+  modelo: string;
+  foco: string;
+  ultimaAtividade: string;
+}
+
+export interface SwarmGrupo {
+  nome: string;
+  feito: number;
+  total: number;
+}
+
+export interface SwarmMensagem {
+  id: string;
+  hora: string;
+  de: string;
+  para: string;
+  texto: string;
+}
+
+export interface SwarmEnxame {
+  id: string;
+  titulo: string;
+  objetivo: string;
+  situacao: 'ativo' | 'aguardando' | 'encerrado';
+  timeIdVinculado: string | null;
+  ordemIdVinculada: string | null;
+  atualizadoEm: string;
+  grupos: SwarmGrupo[];
+  workers: SwarmWorker[];
+  quadro: SwarmMensagem[];
+}
+
+export interface AmbienteLocalStatus {
+  nome: string;
+  status: 'saudavel' | 'atencao' | 'desligado';
+  detalhe: string;
+}
+
+export interface FontesExternasProjeto {
+  pastaFederacao?: string;
+  pastaEvidencias?: string;
+  pastasDocumentos?: string[];
+}
+
+export interface DocumentoItem {
+  id: string;
+  origemIdx: number;
+  caminhoRelativo: string;
+  nome: string;
+  titulo: string;
+  extensao: '.md' | '.html' | '.png' | '.jpg' | '.jpeg' | '.webp' | '.svg' | '.json';
+  categoria: 'contrato' | 'pendencia' | 'mapa' | 'checkpoint' | 'documento';
+  tamanhoBytes: number;
+  atualizadoEm: string;
+}
+
+export interface DetalheOrdem {
+  ordemId: string;
+  conteudo: string;
+  arquivo: string;
+  evidenciasRelacionadas: EvidenciaItem[];
+}
+
+export interface CommitGitResumo {
+  hash: string;
+  autor: string;
+  data: string;
+  mensagem: string;
+}
+
+export interface ArquivoGitAlterado {
+  status: string;
+  caminho: string;
+}
+
+export interface WorktreeGitResumo {
+  caminho: string;
+  branch: string;
+  ahead: number;
+  behind: number;
+  alterados: ArquivoGitAlterado[];
+  commits: CommitGitResumo[];
+}
+
+export interface RepositorioGitRadar {
+  nome: string;
+  caminho: string;
+  branchBase: string;
+  branchAtual: string;
+  worktrees: WorktreeGitResumo[];
+  erro?: string;
+}
+
+export interface RadarGitProjeto {
+  projeto: string;
+  geradoEm: string;
+  repositorios: RepositorioGitRadar[];
+}
+
+export interface EventoTimeline {
+  id: string;
+  tipo: 'ordem' | 'evidencia' | 'mural' | 'regra' | 'aprovacao';
+  data: string;
+  titulo: string;
+  detalhe: string;
+  refId: string;
+}
+
+export interface MetricasFluxo {
+  totalOrdens: number;
+  porStatus: Record<string, number>;
+  porComplexidade: Record<string, number>;
+  porTime: Record<string, number>;
+  porRepositorio: Array<{ repositorio: string; total: number }>;
+}
+
+export interface EstadoProjetoCompleto {
+  manifesto: {
+    projeto: { nome: string; slug: string; stacks: string[] };
+    repositorios: Array<{ nome: string; caminho: string; branchBase: string }>;
+    board: { adaptador: string; origem?: string };
+    politica: { autonomia: string };
+    fontesExternas?: FontesExternasProjeto;
+  };
+  registro: {
+    ultimaVersaoRegras: string;
+    nos: NoEquipe[];
+  };
+  ordens: Ordem[];
+  aprovacoes: Aprovacao[];
+  mural: MensagemMural[];
+  changelog: EntradaChangelog[];
+  evidencias: EvidenciaItem[];
+  ambientes: AmbienteLocalStatus[];
+  alertas: string[];
+  timeline?: EventoTimeline[];
+  metricas?: MetricasFluxo;
+  preferencias?: PreferenciasOperador;
+}
+
+export interface SnapshotSidecar {
+  versao: string;
+  projetoAtivo: string | null;
+  projetos: EntradaIndiceProjeto[];
+  estado: EstadoProjetoCompleto | null;
+  swarms: SwarmEnxame[];
+  atualizadoEm: string;
+}

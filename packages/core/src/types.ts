@@ -1,0 +1,357 @@
+export type ModoManifesto = 'hibrido' | 'externo';
+
+export type TipoAdaptadorBoard = 'local-markdown' | 'github' | 'azure-devops' | 'jira' | 'linear';
+
+export type PoliticaAutonomia = 'local-apenas' | 'pr-assistido';
+
+export type Complexidade = 'baixa' | 'media' | 'alta';
+
+export type EstadoOrdem =
+  | 'rascunho'
+  | 'despachada'
+  | 'aceita'
+  | 'em_andamento'
+  | 'em_revisao'
+  | 'bloqueada'
+  | 'concluida'
+  | 'cancelada';
+
+export type TipoAprovacao = 'MERGE' | 'ARQUITETURA' | 'RELEASE' | 'PRODUTO' | 'INFRA' | 'OUTRO';
+
+export type StatusAprovacao = 'pendente' | 'aprovada' | 'rejeitada' | 'ajustar';
+
+export type TipoMensagemMural = 'ORDEM' | 'APROVACAO' | 'REGRA' | 'COORDENACAO' | 'HANDOFF' | 'CONTEXTO';
+
+export type TipoNoEquipe = 'orquestrador' | 'time' | 'nucleo';
+
+export type EstadoExecucaoNo = 'RUNNING' | 'IDLE' | 'BLOCKED' | 'OFFLINE';
+
+export interface RepositorioManifesto {
+  nome: string;
+  caminho: string;
+  branchBase: string;
+  remoto?: string;
+}
+
+export interface FontesExternasProjeto {
+  pastaFederacao?: string;
+  pastaEvidencias?: string;
+  pastasDocumentos?: string[];
+}
+
+export interface ProjetoManifesto {
+  schema: 'vitral.projeto/v1';
+  projeto: {
+    nome: string;
+    slug: string;
+    stacks: string[];
+  };
+  repositorios: RepositorioManifesto[];
+  equipe: {
+    orquestrador: boolean;
+    timesPadrao: number;
+    nucleosAtivos: string[];
+    integrarSwarmNativo: boolean;
+  };
+  board: {
+    adaptador: TipoAdaptadorBoard;
+    origem?: string;
+  };
+  politica: {
+    autonomia: PoliticaAutonomia;
+    exigirAprParaMerge: boolean;
+    exigirEvidenciaVisual: boolean;
+    regrasExtras: string[];
+  };
+  fontesExternas?: FontesExternasProjeto;
+}
+
+export interface EntradaIndiceProjeto {
+  slug: string;
+  nome: string;
+  caminhoRaiz: string;
+  modoManifesto: ModoManifesto;
+  caminhoManifesto: string;
+  adaptador: TipoAdaptadorBoard;
+  autonomia: PoliticaAutonomia;
+  repositorios: string[];
+  anexadoEm: string;
+  atualizadoEm: string;
+}
+
+export interface IndiceProjetos {
+  versao: string;
+  projetoAtivo: string | null;
+  projetos: EntradaIndiceProjeto[];
+}
+
+export interface ConfiguracaoGlobalVitral {
+  portaSidecar: number;
+  alertaSemAtualizacaoMinutos: number;
+}
+
+export interface PassoConversaRecente {
+  hora: string;
+  tipo: 'foco' | 'ferramenta' | 'resposta';
+  texto: string;
+  tokens?: number;
+}
+
+export interface ConsumoTokensNo {
+  entradaTotal: number;
+  saidaTotal: number;
+  cacheLeituraTotal: number;
+  turnosTotal: number;
+  entradaHoje: number;
+  saidaHoje: number;
+  cacheLeituraHoje: number;
+  turnosHoje: number;
+  taxaCachePct: number;
+}
+
+export interface FavoritoProjeto {
+  id: string;
+  tipo: 'documento' | 'ordem' | 'repositorio';
+  titulo: string;
+  subtitulo?: string;
+  alvo: string;
+  origemIdx?: number;
+  criadoEm: string;
+}
+
+export interface PreferenciasOperador {
+  favoritos: FavoritoProjeto[];
+  ordensRevisadas: Record<string, string>;
+}
+
+export interface NoEquipe {
+  id: string;
+  tipo: TipoNoEquipe;
+  nome: string;
+  papel: string;
+  prefixoWorktree: string;
+  estado: EstadoExecucaoNo;
+  modelo: string;
+  complexidade: Complexidade;
+  ordemAtual: string | null;
+  faseAtual: string;
+  worktree: string;
+  syncRegras: string;
+  conversationId: string;
+  swarmId: string | null;
+  resumo: string;
+  ultimaAtividade: string;
+  atividadeAtual?: string;
+  tituloConversa?: string;
+  fonteEstadoVivo?: 'conversa' | 'swarm' | 'transcript' | 'registro';
+  tokens?: ConsumoTokensNo;
+  ultimosPassos?: PassoConversaRecente[];
+}
+
+export interface RegistroTimes {
+  versaoProtocolo: string;
+  ultimaVersaoRegras: string;
+  nos: NoEquipe[];
+}
+
+export interface Ordem {
+  id: string;
+  titulo: string;
+  timeId: string;
+  status: EstadoOrdem;
+  etapa: number;
+  complexidade: Complexidade;
+  repositorios: string[];
+  dependencias: string[];
+  branch: string;
+  worktree: string;
+  pr: string;
+  testes: string;
+  colisaoCom: string | null;
+  colisaoMitigada: boolean;
+  notaStatus: string;
+  escopo: string;
+  arquivo: string;
+  criadaEm: string;
+  atualizadaEm: string;
+  historico: string[];
+  referenciaBoard?: string;
+}
+
+export interface IndiceOrdens {
+  ordens: Ordem[];
+}
+
+export interface Aprovacao {
+  id: string;
+  tipo: TipoAprovacao;
+  timeId: string;
+  ordemId: string | null;
+  titulo: string;
+  detalhes: string;
+  impacto: string;
+  recomendacao: string;
+  status: StatusAprovacao;
+  decisaoUsuario: string;
+  criadaEm: string;
+  resolvidaEm: string | null;
+}
+
+export interface IndiceAprovacoes {
+  aprovacoes: Aprovacao[];
+}
+
+export interface MensagemMural {
+  id: string;
+  hora: string;
+  criadaEm: string;
+  de: string;
+  para: string;
+  tipo: TipoMensagemMural;
+  assunto: string;
+  corpo: string;
+  arquivo: string;
+}
+
+export interface EntradaChangelog {
+  versao: string;
+  data: string;
+  autor: string;
+  resumo: string;
+}
+
+export interface EvidenciaItem {
+  id: string;
+  arquivo: string;
+  titulo: string;
+  tipo: 'imagem' | 'svg';
+  tamanhoBytes: number;
+  atualizadaEm: string;
+  grupo?: string;
+}
+
+export type EstadoWorkerSwarm = 'working' | 'waiting' | 'stopped' | 'killed';
+
+export interface SwarmWorker {
+  id: string;
+  papel: string;
+  estado: EstadoWorkerSwarm;
+  workspace: string;
+  modelo: string;
+  foco: string;
+  conversationId: string;
+  ultimaAtividade: string;
+}
+
+export interface SwarmGrupo {
+  nome: string;
+  feito: number;
+  total: number;
+}
+
+export interface SwarmMensagem {
+  id: string;
+  hora: string;
+  de: string;
+  para: string;
+  texto: string;
+}
+
+export interface SwarmEnxame {
+  id: string;
+  titulo: string;
+  objetivo: string;
+  situacao: 'ativo' | 'aguardando' | 'encerrado';
+  timeIdVinculado: string | null;
+  ordemIdVinculada: string | null;
+  atualizadoEm: string;
+  grupos: SwarmGrupo[];
+  workers: SwarmWorker[];
+  quadro: SwarmMensagem[];
+}
+
+export interface AmbienteLocalStatus {
+  nome: string;
+  status: 'saudavel' | 'atencao' | 'desligado';
+  detalhe: string;
+}
+
+export interface DocumentoItem {
+  id: string;
+  origemIdx: number;
+  caminhoRelativo: string;
+  nome: string;
+  titulo: string;
+  extensao: '.md' | '.html' | '.png' | '.jpg' | '.jpeg' | '.webp' | '.svg' | '.json';
+  categoria: 'contrato' | 'pendencia' | 'mapa' | 'checkpoint' | 'documento';
+  tamanhoBytes: number;
+  atualizadoEm: string;
+}
+
+export interface CommitGitResumo {
+  hash: string;
+  autor: string;
+  data: string;
+  mensagem: string;
+}
+
+export interface ArquivoGitAlterado {
+  status: string;
+  caminho: string;
+}
+
+export interface WorktreeGitResumo {
+  caminho: string;
+  branch: string;
+  ahead: number;
+  behind: number;
+  alterados: ArquivoGitAlterado[];
+  commits: CommitGitResumo[];
+}
+
+export interface RepositorioGitRadar {
+  nome: string;
+  caminho: string;
+  branchBase: string;
+  branchAtual: string;
+  worktrees: WorktreeGitResumo[];
+  erro?: string;
+}
+
+export interface RadarGitProjeto {
+  projeto: string;
+  geradoEm: string;
+  repositorios: RepositorioGitRadar[];
+}
+
+export interface EventoTimeline {
+  id: string;
+  tipo: 'ordem' | 'evidencia' | 'mural' | 'regra' | 'aprovacao';
+  data: string;
+  titulo: string;
+  detalhe: string;
+  refId: string;
+}
+
+export interface MetricasFluxo {
+  totalOrdens: number;
+  porStatus: Record<string, number>;
+  porComplexidade: Record<string, number>;
+  porTime: Record<string, number>;
+  porRepositorio: Array<{ repositorio: string; total: number }>;
+}
+
+export interface EstadoProjetoCompleto {
+  manifesto: ProjetoManifesto;
+  registro: RegistroTimes;
+  ordens: Ordem[];
+  aprovacoes: Aprovacao[];
+  mural: MensagemMural[];
+  changelog: EntradaChangelog[];
+  evidencias: EvidenciaItem[];
+  ambientes: AmbienteLocalStatus[];
+  alertas: string[];
+  timeline?: EventoTimeline[];
+  metricas?: MetricasFluxo;
+  preferencias?: PreferenciasOperador;
+}

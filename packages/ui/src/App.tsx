@@ -1,0 +1,1066 @@
+import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
+import { alternarFavoritoApi, buscarEstado, resolverCaminhoApi, selecionarProjetoApi } from './api';
+import { AprovacoesView } from './components/AprovacoesView';
+import { AttachModal } from './components/AttachModal';
+import { BibliotecaView } from './components/BibliotecaView';
+import { CustomizacaoDrawer } from './components/CustomizacaoDrawer';
+import { DockOperacao } from './components/DockOperacao';
+import { DocumentoPopupModal } from './components/DocumentoPopupModal';
+import { EvidenciasView } from './components/EvidenciasView';
+import { FontesModal } from './components/FontesModal';
+import { GitRadarView } from './components/GitRadarView';
+import { MuralView } from './components/MuralView';
+import { OrdensView } from './components/OrdensView';
+import { RevisaoView } from './components/RevisaoView';
+import { SwarmView } from './components/SwarmView';
+import { TorreView } from './components/TorreView';
+import {
+  CUSTOMIZACAO_PADRAO,
+  carregarCustomizacao,
+  salvarCustomizacao,
+  type ConfigCustomizacao,
+} from './customizacao';
+import { notificarNavegador, tocarSinoDiscreto } from './notificacoes';
+import type { FavoritoProjeto, SnapshotSidecar, VisaoAtiva } from './types';
+
+interface AlertaSessao {
+  id: string;
+  hora: string;
+  titulo: string;
+  detalhe: string;
+  visao: VisaoAtiva;
+  lido: boolean;
+}
+
+const VISOES: Array<{ id: VisaoAtiva; label: string; shortcut: string; icon: ReactElement }> = [
+  {
+    id: 'torre',
+    label: 'Torre Espacial',
+    shortcut: '1',
+    icon: <path d="M3 10L10 3L17 10V17H12.5V12H7.5V17H3V10Z" />,
+  },
+  {
+    id: 'ordens',
+    label: 'Esteira ORD',
+    shortcut: '2',
+    icon: (
+      <>
+        <rect x="3" y="4" width="5" height="12" rx="1" />
+        <rect x="12" y="4" width="5" height="8" rx="1" />
+      </>
+    ),
+  },
+  {
+    id: 'revisao',
+    label: 'Pronto p/ Revisão',
+    shortcut: '9',
+    icon: (
+      <>
+        <path d="M4 10.5L8 14.5L16 6" />
+        <path d="M4 5H11" />
+      </>
+    ),
+  },
+  {
+    id: 'aprovacoes',
+    label: 'Central APR',
+    shortcut: '3',
+    icon: (
+      <>
+        <path d="M5 10.5L8.5 14L15 6.5" />
+        <rect x="2.5" y="2.5" width="15" height="15" rx="2" />
+      </>
+    ),
+  },
+  {
+    id: 'evidencias',
+    label: 'Evidências',
+    shortcut: '4',
+    icon: (
+      <>
+        <rect x="2.5" y="4" width="15" height="12" rx="1.5" />
+        <path d="M5.5 13L8.5 10L11 12.5L13.5 9.5L15.5 13" />
+      </>
+    ),
+  },
+  {
+    id: 'mural',
+    label: 'Mural & Regras',
+    shortcut: '5',
+    icon: <path d="M4 5.5H16M4 10H16M4 14.5H11" />,
+  },
+  {
+    id: 'swarm',
+    label: 'Swarm',
+    shortcut: '6',
+    icon: (
+      <>
+        <circle cx="10" cy="10" r="2.2" />
+        <circle cx="4.5" cy="5.5" r="1.7" />
+        <circle cx="15.5" cy="5.5" r="1.7" />
+        <circle cx="4.5" cy="14.5" r="1.7" />
+        <circle cx="15.5" cy="14.5" r="1.7" />
+        <path d="M6 6.8L8.4 8.7M14 6.8L11.6 8.7M6 13.2L8.4 11.3M14 13.2L11.6 11.3" />
+      </>
+    ),
+  },
+  {
+    id: 'git',
+    label: 'Repositórios & Git',
+    shortcut: '7',
+    icon: (
+      <>
+        <circle cx="6" cy="5" r="1.8" />
+        <circle cx="6" cy="15" r="1.8" />
+        <circle cx="14" cy="9" r="1.8" />
+        <path d="M6 6.8V13.2M7.6 14L12.5 10.2" />
+      </>
+    ),
+  },
+  {
+    id: 'biblioteca',
+    label: 'Biblioteca',
+    shortcut: '8',
+    icon: (
+      <>
+        <path d="M4.5 3.5H13.5L16 6V16.5H4.5V3.5Z" />
+        <path d="M7.5 9H13M7.5 12H13" />
+      </>
+    ),
+  },
+];
+
+export function App() {
+  const [snapshot, setSnapshot] = useState<SnapshotSidecar | null>(null);
+  const [visao, setVisao] = useState<VisaoAtiva>('torre');
+  const [popoverAberto, setPopoverAberto] = useState(false);
+  const [buscaProjeto, setBuscaProjeto] = useState('');
+  const [attachAberto, setAttachAberto] = useState(false);
+  const [fontesAberto, setFontesAberto] = useState(false);
+  const [customizacaoAberta, setCustomizacaoAberta] = useState(false);
+  const [customizacao, setCustomizacao] = useState<ConfigCustomizacao>(() => carregarCustomizacao());
+  const [docPopupFav, setDocPopupFav] = useState<FavoritoProjeto | null>(null);
+  const [sinoAberto, setSinoAberto] = useState(false);
+  const [docInicialId, setDocInicialId] = useState<string | null>(null);
+  const [ordemInicialId, setOrdemInicialId] = useState<string | null>(null);
+  const [repoInicialNome, setRepoInicialNome] = useState<string | null>(null);
+  const [notifNavAtiva, setNotifNavAtiva] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('vitral.notif.nav') === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [somAtivo, setSomAtivo] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('vitral.notif.som') !== 'false';
+    } catch {
+      return true;
+    }
+  });
+  const [alertasSessao, setAlertasSessao] = useState<AlertaSessao[]>([]);
+  const refAnterior = useRef<{
+    projeto: string | null;
+    nos: Map<string, string>;
+    ordens: Map<string, string>;
+    aprs: Set<string>;
+  } | null>(null);
+  const [cmdkAberto, setCmdkAberto] = useState(false);
+  const [cmdkQuery, setCmdkQuery] = useState('');
+  const [swarmId, setSwarmId] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [sseAtivo, setSseAtivo] = useState(false);
+  const [erroCarga, setErroCarga] = useState<string | null>(null);
+
+  const notificar = useCallback((msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(prev => (prev === msg ? null : prev)), 3500);
+  }, []);
+
+  const carregar = useCallback(async (slug?: string | null) => {
+    try {
+      const data = await buscarEstado(slug);
+      setSnapshot(data);
+      setErroCarga(null);
+    } catch (e) {
+      setErroCarga(e instanceof Error ? e.message : String(e));
+    }
+  }, []);
+
+  useEffect(() => {
+    carregar();
+    const es = new EventSource(resolverCaminhoApi('eventos'));
+    es.onopen = () => setSseAtivo(true);
+    es.onerror = () => setSseAtivo(false);
+    es.onmessage = ev => {
+      try {
+        const data = JSON.parse(ev.data) as SnapshotSidecar;
+        setSnapshot(data);
+        setErroCarga(null);
+      } catch {
+      }
+    };
+    return () => es.close();
+  }, [carregar]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setCmdkAberto(v => !v);
+        setCmdkQuery('');
+        return;
+      }
+      if (e.key === 'Escape') {
+        setCmdkAberto(false);
+        setPopoverAberto(false);
+        setAttachAberto(false);
+        setFontesAberto(false);
+        setSinoAberto(false);
+        setCustomizacaoAberta(false);
+        setDocPopupFav(null);
+        return;
+      }
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+      const achada = VISOES.find(v => v.shortcut === e.key);
+      if (achada) {
+        setVisao(achada.id);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  async function trocarProjeto(slug: string) {
+    setPopoverAberto(false);
+    try {
+      await selecionarProjetoApi(slug);
+      await carregar(slug);
+      notificar(`Projeto alternado para ${slug}`);
+    } catch (e) {
+      notificar(`Erro ao trocar projeto: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
+  const estado = snapshot?.estado ?? null;
+  const projetos = snapshot?.projetos ?? [];
+  const swarms = snapshot?.swarms ?? [];
+  const favoritos = estado?.preferencias?.favoritos ?? [];
+  const favoritosIds = new Set(favoritos.map(f => f.id));
+  const ordensRevisadas = estado?.preferencias?.ordensRevisadas ?? {};
+  const pendentesRevisao = estado
+    ? estado.ordens.filter(o => (o.status === 'em_revisao' || o.status === 'concluida') && !ordensRevisadas[o.id]).length
+    : 0;
+  const pendentesApr = estado ? estado.aprovacoes.filter(a => a.status === 'pendente').length : 0;
+  const ordensAtivas = estado
+    ? estado.ordens.filter(o => o.status !== 'concluida' && o.status !== 'cancelada').length
+    : 0;
+  const naoLidas = alertasSessao.filter(a => !a.lido).length;
+
+  useEffect(() => {
+    if (!estado) return;
+    const slug = estado.manifesto.projeto.slug;
+    const nosMap = new Map<string, string>();
+    for (const n of estado.registro.nos) nosMap.set(n.id, n.estado);
+    const ordensMap = new Map<string, string>();
+    for (const o of estado.ordens) ordensMap.set(o.id, o.status);
+    const aprsSet = new Set<string>();
+    for (const a of estado.aprovacoes) if (a.status === 'pendente') aprsSet.add(a.id);
+
+    const prev = refAnterior.current;
+    if (!prev || prev.projeto !== slug) {
+      refAnterior.current = { projeto: slug, nos: nosMap, ordens: ordensMap, aprs: aprsSet };
+      return;
+    }
+
+    const novos: AlertaSessao[] = [];
+    const hora = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+    for (const n of estado.registro.nos) {
+      if (prev.nos.get(n.id) === 'RUNNING' && n.estado === 'IDLE') {
+        novos.push({
+          id: `no-${n.id}-${Date.now()}`,
+          hora,
+          titulo: `${n.nome} concluiu execução`,
+          detalhe: n.atividadeAtual || n.resumo || 'Voltou para IDLE',
+          visao: 'torre',
+          lido: false,
+        });
+      }
+    }
+
+    for (const a of estado.aprovacoes) {
+      if (a.status === 'pendente' && !prev.aprs.has(a.id)) {
+        novos.push({
+          id: `apr-${a.id}-${Date.now()}`,
+          hora,
+          titulo: `Nova aprovação: ${a.id}`,
+          detalhe: a.titulo,
+          visao: 'aprovacoes',
+          lido: false,
+        });
+      }
+    }
+
+    for (const o of estado.ordens) {
+      const ant = prev.ordens.get(o.id);
+      if (
+        ant &&
+        ant !== o.status &&
+        (o.status === 'em_revisao' || o.status === 'concluida' || o.status === 'bloqueada')
+      ) {
+        novos.push({
+          id: `ord-${o.id}-${Date.now()}`,
+          hora,
+          titulo: `${o.id} entrou em ${o.status}`,
+          detalhe: o.titulo,
+          visao: o.status === 'bloqueada' ? 'ordens' : 'revisao',
+          lido: false,
+        });
+      }
+    }
+
+    refAnterior.current = { projeto: slug, nos: nosMap, ordens: ordensMap, aprs: aprsSet };
+
+    if (novos.length > 0) {
+      setAlertasSessao(curr => [...novos, ...curr].slice(0, 25));
+      if (somAtivo) tocarSinoDiscreto();
+      if (notifNavAtiva) {
+        notificarNavegador(novos[0].titulo, novos[0].detalhe);
+      }
+    }
+  }, [estado, somAtivo, notifNavAtiva]);
+
+  useEffect(() => {
+    const total = naoLidas + pendentesApr;
+    document.title = total > 0 ? `(${total}) Vitral 2.0` : 'Vitral 2.0 — Centro de Comando';
+  }, [naoLidas, pendentesApr]);
+
+  async function alternarFavorito(item: Omit<FavoritoProjeto, 'criadoEm'>) {
+    if (!estado) return;
+    try {
+      const res = await alternarFavoritoApi(estado.manifesto.projeto.slug, item);
+      const adicionado = res.preferencias.favoritos.some(f => f.id === item.id);
+      notificar(adicionado ? `Fixado nos favoritos: ${item.titulo}` : `Removido dos favoritos: ${item.titulo}`);
+      await carregar(estado.manifesto.projeto.slug);
+    } catch (e) {
+      notificar(`Erro nos favoritos: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
+  function abrirFavorito(fav: FavoritoProjeto) {
+    if (fav.tipo === 'documento') {
+      setDocPopupFav(fav);
+    } else if (fav.tipo === 'ordem') {
+      setOrdemInicialId(fav.alvo);
+      setVisao('ordens');
+    } else {
+      setRepoInicialNome(fav.alvo);
+      setVisao('git');
+    }
+  }
+
+  function atualizarCustomizacao(parcial: Partial<ConfigCustomizacao>) {
+    setCustomizacao(curr => {
+      const prox = { ...curr, ...parcial };
+      salvarCustomizacao(prox);
+      return prox;
+    });
+  }
+
+  function restaurarCustomizacao() {
+    const padrao = { ...CUSTOMIZACAO_PADRAO };
+    setCustomizacao(padrao);
+    salvarCustomizacao(padrao);
+    notificar('Preferências visuais restauradas');
+  }
+
+  useEffect(() => {
+    const tam =
+      customizacao.escalaFonte === 'compacto'
+        ? '13px'
+        : customizacao.escalaFonte === 'amplo'
+          ? '15px'
+          : '14px';
+    document.body.style.fontSize = tam;
+  }, [customizacao.escalaFonte]);
+
+  async function alternarNotifNavegador() {
+    if (notifNavAtiva) {
+      setNotifNavAtiva(false);
+      try {
+        localStorage.setItem('vitral.notif.nav', 'false');
+      } catch {
+      }
+      return;
+    }
+    if (typeof window === 'undefined' || !('Notification' in window)) {
+      notificar('Navegador não suporta Notification API');
+      return;
+    }
+    const perm =
+      window.Notification.permission === 'granted'
+        ? 'granted'
+        : await window.Notification.requestPermission();
+    const ok = perm === 'granted';
+    setNotifNavAtiva(ok);
+    try {
+      localStorage.setItem('vitral.notif.nav', ok ? 'true' : 'false');
+    } catch {
+    }
+    notificar(ok ? 'Notificações do navegador ativadas' : 'Permissão de notificação negada');
+  }
+
+  function alternarSom() {
+    const prox = !somAtivo;
+    setSomAtivo(prox);
+    try {
+      localStorage.setItem('vitral.notif.som', prox ? 'true' : 'false');
+    } catch {
+    }
+    if (prox) tocarSinoDiscreto();
+  }
+
+  const nosLista = estado?.registro.nos ?? [];
+  const swarmsVinculados = swarms.filter(s =>
+    nosLista.some(
+      n =>
+        (n.swarmId && s.id === n.swarmId) ||
+        (n.conversationId && s.id === n.conversationId) ||
+        s.timeIdVinculado === n.id,
+    ),
+  );
+  const swarmsParaKpi = swarmsVinculados.length > 0 ? swarmsVinculados : swarms;
+  let swarmWorking = 0;
+  let swarmTotal = 0;
+  for (const sw of swarmsParaKpi) {
+    for (const w of sw.workers) {
+      if (w.estado !== 'killed') swarmTotal += 1;
+      if (w.estado === 'working') swarmWorking += 1;
+    }
+  }
+
+  return (
+    <div
+      className={`h-screen w-screen overflow-hidden flex flex-col bg-[#080607] text-[#f2e7ce] ${
+        customizacao.animacoes === 'minimas' ? 'vitral-reduced-motion' : ''
+      }`}
+    >
+      <header className="shrink-0 z-30 border-b border-white/[0.08] bg-[#110d0e]/95 backdrop-blur">
+        <div className="px-3 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-2.5 border-b border-white/[0.06]">
+          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+            <div className="flex items-center gap-2 pr-2 border-r border-white/[0.08]">
+              <div className="w-7 h-7 shrink-0 rounded-md border border-[#8a642c]/80 bg-[#1c1616] flex items-center justify-center">
+                <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none">
+                  <path
+                    d="M12 2L20 9L12 22L4 9L12 2Z"
+                    stroke="#e2ba5d"
+                    strokeWidth="1.5"
+                    fill="#470b12"
+                    fillOpacity="0.6"
+                  />
+                  <path d="M12 2V22M4 9H20M8.5 5.5L12 9L15.5 5.5" stroke="#e2ba5d" strokeWidth="1.1" />
+                </svg>
+              </div>
+              <span className="font-serif-vitral text-sm tracking-[0.2em] text-[#e2ba5d] font-semibold">
+                VITRAL
+              </span>
+              <span className="font-mono-vitral text-[11px] px-1.5 rounded bg-[#29211f] border border-[#463a35] text-[#bfb3a4]">
+                2.0
+              </span>
+            </div>
+
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setPopoverAberto(v => !v)}
+                className="vitral-focus inline-flex items-center gap-2 px-3 py-1 rounded-md border border-[#463a35] hover:border-[#8a642c] bg-[#1c1616] text-left max-w-[240px]"
+              >
+                <span className="w-2 h-2 rounded-full bg-[#e2ba5d] shrink-0" />
+                <span className="text-xs font-semibold text-[#f2e7ce] truncate">
+                  {estado?.manifesto.projeto.nome ?? 'Nenhum projeto'}
+                </span>
+                {estado && (
+                  <span className="hidden sm:inline font-mono-vitral text-[11px] text-[#9e9183]">
+                    {estado.manifesto.repositorios.length}r
+                  </span>
+                )}
+              </button>
+
+              {popoverAberto && (
+                <div className="absolute left-0 mt-1.5 w-80 rounded-lg border border-[#8a642c] bg-[#110d0e] shadow-2xl z-50 overflow-hidden">
+                  <div className="p-2.5 border-b border-white/[0.08] bg-[#1c1616]">
+                    <input
+                      type="search"
+                      value={buscaProjeto}
+                      onChange={e => setBuscaProjeto(e.target.value)}
+                      placeholder="Filtrar projetos..."
+                      className="vitral-focus w-full bg-[#080607] border border-[#463a35] rounded px-2.5 py-1.5 text-xs text-[#f2e7ce]"
+                    />
+                  </div>
+                  <div className="max-h-60 overflow-y-auto vitral-scroll p-1.5 space-y-1">
+                    {projetos
+                      .filter(p => p.nome.toLowerCase().includes(buscaProjeto.toLowerCase()))
+                      .map(p => (
+                        <button
+                          key={p.slug}
+                          type="button"
+                          onClick={() => trocarProjeto(p.slug)}
+                          className={`vitral-focus w-full text-left px-2.5 py-2 rounded flex items-center justify-between gap-2 ${
+                            p.slug === snapshot?.projetoAtivo
+                              ? 'bg-[#29211f] border border-[#8a642c]/70'
+                              : 'hover:bg-[#1c1616] border border-transparent'
+                          }`}
+                        >
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-[#f2e7ce] truncate">{p.nome}</div>
+                            <div className="font-mono-vitral text-xs text-[#9e9183] truncate">
+                              {p.repositorios.join(', ')}
+                            </div>
+                          </div>
+                          {p.slug === snapshot?.projetoAtivo && (
+                            <span className="text-xs text-[#e2ba5d] shrink-0">Ativo</span>
+                          )}
+                        </button>
+                      ))}
+                  </div>
+                  <div className="p-2 border-t border-white/[0.08] bg-[#1c1616] flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPopoverAberto(false);
+                        setAttachAberto(true);
+                      }}
+                      className="vitral-focus px-2.5 py-1 rounded border border-[#8a642c] bg-[#29211f] text-xs text-[#e2ba5d]"
+                    >
+                      + Anexar projeto
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setAttachAberto(true)}
+              className="vitral-focus hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-[#8a642c]/60 bg-[#29211f]/70 hover:bg-[#29211f] text-xs text-[#e2ba5d]"
+            >
+              <span>+ Anexar</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setCmdkAberto(true);
+                setCmdkQuery('');
+              }}
+              className="vitral-focus inline-flex items-center gap-2 px-2.5 py-1 rounded-md border border-white/[0.08] bg-[#1c1616]/80 hover:border-[#8a642c]/70 text-xs text-[#9e9183]"
+            >
+              <span className="hidden md:inline">Buscar...</span>
+              <kbd className="font-mono-vitral text-[11px] px-1.5 rounded bg-[#110d0e] border border-[#463a35] text-[#bfb3a4]">
+                Ctrl+K
+              </kbd>
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-white/[0.08] bg-[#1c1616] font-mono-vitral text-[11px] text-[#7be08a]">
+              <span className={`w-2 h-2 rounded-full ${sseAtivo ? 'bg-[#7be08a] v-pulse-dot' : 'bg-[#e2ba5d]'}`} />
+              <span>{sseAtivo ? 'SSE' : 'Sync'}</span>
+            </span>
+
+            {estado && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setFontesAberto(true)}
+                  className="vitral-focus inline-flex items-center px-2.5 py-1 rounded-full border border-[#463a35] hover:border-[#8a642c] bg-[#1c1616] text-[#e2ba5d]"
+                >
+                  Fontes
+                </button>
+                <div className="hidden sm:inline-flex items-center px-2.5 py-1 rounded-full border border-[#463a35] bg-[#1c1616] text-[#bfb3a4] font-mono-vitral">
+                  Regras: {estado.registro.ultimaVersaoRegras}
+                </div>
+              </>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setCustomizacaoAberta(true)}
+              className="vitral-focus inline-flex items-center px-2.5 py-1 rounded-full border border-[#8a642c]/70 hover:border-[#e2ba5d] bg-[#29211f] text-[#e2ba5d]"
+            >
+              Customizar
+            </button>
+
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setSinoAberto(v => !v)}
+                className={`vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border ${
+                  naoLidas > 0
+                    ? 'border-[#8a642c] bg-[#29211f] text-[#e2ba5d]'
+                    : 'border-[#463a35] bg-[#1c1616] text-[#bfb3a4] hover:border-[#8a642c]'
+                }`}
+              >
+                <span>Notif.</span>
+                {naoLidas > 0 && (
+                  <span className="font-mono-vitral px-1.5 rounded-full bg-[#961b26] text-[#f2e7ce]">
+                    {naoLidas}
+                  </span>
+                )}
+              </button>
+
+              {sinoAberto && (
+                <div className="v-fade-slide absolute right-0 mt-1.5 w-80 rounded-lg border border-[#8a642c] bg-[#110d0e] shadow-2xl z-50 overflow-hidden text-xs">
+                  <div className="px-3.5 py-2.5 border-b border-white/[0.08] bg-[#1c1616] flex items-center justify-between">
+                    <span className="font-serif-vitral text-[#e2ba5d]">Notificações</span>
+                    {alertasSessao.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setAlertasSessao(curr => curr.map(a => ({ ...a, lido: true })))}
+                        className="vitral-focus text-[#9e9183] hover:text-[#e2ba5d]"
+                      >
+                        Marcar lidas
+                      </button>
+                    )}
+                  </div>
+                  <div className="px-3.5 py-2 border-b border-white/[0.08] flex flex-col gap-1.5 bg-[#080607]/60">
+                    <button
+                      type="button"
+                      onClick={alternarNotifNavegador}
+                      className="vitral-focus flex items-center justify-between text-left"
+                    >
+                      <span className="text-[#bfb3a4]">Alertas no navegador</span>
+                      <span className={`font-mono-vitral ${notifNavAtiva ? 'text-[#7be08a]' : 'text-[#9e9183]'}`}>
+                        {notifNavAtiva ? 'Ativo' : 'Ativar'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={alternarSom}
+                      className="vitral-focus flex items-center justify-between text-left"
+                    >
+                      <span className="text-[#bfb3a4]">Som discreto</span>
+                      <span className={`font-mono-vitral ${somAtivo ? 'text-[#7be08a]' : 'text-[#9e9183]'}`}>
+                        {somAtivo ? 'Ativo' : 'Mudo'}
+                      </span>
+                    </button>
+                  </div>
+                  <div className="max-h-60 overflow-y-auto vitral-scroll p-2 space-y-1.5">
+                    {alertasSessao.length === 0 ? (
+                      <div className="text-center text-[#9e9183] py-4">
+                        Sem transições recentes nesta sessão.
+                      </div>
+                    ) : (
+                      alertasSessao.map(al => (
+                        <button
+                          key={al.id}
+                          type="button"
+                          onClick={() => {
+                            setAlertasSessao(curr => curr.map(x => (x.id === al.id ? { ...x, lido: true } : x)));
+                            setVisao(al.visao);
+                            setSinoAberto(false);
+                          }}
+                          className={`vitral-focus w-full text-left p-2 rounded border ${
+                            al.lido ? 'border-white/[0.05] bg-[#1c1616]/50' : 'border-[#8a642c]/60 bg-[#1c1616]'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-medium text-[#f2e7ce] truncate">{al.titulo}</span>
+                            <span className="font-mono-vitral text-[10px] text-[#9e9183]">{al.hora}</span>
+                          </div>
+                          <div className="text-[11px] text-[#bfb3a4] truncate mt-0.5">{al.detalhe}</div>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setVisao('aprovacoes')}
+              className={`vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border font-medium ${
+                pendentesApr > 0
+                  ? 'border-[#961b26] bg-[#470b12]/80 text-[#f2e7ce]'
+                  : 'border-[#463a35] bg-[#1c1616] text-[#7be08a]'
+              }`}
+            >
+              <span className={`w-2 h-2 rounded-full ${pendentesApr > 0 ? 'bg-[#f08a96] v-pulse-dot' : 'bg-[#7be08a]'}`} />
+              <span>{pendentesApr} APR</span>
+            </button>
+          </div>
+        </div>
+
+        <nav className="px-3 sm:px-5 pt-1.5 flex items-center gap-1 overflow-x-auto vitral-scroll">
+          {VISOES.map(v => {
+            const ativo = visao === v.id;
+            let badge: ReactElement | null = null;
+            if (v.id === 'aprovacoes' && pendentesApr > 0) {
+              badge = (
+                <span className="font-mono-vitral text-[11px] px-1.5 rounded-full bg-[#961b26] text-[#f2e7ce]">
+                  {pendentesApr}
+                </span>
+              );
+            } else if (v.id === 'ordens' && ordensAtivas > 0) {
+              badge = (
+                <span className="font-mono-vitral text-[11px] px-1.5 rounded bg-[#29211f] text-[#bfb3a4]">
+                  {ordensAtivas}
+                </span>
+              );
+            } else if (v.id === 'revisao' && pendentesRevisao > 0) {
+              badge = (
+                <span className="font-mono-vitral text-[11px] px-1.5 rounded bg-[#29211f] border border-[#8a642c]/60 text-[#e2ba5d]">
+                  {pendentesRevisao}
+                </span>
+              );
+            } else if (v.id === 'swarm') {
+              badge = (
+                <span
+                  className={`font-mono-vitral text-[11px] px-1.5 rounded-full ${
+                    swarmsParaKpi.length > 0
+                      ? 'bg-[#7be08a]/15 border border-[#7be08a]/40 text-[#7be08a]'
+                      : 'text-[#9e9183]'
+                  }`}
+                >
+                  {swarmsParaKpi.length > 0 ? `${swarmWorking}/${swarmTotal}` : 'off'}
+                </span>
+              );
+            }
+
+            return (
+              <button
+                key={v.id}
+                type="button"
+                title={`${v.label} (atalho ${v.shortcut})`}
+                onClick={() => setVisao(v.id)}
+                className={`vitral-focus inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium whitespace-nowrap rounded-t-md border border-b-0 transition-colors shrink-0 ${
+                  ativo
+                    ? 'bg-[#080607] border-[#8a642c]/80 text-[#e2ba5d]'
+                    : 'bg-transparent border-transparent text-[#bfb3a4] hover:text-[#f2e7ce] hover:bg-[#1c1616]/70'
+                }`}
+              >
+                <svg
+                  viewBox="0 0 20 20"
+                  className="w-3.5 h-3.5 shrink-0"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.5"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  {v.icon}
+                </svg>
+                <span>{v.label}</span>
+                {badge}
+                {customizacao.mostrarAtalhosAbas && (
+                  <span className="hidden xl:inline font-mono-vitral text-[10px] text-[#7d7166]">
+                    [{v.shortcut}]
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+
+        {estado && favoritos.length > 0 && (
+          <div className="px-3 sm:px-5 py-1.5 border-t border-white/[0.06] bg-[#080607]/70 flex items-center gap-1.5 overflow-x-auto vitral-scroll text-xs">
+            <span className="font-mono-vitral text-[11px] text-[#e2ba5d] shrink-0 mr-1">★ Favoritos:</span>
+            {favoritos.map(fav => (
+              <div
+                key={fav.id}
+                className="group inline-flex items-center gap-1 rounded-full border border-[#463a35] hover:border-[#8a642c] bg-[#1c1616] px-2.5 py-0.5 shrink-0"
+              >
+                <button
+                  type="button"
+                  onClick={() => abrirFavorito(fav)}
+                  className="vitral-focus text-[#f2e7ce] hover:text-[#e2ba5d] max-w-[180px] truncate"
+                >
+                  {fav.titulo}
+                </button>
+                <button
+                  type="button"
+                  title="Remover favorito"
+                  onClick={() => alternarFavorito(fav)}
+                  className="vitral-focus text-[#7d7166] hover:text-[#f08a96] pl-0.5"
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </header>
+
+      <main
+        className={
+          visao === 'torre'
+            ? 'flex-1 min-h-0 overflow-hidden flex flex-col relative'
+            : 'flex-1 min-h-0 overflow-y-auto vitral-scroll px-3 sm:px-5 py-4'
+        }
+      >
+        {erroCarga && (
+          <div className="mx-3 mt-3 mb-2 p-3 rounded-lg border border-[#961b26] bg-[#470b12]/60 text-xs text-[#f08a96] flex items-center justify-between gap-2 shrink-0">
+            <span>Falha ao consultar sidecar: {erroCarga}</span>
+            <button
+              type="button"
+              onClick={() => carregar()}
+              className="vitral-focus px-2.5 py-1 rounded border border-[#8a642c] bg-[#1c1616] text-[#e2ba5d]"
+            >
+              Tentar novamente
+            </button>
+          </div>
+        )}
+
+        {!estado && visao === 'swarm' ? (
+          <div className="max-w-[1600px] w-full mx-auto">
+            <SwarmView
+              nomeProjeto="Sessões Ativas"
+              swarms={swarms}
+              swarmSelecionadoId={swarmId}
+              aoSelecionarSwarm={id => setSwarmId(id)}
+            />
+          </div>
+        ) : !estado ? (
+          <section className="max-w-2xl mx-auto py-12 px-4">
+            <div className="bg-[#110d0e] border border-[#8a642c]/70 rounded-lg p-6 text-center space-y-4">
+              <h1 className="font-serif-vitral text-xl text-[#e2ba5d] tracking-wider">Vitral 2.0 Pronto para Operar</h1>
+              <p className="text-xs text-[#bfb3a4]">
+                Nenhum projeto foi anexado ainda neste ambiente. Anexe um repositório existente pela interface ou rode{' '}
+                <code className="font-mono-vitral text-[#e2ba5d]">vitral attach --caminho .</code> no terminal.
+              </p>
+              <div className="flex flex-wrap justify-center gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setAttachAberto(true)}
+                  className="vitral-focus px-4 py-2 rounded border border-[#8a642c] bg-[#961b26] hover:bg-[#b12330] text-xs font-medium text-[#f2e7ce]"
+                >
+                  + Anexar projeto do disco
+                </button>
+                {swarms.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setVisao('swarm')}
+                    className="vitral-focus px-4 py-2 rounded border border-[#8a642c] bg-[#29211f] hover:bg-[#352a27] text-xs font-medium text-[#e2ba5d]"
+                  >
+                    Ver Swarms ativos agora ({swarms.length})
+                  </button>
+                )}
+              </div>
+            </div>
+          </section>
+        ) : visao === 'torre' ? (
+          <TorreView
+            estado={estado}
+            swarms={swarms}
+            customizacao={customizacao}
+            aoAbrirCustomizacao={() => setCustomizacaoAberta(true)}
+            aoNavegar={(v, extra) => {
+              if (extra?.swarmId) setSwarmId(extra.swarmId);
+              setVisao(v);
+            }}
+            aoNotificar={notificar}
+            aoAtualizar={() => carregar(estado.manifesto.projeto.slug)}
+          />
+        ) : (
+          <div key={visao} className="v-fade-slide max-w-[1600px] w-full mx-auto">
+            {visao === 'ordens' ? (
+              <OrdensView
+                slugProjeto={estado.manifesto.projeto.slug}
+                ordens={estado.ordens}
+                ordemInicialId={ordemInicialId}
+                favoritosIds={favoritosIds}
+                aoAlternarFavorito={alternarFavorito}
+                aoNotificar={notificar}
+              />
+            ) : visao === 'revisao' ? (
+              <RevisaoView
+                slugProjeto={estado.manifesto.projeto.slug}
+                ordens={estado.ordens}
+                preferencias={estado.preferencias}
+                aoNavegar={(v, extra) => {
+                  if (extra?.repoNome) setRepoInicialNome(extra.repoNome);
+                  setVisao(v);
+                }}
+                aoNotificar={notificar}
+                aoAtualizar={() => carregar(estado.manifesto.projeto.slug)}
+              />
+            ) : visao === 'aprovacoes' ? (
+              <AprovacoesView
+                slugProjeto={estado.manifesto.projeto.slug}
+                aprovacoes={estado.aprovacoes}
+                aoNotificar={notificar}
+                aoAtualizar={() => carregar(estado.manifesto.projeto.slug)}
+              />
+            ) : visao === 'evidencias' ? (
+              <EvidenciasView
+                slugProjeto={estado.manifesto.projeto.slug}
+                ambientes={estado.ambientes}
+                evidencias={estado.evidencias}
+              />
+            ) : visao === 'mural' ? (
+              <MuralView
+                slugProjeto={estado.manifesto.projeto.slug}
+                versaoVigente={estado.registro.ultimaVersaoRegras}
+                nos={estado.registro.nos}
+                mural={estado.mural}
+                changelog={estado.changelog}
+                aoNotificar={notificar}
+                aoAtualizar={() => carregar(estado.manifesto.projeto.slug)}
+              />
+            ) : visao === 'git' ? (
+              <GitRadarView
+                slugProjeto={estado.manifesto.projeto.slug}
+                repoInicialNome={repoInicialNome}
+                favoritosIds={favoritosIds}
+                aoAlternarFavorito={alternarFavorito}
+                aoNotificar={notificar}
+              />
+            ) : visao === 'biblioteca' ? (
+              <BibliotecaView
+                slugProjeto={estado.manifesto.projeto.slug}
+                docInicialId={docInicialId}
+                favoritosIds={favoritosIds}
+                aoAlternarFavorito={alternarFavorito}
+                aoNotificar={notificar}
+                aoAbrirFontes={() => setFontesAberto(true)}
+              />
+            ) : (
+              <SwarmView
+                nomeProjeto={estado.manifesto.projeto.nome}
+                swarms={swarms}
+                swarmSelecionadoId={swarmId}
+                aoSelecionarSwarm={id => setSwarmId(id)}
+              />
+            )}
+          </div>
+        )}
+      </main>
+
+      {cmdkAberto && (
+        <div className="fixed inset-0 z-50 flex items-start justify-center bg-black/75 pt-20 px-3">
+          <div className="w-full max-w-xl rounded-lg border border-[#8a642c] bg-[#110d0e] shadow-2xl overflow-hidden">
+            <div className="flex items-center gap-2 px-3.5 py-2.5 border-b border-white/[0.08] bg-[#1c1616]">
+              <input
+                autoFocus
+                type="text"
+                value={cmdkQuery}
+                onChange={e => setCmdkQuery(e.target.value)}
+                placeholder="Ir para visão, favorito ou projeto..."
+                className="w-full bg-transparent text-xs text-[#f2e7ce] focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={() => setCmdkAberto(false)}
+                className="font-mono-vitral text-xs px-1.5 py-0.5 rounded bg-[#080607] border border-[#463a35] text-[#9e9183]"
+              >
+                ESC
+              </button>
+            </div>
+            <div className="max-h-72 overflow-y-auto p-2 space-y-1">
+              {VISOES.filter(v => v.label.toLowerCase().includes(cmdkQuery.toLowerCase())).map(v => (
+                <button
+                  key={v.id}
+                  type="button"
+                  onClick={() => {
+                    setVisao(v.id);
+                    setCmdkAberto(false);
+                  }}
+                  className="w-full text-left px-3 py-2 rounded hover:bg-[#1c1616] flex items-center justify-between text-xs text-[#f2e7ce]"
+                >
+                  <span>Ir para {v.label}</span>
+                  <span className="font-mono-vitral text-[#9e9183]">[{v.shortcut}]</span>
+                </button>
+              ))}
+              {favoritos
+                .filter(f => f.titulo.toLowerCase().includes(cmdkQuery.toLowerCase()))
+                .map(fav => (
+                  <button
+                    key={fav.id}
+                    type="button"
+                    onClick={() => {
+                      setCmdkAberto(false);
+                      abrirFavorito(fav);
+                    }}
+                    className="w-full text-left px-3 py-2 rounded hover:bg-[#1c1616] flex items-center justify-between text-xs text-[#e2ba5d]"
+                  >
+                    <span>★ {fav.titulo}</span>
+                    <span className="font-mono-vitral text-[#9e9183]">{fav.tipo}</span>
+                  </button>
+                ))}
+              {projetos
+                .filter(p => p.nome.toLowerCase().includes(cmdkQuery.toLowerCase()))
+                .map(p => (
+                  <button
+                    key={p.slug}
+                    type="button"
+                    onClick={() => {
+                      setCmdkAberto(false);
+                      trocarProjeto(p.slug);
+                    }}
+                    className="w-full text-left px-3 py-2 rounded hover:bg-[#1c1616] flex items-center justify-between text-xs text-[#e2ba5d]"
+                  >
+                    <span>Alternar para {p.nome}</span>
+                    <span className="font-mono-vitral text-[#9e9183]">{p.adaptador}</span>
+                  </button>
+                ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <AttachModal
+        aberto={attachAberto}
+        aoFechar={() => setAttachAberto(false)}
+        aoNotificar={notificar}
+        aoAtualizar={() => carregar()}
+      />
+
+      {estado && (
+        <FontesModal
+          aberto={fontesAberto}
+          slugProjeto={estado.manifesto.projeto.slug}
+          fontesAtuais={estado.manifesto.fontesExternas}
+          aoFechar={() => setFontesAberto(false)}
+          aoNotificar={notificar}
+          aoAtualizar={() => carregar(estado.manifesto.projeto.slug)}
+        />
+      )}
+
+      <DockOperacao
+        estado={estado}
+        expandirNoHover={customizacao.dockHover}
+        aoNavegar={setVisao}
+      />
+
+      {estado && (
+        <DocumentoPopupModal
+          slugProjeto={estado.manifesto.projeto.slug}
+          favorito={docPopupFav}
+          aoFechar={() => setDocPopupFav(null)}
+          aoAbrirNaBiblioteca={docId => {
+            setDocInicialId(docId);
+            setVisao('biblioteca');
+          }}
+        />
+      )}
+
+      <CustomizacaoDrawer
+        aberto={customizacaoAberta}
+        config={customizacao}
+        aoAlterar={atualizarCustomizacao}
+        aoRestaurar={restaurarCustomizacao}
+        aoFechar={() => setCustomizacaoAberta(false)}
+      />
+
+      {toast && (
+        <div className="fixed bottom-14 right-4 z-50 flex items-center gap-2 px-3.5 py-2.5 rounded-md border border-[#8a642c] bg-[#1c1616] text-xs text-[#f2e7ce] shadow-2xl">
+          <span className="w-2 h-2 rounded-full bg-[#e2ba5d]" />
+          <span>{toast}</span>
+        </div>
+      )}
+    </div>
+  );
+}

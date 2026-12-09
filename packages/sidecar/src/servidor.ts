@@ -1,0 +1,872 @@
+import { spawn } from 'node:child_process';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { homedir } from 'node:os';
+import { dirname, extname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  alternarFavoritoProjeto,
+  alternarOrdemRevisada,
+  anexarProjeto,
+  calibrarModeloNo,
+  carregarEstadoProjeto,
+  carregarManifestoProjeto,
+  coletarRadarGitProjetoAsync,
+  confirmarSyncRegraDetalhado,
+  consultarDetalhesConversaViva,
+  definirProjetoAtivo,
+  detectarProjeto,
+  enviarMensagemMural,
+  lerConfiguracaoGlobal,
+  lerDiffGitSeguroAsync,
+  lerDocumentoSeguro,
+  lerMarkdownOrdem,
+  lerTelemetriaTranscriptConversa,
+  listarDocumentosProjeto,
+  listarProjetosAnexados,
+  publicarRegra,
+  responderAprovacao,
+  vincularFontesExternas,
+  type ModoManifesto,
+  type PoliticaAutonomia,
+  type PreferenciasOperador,
+  type RadarGitProjeto,
+  type FavoritoProjeto,
+  type StatusAprovacao,
+  type TipoAdaptadorBoard,
+  type TipoMensagemMural,
+} from '@vitral/core';
+import { resolverArquivoEvidenciaSeguro } from './evidencias.js';
+import { descobrirSwarmsAtivos } from './swarm-watcher.js';
+
+export interface OpcoesServidorSidecar {
+  porta?: number;
+  uiDistDir?: string;
+  brainDirs?: string[];
+  abrirNavegador?: boolean;
+  permitirFallbackPorta?: boolean;
+}
+
+export interface InstanciaSidecar {
+  servidor: Server;
+  porta: number;
+  endereco: string;
+  jaEmExecucao?: boolean;
+  fechar: () => Promise<void>;
+}
+
+const MIME_ESTATICOS: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'application/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.json': 'application/json; charset=utf-8',
+  '.png': 'image/png',
+};
+
+function localizarUiDistPadrao(): string {
+  const pastaAtual = dirname(fileURLToPath(import.meta.url));
+  const candidatos = [
+    resolve(pastaAtual, '../ui-dist'),
+    resolve(pastaAtual, '../../../ui/dist'),
+  ];
+  for (const c of candidatos) {
+    if (existsSync(join(c, 'index.html'))) return c;
+  }
+  return candidatos[0];
+}
+
+function obterPreloadPath(): string {
+  const candidatos = [
+    join(homedir(), '.gemini', 'antigravity', 'lib', 'node_modules', 'sidecar_sdk', 'preload.js'),
+    join(homedir(), '.gemini', 'config', 'node_modules', 'sidecar_sdk', 'preload.js'),
+  ];
+  for (const c of candidatos) {
+    if (existsSync(c)) return c;
+  }
+  return candidatos[0];
+}
+
+function validarTokenMutacao(req: IncomingMessage, urlObj: URL): boolean {
+  const esperado = process.env.ANTIGRAVITY_SIDECAR_UI_TOKEN?.trim();
+  if (!esperado) return true;
+  const headerToken = String(req.headers['x-sidecar-token'] ?? '').trim();
+  const queryToken = String(urlObj.searchParams.get('token') ?? '').trim();
+  if (headerToken === esperado || queryToken === esperado) return true;
+  const referer = String(req.headers.referer ?? '').trim();
+  if (referer) {
+    try {
+      const refToken = new URL(referer).searchParams.get('token') ?? '';
+      if (refToken === esperado) return true;
+    } catch {
+    }
+  }
+  return false;
+}
+
+function lerCorpoJson<T>(req: IncomingMessage): Promise<T> {
+  return new Promise((aceitar, recusar) => {
+    let corpo = '';
+    req.on('data', chunk => {
+      corpo += chunk;
+      if (corpo.length > 1_048_576) {
+        recusar(new Error('Payload excedeu limite de 1MB'));
+      }
+    });
+    req.on('end', () => {
+      try {
+        aceitar(corpo ? (JSON.parse(corpo) as T) : ({} as T));
+      } catch {
+        recusar(new Error('JSON inválido'));
+      }
+    });
+    req.on('error', recusar);
+  });
+}
+
+function ehOrigemLocalPermitida(origem: string): boolean {
+  try {
+    const u = new URL(origem);
+    if (u.protocol === 'vscode-webview:' || u.protocol === 'sidecar:') {
+      return true;
+    }
+    if (u.protocol === 'http:' || u.protocol === 'https:') {
+      return (
+        u.hostname === '127.0.0.1' ||
+        u.hostname === 'localhost' ||
+        u.hostname === '::1' ||
+        u.hostname === '[::1]'
+      );
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+function obterHeadersCors(req: IncomingMessage): Record<string, string> {
+  const origem = String(req.headers.origin ?? '').trim();
+  if (origem && ehOrigemLocalPermitida(origem)) {
+    return {
+      'access-control-allow-origin': origem,
+      vary: 'Origin',
+      'access-control-allow-methods': 'GET, POST, OPTIONS',
+      'access-control-allow-headers': 'content-type, x-sidecar-token',
+    };
+  }
+  return { vary: 'Origin' };
+}
+
+function responderJsonBase(
+  res: ServerResponse,
+  status: number,
+  payload: unknown,
+  corsHeaders: Record<string, string>,
+): void {
+  res.writeHead(status, {
+    ...corsHeaders,
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+  });
+  res.end(JSON.stringify(payload));
+}
+
+function abrirNoNavegador(url: string): void {
+  const cmd =
+    process.platform === 'win32'
+      ? ['cmd', '/c', 'start', '', url]
+      : process.platform === 'darwin'
+        ? ['open', url]
+        : ['xdg-open', url];
+  try {
+    const proc = spawn(cmd[0], cmd.slice(1), { detached: true, stdio: 'ignore', windowsHide: true });
+    proc.unref();
+  } catch {
+  }
+}
+
+export async function iniciarServidorSidecar(opcoes: OpcoesServidorSidecar = {}): Promise<InstanciaSidecar> {
+  const cfg = lerConfiguracaoGlobal();
+  const portaEnvAntigravity = Number(process.env.ANTIGRAVITY_SIDECAR_WEB_PORT);
+  const temPortaAntigravity = Number.isInteger(portaEnvAntigravity) && portaEnvAntigravity > 0;
+  const portaInicial =
+    opcoes.porta !== undefined
+      ? opcoes.porta
+      : temPortaAntigravity
+        ? portaEnvAntigravity
+        : Number(process.env.VITRAL_PORT) || cfg.portaSidecar;
+  const permitirFallback =
+    opcoes.porta !== undefined || !temPortaAntigravity ? Boolean(opcoes.permitirFallbackPorta) : false;
+function escolherTimestampMaisRecente(...valores: Array<string | undefined>): string {
+  let melhorMs = -1;
+  let melhorRaw = '';
+  for (const v of valores) {
+    if (!v) continue;
+    const ms = Date.parse(v);
+    if (!Number.isNaN(ms) && ms > melhorMs) {
+      melhorMs = ms;
+      melhorRaw = v;
+    } else if (!melhorRaw) {
+      melhorRaw = v;
+    }
+  }
+  return melhorRaw;
+}
+
+  const uiDistDir = opcoes.uiDistDir ?? localizarUiDistPadrao();
+  const clientesSse = new Set<ServerResponse>();
+  let projetoSelecionadoSse: string | null = null;
+  type SnapshotGerado = Awaited<ReturnType<typeof construirSnapshotAsync>>;
+  let cacheSnapshot: { chave: string; valor: SnapshotGerado; criadoEmMs: number } | null = null;
+  const promessasEmVoo = new Map<string, Promise<SnapshotGerado>>();
+  const cacheGit = new Map<string, { valor: RadarGitProjeto; criadoEmMs: number }>();
+
+  async function construirSnapshotAsync(slugSolicitado?: string | null) {
+    const indice = listarProjetosAnexados();
+    const slug = slugSolicitado || projetoSelecionadoSse || indice.projetoAtivo || indice.projetos[0]?.slug || null;
+    const estado = slug ? carregarEstadoProjeto(slug) : null;
+    const vinculos = new Map<string, { timeId: string; ordemId: string | null }>();
+    if (estado) {
+      for (const no of estado.registro.nos) {
+        if (no.conversationId) {
+          vinculos.set(no.conversationId, { timeId: no.id, ordemId: no.ordemAtual });
+        }
+      }
+    }
+    const swarms = descobrirSwarmsAtivos({
+      brainDirs: opcoes.brainDirs,
+      vinculosPorConvId: vinculos,
+    });
+
+    if (estado) {
+      const nosVivos = await Promise.all(
+        estado.registro.nos.map(async no => {
+          const cid = no.conversationId?.trim();
+          const sw = swarms.find(
+            s => (no.swarmId && s.id === no.swarmId) || (cid && s.id === cid) || s.timeIdVinculado === no.id,
+          );
+          const workersAtivos = sw ? sw.workers.filter(w => w.estado === 'working') : [];
+
+          if (!cid) {
+            if (workersAtivos.length > 0) {
+              const w = workersAtivos[0];
+              return {
+                ...no,
+                estado: 'RUNNING' as const,
+                fonteEstadoVivo: 'swarm' as const,
+                atividadeAtual: `Swarm: @${w.id}${w.foco ? ` — ${w.foco}` : ''}`,
+                ultimaAtividade: escolherTimestampMaisRecente(no.ultimaAtividade, sw?.atualizadoEm),
+              };
+            }
+            return {
+              ...no,
+              fonteEstadoVivo: 'registro' as const,
+              atividadeAtual: no.resumo,
+            };
+          }
+
+          const [live, tel] = await Promise.all([
+            consultarDetalhesConversaViva(cid),
+            Promise.resolve(lerTelemetriaTranscriptConversa(cid, opcoes.brainDirs)),
+          ]);
+
+          let estadoReal = no.estado;
+          let fonteEstadoVivo: 'conversa' | 'swarm' | 'transcript' | 'registro' = 'registro';
+
+          if (live.runState === 'RUNNING') {
+            estadoReal = 'RUNNING';
+            fonteEstadoVivo = 'conversa';
+          } else if (workersAtivos.length > 0) {
+            estadoReal = 'RUNNING';
+            fonteEstadoVivo = 'swarm';
+          } else if (live.runState === 'IDLE') {
+            estadoReal = no.estado === 'BLOCKED' ? 'BLOCKED' : 'IDLE';
+            fonteEstadoVivo = 'conversa';
+          } else if (tel?.ativoRecentemente) {
+            estadoReal = 'RUNNING';
+            fonteEstadoVivo = 'transcript';
+          }
+
+          const atividadeAtual =
+            workersAtivos.length > 0
+              ? `Swarm: @${workersAtivos[0].id}${workersAtivos[0].foco ? ` — ${workersAtivos[0].foco}` : ''}`
+              : tel?.atividadeAtual || no.resumo;
+
+          return {
+            ...no,
+            estado: estadoReal,
+            modelo: tel?.modelo || no.modelo,
+            ultimaAtividade: escolherTimestampMaisRecente(
+              no.ultimaAtividade,
+              live.updateTime,
+              tel?.ultimaAtividade,
+              sw?.atualizadoEm,
+            ),
+            ...(live.title ? { tituloConversa: live.title } : {}),
+            ...(atividadeAtual ? { atividadeAtual } : {}),
+            ...(tel?.tokens ? { tokens: tel.tokens } : {}),
+            ...(tel?.ultimosPassos ? { ultimosPassos: tel.ultimosPassos } : {}),
+            fonteEstadoVivo,
+          };
+        }),
+      );
+      estado.registro.nos = nosVivos;
+    }
+
+    return {
+      versao: '2.0.0',
+      projetoAtivo: slug,
+      projetos: indice.projetos,
+      estado,
+      swarms,
+      atualizadoEm: new Date().toISOString(),
+    };
+  }
+
+  async function montarSnapshotAsync(slugSolicitado?: string | null, forcar = false): Promise<SnapshotGerado> {
+    const chave = slugSolicitado ?? projetoSelecionadoSse ?? '__auto__';
+    const agora = Date.now();
+    if (!forcar && cacheSnapshot && cacheSnapshot.chave === chave && agora - cacheSnapshot.criadoEmMs < 1500) {
+      return cacheSnapshot.valor;
+    }
+    const emVoo = promessasEmVoo.get(chave);
+    if (emVoo && !forcar) {
+      return emVoo;
+    }
+    const promessa = construirSnapshotAsync(slugSolicitado)
+      .then(valor => {
+        cacheSnapshot = { chave, valor, criadoEmMs: Date.now() };
+        return valor;
+      })
+      .finally(() => {
+        promessasEmVoo.delete(chave);
+      });
+    promessasEmVoo.set(chave, promessa);
+    return promessa;
+  }
+
+  function invalidarCacheSnapshot() {
+    cacheSnapshot = null;
+  }
+
+  async function transmitirSse(snapshotPronto?: SnapshotGerado): Promise<void> {
+    if (clientesSse.size === 0) return;
+    const snap = snapshotPronto ?? (await montarSnapshotAsync(undefined, true));
+    const dados = `data: ${JSON.stringify(snap)}\n\n`;
+    for (const cliente of clientesSse) {
+      try {
+        cliente.write(dados);
+      } catch {
+        clientesSse.delete(cliente);
+      }
+    }
+  }
+
+  const servidor = createServer(async (req, res) => {
+    const hostHeader = req.headers.host || `127.0.0.1:${portaInicial}`;
+    const urlObj = new URL(req.url ?? '/', `http://${hostHeader}`);
+    const caminho = urlObj.pathname;
+    const origemHeader = String(req.headers.origin ?? '').trim();
+    const origemPermitida = !origemHeader || ehOrigemLocalPermitida(origemHeader);
+    const corsHeaders = obterHeadersCors(req);
+    const responderJson = (targetRes: ServerResponse, status: number, payload: unknown) =>
+      responderJsonBase(targetRes, status, payload, corsHeaders);
+
+    try {
+      if (req.method === 'OPTIONS') {
+        if (!origemPermitida) {
+          res.writeHead(403, { vary: 'Origin' }).end();
+          return;
+        }
+        res.writeHead(204, corsHeaders).end();
+        return;
+      }
+
+      if (caminho === '/favicon.ico') {
+        res.writeHead(204, corsHeaders).end();
+        return;
+      }
+
+      if (caminho === '/health') {
+        const addr = servidor.address();
+        const portaAtual = typeof addr === 'object' && addr ? addr.port : portaInicial;
+        responderJson(res, 200, { ok: true, versao: '2.0.0', porta: portaAtual });
+        return;
+      }
+
+      if (caminho === '/preload.js') {
+        const preload = obterPreloadPath();
+        const conteudo = existsSync(preload) ? readFileSync(preload, 'utf8') : '';
+        res.writeHead(200, {
+          ...corsHeaders,
+          'content-type': 'application/javascript; charset=utf-8',
+          'cache-control': 'no-store',
+        });
+        res.end(conteudo);
+        return;
+      }
+
+      if (caminho.startsWith('/_sidecar/') && req.method === 'POST') {
+        if (!origemPermitida) {
+          responderJson(res, 403, { erro: 'Origem não autorizada' });
+          return;
+        }
+        if (!validarTokenMutacao(req, urlObj)) {
+          responderJson(res, 401, { error: 'unauthorized' });
+          return;
+        }
+        responderJson(res, 200, {});
+        return;
+      }
+
+      if (caminho === '/eventos') {
+        const slugQuery = urlObj.searchParams.get('projeto');
+        if (slugQuery) projetoSelecionadoSse = slugQuery;
+        const inicial = await montarSnapshotAsync(slugQuery);
+        res.writeHead(200, {
+          ...corsHeaders,
+          'content-type': 'text/event-stream',
+          'cache-control': 'no-store',
+          connection: 'keep-alive',
+        });
+        res.write(`data: ${JSON.stringify(inicial)}\n\n`);
+        clientesSse.add(res);
+        req.on('close', () => clientesSse.delete(res));
+        return;
+      }
+
+      if (caminho === '/api/estado' && req.method === 'GET') {
+        const slugQuery = urlObj.searchParams.get('projeto');
+        responderJson(res, 200, await montarSnapshotAsync(slugQuery));
+        return;
+      }
+
+      if (caminho === '/api/detectar' && req.method === 'GET') {
+        const dir = urlObj.searchParams.get('caminho')?.trim();
+        if (!dir) {
+          responderJson(res, 400, { erro: 'Informe o parâmetro ?caminho=' });
+          return;
+        }
+        responderJson(res, 200, detectarProjeto(dir));
+        return;
+      }
+
+      if (caminho === '/api/evidencia' && req.method === 'GET') {
+        const slug = urlObj.searchParams.get('projeto') ?? '';
+        const arquivo = urlObj.searchParams.get('arquivo') ?? '';
+        let pastaEvidExterna: string | undefined;
+        if (slug) {
+          try {
+            pastaEvidExterna = carregarManifestoProjeto(slug).fontesExternas?.pastaEvidencias;
+          } catch {
+          }
+        }
+        const seguro = slug && arquivo ? resolverArquivoEvidenciaSeguro(slug, arquivo, pastaEvidExterna) : null;
+        if (!seguro) {
+          res.writeHead(404, corsHeaders).end();
+          return;
+        }
+        res.writeHead(200, { ...corsHeaders, 'content-type': seguro.mime, 'cache-control': 'no-store' });
+        res.end(readFileSync(seguro.caminho));
+        return;
+      }
+
+      if (caminho === '/api/ordem/detalhe' && req.method === 'GET') {
+        const slug = urlObj.searchParams.get('projeto') ?? '';
+        const id = urlObj.searchParams.get('id') ?? '';
+        if (!slug || !id) {
+          responderJson(res, 400, { erro: 'Informe ?projeto= e ?id=' });
+          return;
+        }
+        responderJson(res, 200, lerMarkdownOrdem(slug, id));
+        return;
+      }
+
+      if (caminho === '/api/documentos' && req.method === 'GET') {
+        const slug = urlObj.searchParams.get('projeto') ?? '';
+        if (!slug) {
+          responderJson(res, 400, { erro: 'Informe ?projeto=' });
+          return;
+        }
+        responderJson(res, 200, { documentos: listarDocumentosProjeto(slug) });
+        return;
+      }
+
+      if (caminho === '/api/documento' && req.method === 'GET') {
+        const slug = urlObj.searchParams.get('projeto') ?? '';
+        const origem = Number.parseInt(urlObj.searchParams.get('origem') ?? '0', 10);
+        const arquivo = urlObj.searchParams.get('arquivo') ?? '';
+        const doc = lerDocumentoSeguro(slug, origem, arquivo);
+        if (doc.tipo === 'markdown' || doc.tipo === 'json') {
+          responderJson(res, 200, { tipo: doc.tipo, conteudo: doc.conteudoTexto ?? '' });
+          return;
+        }
+        res.writeHead(200, {
+          ...corsHeaders,
+          'content-type': doc.mime,
+          'x-content-type-options': 'nosniff',
+          'cache-control': 'no-store',
+        });
+        res.end(readFileSync(doc.caminho));
+        return;
+      }
+
+      if (caminho === '/api/git' && req.method === 'GET') {
+        const slug = urlObj.searchParams.get('projeto') ?? '';
+        if (!slug) {
+          responderJson(res, 400, { erro: 'Informe ?projeto=' });
+          return;
+        }
+        const forcar = urlObj.searchParams.get('forcar') === '1';
+        const agora = Date.now();
+        const cached = cacheGit.get(slug);
+        if (!forcar && cached && agora - cached.criadoEmMs < 60_000) {
+          responderJson(res, 200, cached.valor);
+          return;
+        }
+        const radar = await coletarRadarGitProjetoAsync(slug);
+        cacheGit.set(slug, { valor: radar, criadoEmMs: Date.now() });
+        responderJson(res, 200, radar);
+        return;
+      }
+
+      if (caminho === '/api/git/diff' && req.method === 'GET') {
+        const slug = urlObj.searchParams.get('projeto') ?? '';
+        const worktree = urlObj.searchParams.get('worktree') ?? '';
+        const arquivo = urlObj.searchParams.get('arquivo') ?? undefined;
+        const commit = urlObj.searchParams.get('commit') ?? undefined;
+        if (!slug || !worktree) {
+          responderJson(res, 400, { erro: 'Informe ?projeto= e ?worktree=' });
+          return;
+        }
+        const cached = cacheGit.get(slug)?.valor;
+        let autorizadosCache: Set<string> | undefined;
+        if (cached) {
+          autorizadosCache = new Set<string>();
+          for (const r of cached.repositorios) {
+            autorizadosCache.add(r.caminho.toLowerCase());
+            for (const w of r.worktrees) {
+              autorizadosCache.add(w.caminho.toLowerCase());
+            }
+          }
+        }
+        responderJson(res, 200, await lerDiffGitSeguroAsync(slug, worktree, { arquivo, commit }, autorizadosCache));
+        return;
+      }
+
+      if (caminho.startsWith('/api/') && req.method === 'POST') {
+        if (!origemPermitida) {
+          responderJson(res, 403, { erro: 'Origem não autorizada' });
+          return;
+        }
+        if (!validarTokenMutacao(req, urlObj)) {
+          responderJson(res, 401, { erro: 'Token de sidecar ausente ou inválido' });
+          return;
+        }
+
+        if (caminho === '/api/projetos/selecionar') {
+          const body = await lerCorpoJson<{ slug: string }>(req);
+          const ativado = definirProjetoAtivo(body.slug);
+          projetoSelecionadoSse = ativado.slug;
+          invalidarCacheSnapshot();
+          await transmitirSse();
+          responderJson(res, 200, { ok: true, projetoAtivo: ativado.slug });
+          return;
+        }
+
+        if (caminho === '/api/projetos/anexar') {
+          const body = await lerCorpoJson<{
+            nome: string;
+            caminho?: string;
+            repositorios?: string[];
+            branchBase?: string;
+            stacks?: string[];
+            modo?: ModoManifesto;
+            adaptador?: TipoAdaptadorBoard;
+            autonomia?: PoliticaAutonomia;
+            nucleosAtivos?: string[];
+            pastaFederacao?: string;
+            pastaEvidencias?: string;
+          }>(req);
+          const raiz = body.caminho?.trim() || process.cwd();
+          const branchBase = body.branchBase?.trim() || 'main';
+          const repos = body.repositorios?.map(r => ({
+            nome: r.trim(),
+            caminho: join(raiz, r.trim()),
+            branchBase,
+          }));
+          const resAnexo = anexarProjeto({
+            caminhoRaiz: raiz,
+            nome: body.nome,
+            repositorios: repos && repos.length > 0 ? repos : undefined,
+            stacks: body.stacks,
+            modo: body.modo ?? 'hibrido',
+            adaptador: body.adaptador,
+            autonomia: body.autonomia,
+            nucleosAtivos: body.nucleosAtivos,
+          });
+          let manifestoFinal = resAnexo.manifesto;
+          if (body.pastaFederacao || body.pastaEvidencias) {
+            manifestoFinal = vincularFontesExternas(resAnexo.entrada.slug, {
+              ...(body.pastaFederacao ? { pastaFederacao: body.pastaFederacao } : {}),
+              ...(body.pastaEvidencias ? { pastaEvidencias: body.pastaEvidencias } : {}),
+            });
+          }
+          projetoSelecionadoSse = resAnexo.entrada.slug;
+          invalidarCacheSnapshot();
+          await transmitirSse();
+          responderJson(res, 200, { ok: true, entrada: resAnexo.entrada, manifesto: manifestoFinal });
+          return;
+        }
+
+        if (caminho === '/api/projetos/vincular') {
+          const body = await lerCorpoJson<{
+            projeto: string;
+            pastaFederacao?: string;
+            pastaEvidencias?: string;
+            pastasDocumentos?: string[];
+          }>(req);
+          const manifesto = vincularFontesExternas(body.projeto, {
+            pastaFederacao: body.pastaFederacao,
+            pastaEvidencias: body.pastaEvidencias,
+            pastasDocumentos: body.pastasDocumentos,
+          });
+          cacheGit.delete(body.projeto);
+          invalidarCacheSnapshot();
+          await transmitirSse();
+          responderJson(res, 200, { ok: true, manifesto });
+          return;
+        }
+
+        if (caminho === '/api/aprovacoes/responder') {
+          const body = await lerCorpoJson<{
+            projeto: string;
+            aprId: string;
+            decisao: Exclude<StatusAprovacao, 'pendente'>;
+            nota?: string;
+          }>(req);
+          const apr = responderAprovacao(body.projeto, body.aprId, body.decisao, body.nota ?? '');
+          invalidarCacheSnapshot();
+          await transmitirSse();
+          responderJson(res, 200, { ok: true, aprovacao: apr });
+          return;
+        }
+
+        if (caminho === '/api/nos/modelo') {
+          const body = await lerCorpoJson<{ projeto: string; noId: string; modelo: string }>(req);
+          const no = calibrarModeloNo(body.projeto, body.noId, body.modelo);
+          invalidarCacheSnapshot();
+          await transmitirSse();
+          responderJson(res, 200, { ok: true, no });
+          return;
+        }
+
+        if (caminho === '/api/mural') {
+          const body = await lerCorpoJson<{
+            projeto: string;
+            de?: string;
+            para?: string;
+            tipo?: TipoMensagemMural;
+            assunto: string;
+          }>(req);
+          const msg = enviarMensagemMural(body.projeto, {
+            de: body.de ?? 'orquestrador',
+            para: body.para ?? 'todos',
+            tipo: body.tipo ?? 'COORDENACAO',
+            assunto: body.assunto,
+          });
+          invalidarCacheSnapshot();
+          await transmitirSse();
+          responderJson(res, 200, { ok: true, mensagem: msg });
+          return;
+        }
+
+        if (caminho === '/api/regras/publicar') {
+          const body = await lerCorpoJson<{ projeto: string; resumo: string; autor?: string }>(req);
+          const pub = publicarRegra(body.projeto, body.resumo, body.autor ?? 'orquestrador');
+          invalidarCacheSnapshot();
+          await transmitirSse();
+          responderJson(res, 200, { ok: true, ...pub });
+          return;
+        }
+
+        if (caminho === '/api/regras/sync') {
+          const body = await lerCorpoJson<{ projeto: string; noId?: string }>(req);
+          const resultado = confirmarSyncRegraDetalhado(body.projeto, body.noId ?? 'todos');
+          invalidarCacheSnapshot();
+          await transmitirSse();
+          responderJson(res, 200, { ok: true, ...resultado });
+          return;
+        }
+
+        if (caminho === '/api/preferencias/favorito') {
+          const body = await lerCorpoJson<{
+            projeto: string;
+            item: Omit<FavoritoProjeto, 'criadoEm'>;
+          }>(req);
+          const preferencias: PreferenciasOperador = alternarFavoritoProjeto(body.projeto, body.item);
+          invalidarCacheSnapshot();
+          await transmitirSse();
+          responderJson(res, 200, { ok: true, preferencias });
+          return;
+        }
+
+        if (caminho === '/api/preferencias/revisada') {
+          const body = await lerCorpoJson<{
+            projeto: string;
+            ordemId: string;
+            revisada?: boolean;
+          }>(req);
+          const preferencias: PreferenciasOperador = alternarOrdemRevisada(
+            body.projeto,
+            body.ordemId,
+            body.revisada,
+          );
+          invalidarCacheSnapshot();
+          await transmitirSse();
+          responderJson(res, 200, { ok: true, preferencias });
+          return;
+        }
+
+        responderJson(res, 404, { erro: 'Rota API desconhecida' });
+        return;
+      }
+
+      if (existsSync(uiDistDir)) {
+        const rel = caminho === '/' ? 'index.html' : caminho.replace(/^\/+/, '');
+        const candidato = resolve(uiDistDir, rel);
+        if (candidato.startsWith(resolve(uiDistDir)) && existsSync(candidato) && statSync(candidato).isFile()) {
+          const mime = MIME_ESTATICOS[extname(candidato).toLowerCase()] ?? 'application/octet-stream';
+          res.writeHead(200, { ...corsHeaders, 'content-type': mime, 'cache-control': 'no-store' });
+          res.end(readFileSync(candidato));
+          return;
+        }
+        const indexHtml = join(uiDistDir, 'index.html');
+        if (existsSync(indexHtml)) {
+          res.writeHead(200, {
+            ...corsHeaders,
+            'content-type': 'text/html; charset=utf-8',
+            'cache-control': 'no-store',
+          });
+          res.end(readFileSync(indexHtml));
+          return;
+        }
+      }
+
+      res.writeHead(200, { ...corsHeaders, 'content-type': 'text/html; charset=utf-8' });
+      res.end('<html><body><h1>Vitral 2.0 Sidecar</h1><p>UI ainda não compilada. Execute npm run build:ui.</p></body></html>');
+    } catch (erro) {
+      const msg = erro instanceof Error ? erro.message : String(erro);
+      responderJson(res, 400, { erro: msg });
+    }
+  });
+
+  const heartbeat = setInterval(() => {
+    for (const cliente of clientesSse) {
+      try {
+        cliente.write(': vivo\n\n');
+      } catch {
+        clientesSse.delete(cliente);
+      }
+    }
+  }, 15000);
+
+  let ultimaAssinatura = '';
+  let encerrado = false;
+  let watcherTimer: ReturnType<typeof setTimeout> | null = null;
+
+  const agendarWatcher = () => {
+    if (encerrado) return;
+    watcherTimer = setTimeout(async () => {
+      if (encerrado) return;
+      if (clientesSse.size > 0) {
+        try {
+          const snap = await montarSnapshotAsync(undefined, true);
+          const assinatura = JSON.stringify({
+            p: snap.projetoAtivo,
+            r: snap.estado?.registro.ultimaVersaoRegras,
+            c: snap.estado?.changelog.length,
+            n: snap.estado?.registro.nos.map(
+              x => `${x.id}:${x.estado}:${x.modelo}:${x.syncRegras}:${x.ultimaAtividade}:${x.atividadeAtual ?? ''}`,
+            ),
+            o: snap.estado?.ordens.map(x => `${x.id}:${x.status}:${x.etapa}:${x.atualizadaEm}`),
+            a: snap.estado?.aprovacoes.map(x => `${x.id}:${x.status}`),
+            m: snap.estado?.mural[0]?.id,
+            sw: snap.swarms.map(s => `${s.id}:${s.atualizadoEm}:${s.workers.map(w => `${w.id}:${w.estado}`).join(',')}`),
+          });
+          if (assinatura !== ultimaAssinatura) {
+            ultimaAssinatura = assinatura;
+            await transmitirSse(snap);
+          }
+        } catch {
+        }
+      }
+      agendarWatcher();
+    }, 2000);
+  };
+  agendarWatcher();
+
+  let reutilizouExistente = false;
+  const tentarListen = (porta: number): Promise<number> =>
+    new Promise((aceitar, recusar) => {
+      const onError = (err: NodeJS.ErrnoException) => {
+        if (err.code === 'EADDRINUSE') {
+          if (!temPortaAntigravity && opcoes.abrirNavegador && porta !== 0) {
+            servidor.removeListener('error', onError);
+            reutilizouExistente = true;
+            abrirNoNavegador(`http://127.0.0.1:${porta}`);
+            aceitar(porta);
+            return;
+          }
+          if (permitirFallback && porta !== 0) {
+            servidor.removeListener('error', onError);
+            tentarListen(0).then(aceitar, recusar);
+            return;
+          }
+        }
+        recusar(err);
+      };
+      servidor.once('error', onError);
+      servidor.listen(porta, '127.0.0.1', () => {
+        servidor.removeListener('error', onError);
+        const addr = servidor.address();
+        aceitar(typeof addr === 'object' && addr ? addr.port : porta);
+      });
+    });
+
+  const portaFinal = await tentarListen(portaInicial);
+  const endereco = `http://127.0.0.1:${portaFinal}`;
+  if (reutilizouExistente) {
+    clearInterval(heartbeat);
+    if (watcherTimer) clearTimeout(watcherTimer);
+    encerrado = true;
+    return {
+      servidor,
+      porta: portaFinal,
+      endereco,
+      jaEmExecucao: true,
+      fechar: async () => {},
+    };
+  }
+  console.log(`[sidecar] listening on 127.0.0.1:${portaFinal}`);
+  if (opcoes.abrirNavegador) abrirNoNavegador(endereco);
+
+  return {
+    servidor,
+    porta: portaFinal,
+    endereco,
+    fechar: async () => {
+      encerrado = true;
+      clearInterval(heartbeat);
+      if (watcherTimer) clearTimeout(watcherTimer);
+      for (const cliente of clientesSse) {
+        try {
+          cliente.end();
+        } catch {
+        }
+      }
+      clientesSse.clear();
+      await new Promise<void>(resolveClose => servidor.close(() => resolveClose()));
+    },
+  };
+}
