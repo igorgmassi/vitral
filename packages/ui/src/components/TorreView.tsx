@@ -547,6 +547,7 @@ export function TorreView({
       : customizacao.opacidadeConexao === 'forte'
         ? 0.85
         : 0.52;
+  const animarConexoes = customizacao.animacoes !== 'minimas';
 
   const nosParaSwarm = [...(orq ? [orq] : []), ...lateraisVisiveis];
   const nosComSwarm = nosParaSwarm
@@ -848,6 +849,33 @@ export function TorreView({
                     </div>
                   </div>
 
+                  <div className="space-y-1.5">
+                    <div className="text-[10px] uppercase tracking-wider text-v-dim">Conexões</div>
+                    <div className="grid grid-cols-4 gap-1">
+                      {(
+                        [
+                          ['hover', 'Hover'],
+                          ['pulso', 'Pulso'],
+                          ['solida', 'Sólida'],
+                          ['oculta', 'Oculta'],
+                        ] as const
+                      ).map(([id, label]) => (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => aoAlterarCustomizacao({ estiloConexao: id })}
+                          className={`vitral-focus px-1.5 py-1 rounded border text-[11px] ${
+                            customizacao.estiloConexao === id
+                              ? 'border-v-accent-dim bg-v-elev text-v-accent font-medium'
+                              : 'border-v-border bg-v-card text-v-muted hover:text-v-ivory'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
                   <div className="pt-2 border-t border-v-subtle flex items-center justify-between">
                     <span className="text-[11px] text-v-muted">Minimapa no zoom</span>
                     <button
@@ -883,6 +911,16 @@ export function TorreView({
             viewBox={`0 0 ${mundoWReal} ${mundoHReal}`}
             className="absolute inset-0 pointer-events-none"
           >
+            <defs>
+              <filter id="vitral-edge-glow" x="-20%" y="-20%" width="140%" height="140%">
+                <feGaussianBlur stdDeviation="2.2" result="blur" />
+                <feMerge>
+                  <feMergeNode in="blur" />
+                  <feMergeNode in="SourceGraphic" />
+                </feMerge>
+              </filter>
+            </defs>
+
             {customizacao.layoutHub === 'hub-lateral' && (
               <>
                 <text
@@ -920,15 +958,18 @@ export function TorreView({
                 const isHov = hoveredId === no.id;
                 const desync = no.syncRegras !== estado.registro.ultimaVersaoRegras;
                 const alert = no.estado === 'BLOCKED' || desync;
-                const emFoco = isHov || isSel || isRun || hoveredId === orq?.id;
+                const swNo = swarmDoNo(no);
+                const swNoAtivo = Boolean(swNo && swNo.workers.some(w => w.estado === 'working'));
+                const conexaoAtiva = isRun || swNoAtivo;
+                const emFoco = isHov || isSel || conexaoAtiva || hoveredId === orq?.id;
 
-                if (customizacao.estiloConexao === 'hover' && !isHov && !isSel && !isRun) {
+                if (customizacao.estiloConexao === 'hover' && !isHov && !isSel && !conexaoAtiva && hoveredId !== orq?.id) {
                   return null;
                 }
 
                 const cor = alert
                   ? 'var(--v-err)'
-                  : isRun
+                  : conexaoAtiva
                     ? 'var(--v-ok)'
                     : isSel || isHov
                       ? 'var(--v-gold)'
@@ -937,23 +978,81 @@ export function TorreView({
                 const op =
                   hoveredId && !emFoco
                     ? 0.12
-                    : isSel || isHov || isRun
+                    : isSel || isHov || conexaoAtiva
                       ? Math.min(1, baseOpacity + 0.35)
                       : baseOpacity;
 
-                const largura = isSel || isHov ? 2.4 : isRun ? 2.2 : 1.4;
-                const usarTracejado = customizacao.estiloConexao === 'tracejada' && isRun;
+                const largura = isSel || isHov ? 2.4 : conexaoAtiva ? 2.2 : 1.4;
+                const usarTracejado = customizacao.estiloConexao === 'tracejada' && conexaoAtiva;
+                const d = montarCaminhoSvg(hubPos.x, hubPos.y, p.x, p.y, customizacao.formaConexao);
 
                 return (
-                  <path
-                    key={`edge-${no.id}`}
-                    d={montarCaminhoSvg(p.x, p.y, hubPos.x, hubPos.y, customizacao.formaConexao)}
-                    fill="none"
-                    stroke={cor}
-                    strokeWidth={largura}
-                    strokeOpacity={op}
-                    className={usarTracejado ? 'v-edge-active' : ''}
-                  />
+                  <g key={`edge-${no.id}`}>
+                    <path
+                      d={d}
+                      fill="none"
+                      stroke={cor}
+                      strokeWidth={largura}
+                      strokeOpacity={op}
+                      className={usarTracejado ? 'v-edge-active' : ''}
+                    />
+                    {animarConexoes && conexaoAtiva && (
+                      <>
+                        <path
+                          d={d}
+                          fill="none"
+                          stroke={cor}
+                          strokeWidth={largura + 4.5}
+                          strokeLinecap="round"
+                          className="v-edge-glow"
+                        />
+                        <path
+                          d={d}
+                          pathLength={100}
+                          fill="none"
+                          stroke={cor}
+                          strokeWidth={largura + 0.8}
+                          strokeOpacity={0.95}
+                          filter="url(#vitral-edge-glow)"
+                          className="v-edge-flow"
+                        />
+                        <circle r={3.2} fill={cor} filter="url(#vitral-edge-glow)">
+                          <animateMotion dur="2s" repeatCount="indefinite" path={d} />
+                        </circle>
+                        <circle r={2.2} fill={cor} fillOpacity={0.75}>
+                          <animateMotion
+                            dur="2.6s"
+                            begin="0.9s"
+                            repeatCount="indefinite"
+                            keyPoints="1;0"
+                            keyTimes="0;1"
+                            calcMode="linear"
+                            path={d}
+                          />
+                        </circle>
+                      </>
+                    )}
+                    {animarConexoes &&
+                      !conexaoAtiva &&
+                      (isSel || isHov || customizacao.estiloConexao === 'pulso') && (
+                        <>
+                          <path
+                            d={d}
+                            pathLength={100}
+                            fill="none"
+                            stroke={cor}
+                            strokeWidth={largura + 0.4}
+                            strokeOpacity={isSel || isHov ? 0.68 : 0.36}
+                            className="v-edge-flow-subtle"
+                          />
+                          {(isSel || isHov) && (
+                            <circle r={2.4} fill={cor} fillOpacity={0.8}>
+                              <animateMotion dur="2.4s" repeatCount="indefinite" path={d} />
+                            </circle>
+                          )}
+                        </>
+                      )}
+                  </g>
                 );
               })}
 
@@ -970,16 +1069,54 @@ export function TorreView({
                       customizacao.modoSwarmTorre === 'arvore'
                         ? montarCaminhoSvg(pos.x, pos.y, pw.x, pw.y, 'ortogonal')
                         : montarCaminhoSvg(pos.x, pos.y, pw.x, pw.y, 'curva');
+                    const corWorker = corEstadoWorkerVar(w.estado);
                     return (
-                      <path
-                        key={`sw-edge-${no.id}-${w.id}`}
-                        d={path}
-                        fill="none"
-                        stroke={corEstadoWorkerVar(w.estado)}
-                        strokeWidth={hov ? 2 : ativo ? 1.8 : 1.1}
-                        strokeOpacity={hov ? 0.92 : ativo ? 0.72 : 0.35}
-                        className={ativo && customizacao.estiloConexao === 'tracejada' ? 'v-edge-active' : ''}
-                      />
+                      <g key={`sw-edge-${no.id}-${w.id}`}>
+                        <path
+                          d={path}
+                          fill="none"
+                          stroke={corWorker}
+                          strokeWidth={hov ? 2 : ativo ? 1.8 : 1.1}
+                          strokeOpacity={hov ? 0.92 : ativo ? 0.72 : 0.35}
+                          className={ativo && customizacao.estiloConexao === 'tracejada' ? 'v-edge-active' : ''}
+                        />
+                        {animarConexoes && ativo && (
+                          <>
+                            <path
+                              d={path}
+                              fill="none"
+                              stroke={corWorker}
+                              strokeWidth={4.8}
+                              strokeLinecap="round"
+                              className="v-edge-glow"
+                            />
+                            <path
+                              d={path}
+                              pathLength={100}
+                              fill="none"
+                              stroke={corWorker}
+                              strokeWidth={2.4}
+                              strokeOpacity={0.95}
+                              filter="url(#vitral-edge-glow)"
+                              className="v-edge-flow-worker"
+                            />
+                            <circle r={2.5} fill={corWorker} filter="url(#vitral-edge-glow)">
+                              <animateMotion dur="1.45s" repeatCount="indefinite" path={path} />
+                            </circle>
+                          </>
+                        )}
+                        {animarConexoes && !ativo && hov && (
+                          <path
+                            d={path}
+                            pathLength={100}
+                            fill="none"
+                            stroke={corWorker}
+                            strokeWidth={1.8}
+                            strokeOpacity={0.6}
+                            className="v-edge-flow-subtle"
+                          />
+                        )}
+                      </g>
                     );
                   }),
               )}
