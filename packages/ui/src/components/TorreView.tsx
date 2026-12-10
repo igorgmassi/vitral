@@ -195,6 +195,9 @@ export function TorreView({
   const [zoom, setZoom] = useState<number>(0.82);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 24, y: 24 });
   const [arrastando, setArrastando] = useState<boolean>(false);
+  const [paginaVisivel, setPaginaVisivel] = useState<boolean>(
+    typeof document !== 'undefined' ? !document.hidden : true,
+  );
   const [canvasDim, setCanvasDim] = useState<{ width: number; height: number }>({ width: 1200, height: 700 });
 
   const canvasRef = useRef<HTMLDivElement | null>(null);
@@ -424,6 +427,12 @@ export function TorreView({
     };
   }, [enquadrarEspaco, ajustarZoomCentro]);
 
+  useEffect(() => {
+    const onVis = () => setPaginaVisivel(!document.hidden);
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
+
   function aoRodaMouse(e: ReactWheelEvent<HTMLDivElement>) {
     e.preventDefault();
     const el = canvasRef.current;
@@ -549,20 +558,160 @@ export function TorreView({
         : 0.52;
   const animarConexoes = customizacao.animacoes !== 'minimas';
 
-  const nosParaSwarm = [...(orq ? [orq] : []), ...lateraisVisiveis];
-  const nosComSwarm = nosParaSwarm
-    .map(no => {
-      const sw = swarmDoNo(no);
-      const pos = posicoes.get(no.id);
-      if (!sw || !pos) return null;
-      return {
-        no,
-        sw,
-        pos,
-        workersPos: workersPosPorNoId.get(no.id) ?? new Map<string, { x: number; y: number }>(),
-      };
-    })
-    .filter((x): x is NonNullable<typeof x> => Boolean(x));
+  const nosComSwarm = useMemo(
+    () =>
+      [...(orq ? [orq] : []), ...lateraisVisiveis]
+        .map(no => {
+          const sw = swarmDoNo(no);
+          const pos = posicoes.get(no.id);
+          if (!sw || !pos) return null;
+          return {
+            no,
+            sw,
+            pos,
+            workersPos: workersPosPorNoId.get(no.id) ?? new Map<string, { x: number; y: number }>(),
+          };
+        })
+        .filter((x): x is NonNullable<typeof x> => Boolean(x)),
+    [orq, lateraisVisiveis, swarmDoNo, posicoes, workersPosPorNoId],
+  );
+
+  const caminhosLaterais = useMemo(() => {
+    const mapa = new Map<string, string>();
+    for (const no of lateraisVisiveis) {
+      const p = posicoes.get(no.id);
+      if (!p) continue;
+      mapa.set(no.id, montarCaminhoSvg(hubPos.x, hubPos.y, p.x, p.y, customizacao.formaConexao));
+    }
+    return mapa;
+  }, [lateraisVisiveis, posicoes, hubPos, customizacao.formaConexao]);
+
+  const caminhosSwarm = useMemo(() => {
+    const mapa = new Map<string, string>();
+    if (customizacao.modoSwarmTorre !== 'satelites' && customizacao.modoSwarmTorre !== 'arvore') {
+      return mapa;
+    }
+    const forma = customizacao.modoSwarmTorre === 'arvore' ? 'ortogonal' : 'curva';
+    for (const { no, sw, pos, workersPos } of nosComSwarm) {
+      for (const w of sw.workers) {
+        if (w.estado === 'killed') continue;
+        const pw = workersPos.get(w.id);
+        if (!pw) continue;
+        mapa.set(`${no.id}:${w.id}`, montarCaminhoSvg(pos.x, pos.y, pw.x, pw.y, forma));
+      }
+    }
+    return mapa;
+  }, [nosComSwarm, customizacao.modoSwarmTorre]);
+
+  const arestasLaterais = useMemo(() => {
+    if (customizacao.estiloConexao === 'oculta') return [];
+    const lista: Array<{
+      id: string;
+      d: string;
+      cor: string;
+      op: number;
+      largura: number;
+      conexaoAtiva: boolean;
+      precisaStreamSubtil: boolean;
+      usarTracejado: boolean;
+    }> = [];
+    for (const no of lateraisVisiveis) {
+      const d = caminhosLaterais.get(no.id);
+      if (!d) continue;
+      const isRun = no.estado === 'RUNNING';
+      const isSel = selected?.id === no.id;
+      const isHov = hoveredId === no.id;
+      const desync = no.syncRegras !== estado.registro.ultimaVersaoRegras;
+      const alert = no.estado === 'BLOCKED' || desync;
+      const swNo = swarmDoNo(no);
+      const swNoAtivo = Boolean(swNo && swNo.workers.some(w => w.estado === 'working'));
+      const conexaoAtiva = isRun || swNoAtivo;
+      const emFoco = isHov || isSel || conexaoAtiva || hoveredId === orq?.id;
+
+      if (customizacao.estiloConexao === 'hover' && !isHov && !isSel && !conexaoAtiva && hoveredId !== orq?.id) {
+        continue;
+      }
+
+      const cor = alert
+        ? 'var(--v-err)'
+        : conexaoAtiva
+          ? 'var(--v-ok)'
+          : isSel || isHov
+            ? 'var(--v-gold)'
+            : 'var(--v-border)';
+      const op =
+        hoveredId && !emFoco
+          ? 0.12
+          : isSel || isHov || conexaoAtiva
+            ? Math.min(1, baseOpacity + 0.35)
+            : baseOpacity;
+      const largura = isSel || isHov ? 2.4 : conexaoAtiva ? 2.2 : 1.4;
+      const usarTracejado = customizacao.estiloConexao === 'tracejada' && conexaoAtiva;
+      const precisaStreamSubtil = !conexaoAtiva && (isSel || isHov || customizacao.estiloConexao === 'pulso');
+
+      lista.push({
+        id: no.id,
+        d,
+        cor,
+        op,
+        largura,
+        conexaoAtiva,
+        precisaStreamSubtil,
+        usarTracejado,
+      });
+    }
+    return lista;
+  }, [
+    customizacao.estiloConexao,
+    lateraisVisiveis,
+    caminhosLaterais,
+    selected?.id,
+    hoveredId,
+    orq?.id,
+    estado.registro.ultimaVersaoRegras,
+    swarmDoNo,
+    baseOpacity,
+  ]);
+
+  const arestasSwarm = useMemo(() => {
+    if (customizacao.modoSwarmTorre !== 'satelites' && customizacao.modoSwarmTorre !== 'arvore') {
+      return [];
+    }
+    const lista: Array<{
+      key: string;
+      path: string;
+      corWorker: string;
+      ativo: boolean;
+      hov: boolean;
+      usarTracejado: boolean;
+    }> = [];
+    for (const { no, sw } of nosComSwarm) {
+      for (const w of sw.workers) {
+        if (w.estado === 'killed') continue;
+        const key = `${no.id}:${w.id}`;
+        const path = caminhosSwarm.get(key);
+        if (!path) continue;
+        const ativo = w.estado === 'working';
+        const hov = hoveredWorkerId === key || hoveredId === no.id;
+        lista.push({
+          key,
+          path,
+          corWorker: corEstadoWorkerVar(w.estado),
+          ativo,
+          hov,
+          usarTracejado: ativo && customizacao.estiloConexao === 'tracejada',
+        });
+      }
+    }
+    return lista;
+  }, [nosComSwarm, caminhosSwarm, customizacao.modoSwarmTorre, customizacao.estiloConexao, hoveredWorkerId, hoveredId]);
+
+  const temStreamSvg =
+    animarConexoes &&
+    (arestasLaterais.some(a => a.conexaoAtiva || a.precisaStreamSubtil || a.usarTracejado) ||
+      arestasSwarm.some(a => a.ativo || a.hov || a.usarTracejado));
+  const temOrbsGpu =
+    animarConexoes && (arestasLaterais.some(a => a.conexaoAtiva) || arestasSwarm.some(a => a.ativo));
 
   const miniW = 168;
   const miniH = Math.round((mundoHReal / mundoWReal) * miniW);
@@ -602,7 +751,7 @@ export function TorreView({
         onPointerCancel={encerrarArrasto}
         className={`flex-1 min-w-0 h-full relative overflow-hidden ${classeFundo} select-none ${
           arrastando ? 'cursor-grabbing' : 'cursor-grab'
-        }`}
+        } ${!paginaVisivel || arrastando ? 'v-anim-paused' : ''}`}
       >
         <div className="absolute top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
           <div className="flex flex-wrap items-center gap-1.5 pointer-events-auto">
@@ -939,181 +1088,154 @@ export function TorreView({
               </>
             )}
 
-            {customizacao.estiloConexao !== 'oculta' &&
-              lateraisVisiveis.map(no => {
-                const p = posicoes.get(no.id);
-                if (!p) return null;
-                const isRun = no.estado === 'RUNNING';
-                const isSel = selected?.id === no.id;
-                const isHov = hoveredId === no.id;
-                const desync = no.syncRegras !== estado.registro.ultimaVersaoRegras;
-                const alert = no.estado === 'BLOCKED' || desync;
-                const swNo = swarmDoNo(no);
-                const swNoAtivo = Boolean(swNo && swNo.workers.some(w => w.estado === 'working'));
-                const conexaoAtiva = isRun || swNoAtivo;
-                const emFoco = isHov || isSel || conexaoAtiva || hoveredId === orq?.id;
+            {arestasLaterais.map(a => (
+              <g key={`edge-base-${a.id}`}>
+                {a.conexaoAtiva && (
+                  <path
+                    d={a.d}
+                    fill="none"
+                    stroke={a.cor}
+                    strokeWidth={a.largura + 5}
+                    strokeOpacity={0.14}
+                    strokeLinecap="round"
+                  />
+                )}
+                <path
+                  d={a.d}
+                  fill="none"
+                  stroke={a.cor}
+                  strokeWidth={a.largura}
+                  strokeOpacity={animarConexoes && a.conexaoAtiva ? Math.max(0.28, a.op * 0.45) : a.op}
+                />
+              </g>
+            ))}
 
-                if (customizacao.estiloConexao === 'hover' && !isHov && !isSel && !conexaoAtiva && hoveredId !== orq?.id) {
-                  return null;
-                }
+            {arestasSwarm.map(w => (
+              <g key={`sw-base-${w.key}`}>
+                {w.ativo && (
+                  <path
+                    d={w.path}
+                    fill="none"
+                    stroke={w.corWorker}
+                    strokeWidth={5}
+                    strokeOpacity={0.14}
+                    strokeLinecap="round"
+                  />
+                )}
+                <path
+                  d={w.path}
+                  fill="none"
+                  stroke={w.corWorker}
+                  strokeWidth={w.hov ? 2 : w.ativo ? 1.8 : 1.1}
+                  strokeOpacity={w.hov ? 0.92 : w.ativo ? 0.72 : 0.35}
+                />
+              </g>
+            ))}
+          </svg>
 
-                const cor = alert
-                  ? 'var(--v-err)'
-                  : conexaoAtiva
-                    ? 'var(--v-ok)'
-                    : isSel || isHov
-                      ? 'var(--v-gold)'
-                      : 'var(--v-border)';
-
-                const op =
-                  hoveredId && !emFoco
-                    ? 0.12
-                    : isSel || isHov || conexaoAtiva
-                      ? Math.min(1, baseOpacity + 0.35)
-                      : baseOpacity;
-
-                const largura = isSel || isHov ? 2.4 : conexaoAtiva ? 2.2 : 1.4;
-                const usarTracejado = customizacao.estiloConexao === 'tracejada' && conexaoAtiva;
-                const d = montarCaminhoSvg(hubPos.x, hubPos.y, p.x, p.y, customizacao.formaConexao);
-
-                return (
-                  <g key={`edge-${no.id}`}>
+          {temStreamSvg && (
+            <svg
+              width={mundoWReal}
+              height={mundoHReal}
+              viewBox={`0 0 ${mundoWReal} ${mundoHReal}`}
+              shapeRendering="optimizeSpeed"
+              style={{ contain: 'strict' }}
+              className="absolute inset-0 pointer-events-none"
+            >
+              {arestasLaterais.map(a => {
+                if (a.conexaoAtiva) {
+                  return (
                     <path
-                      d={d}
+                      key={`edge-flow-${a.id}`}
+                      d={a.d}
                       fill="none"
-                      stroke={cor}
-                      strokeWidth={largura}
-                      strokeOpacity={animarConexoes && conexaoAtiva ? Math.max(0.28, op * 0.45) : op}
-                      className={usarTracejado ? 'v-edge-active' : ''}
+                      stroke={a.cor}
+                      strokeWidth={a.largura + 0.9}
+                      strokeOpacity={0.96}
+                      className={a.usarTracejado ? 'v-edge-active' : 'v-edge-stream'}
                     />
-                    {animarConexoes && conexaoAtiva && (
-                      <>
-                        <path
-                          d={d}
-                          fill="none"
-                          stroke={cor}
-                          strokeWidth={largura + 5}
-                          strokeLinecap="round"
-                          className="v-edge-glow"
-                        />
-                        <path
-                          d={d}
-                          fill="none"
-                          stroke={cor}
-                          strokeWidth={largura + 0.9}
-                          strokeOpacity={0.96}
-                          className="v-edge-stream"
-                        />
-                        <g>
-                          <circle r={7} fill={cor} fillOpacity={0.26} />
-                          <circle r={3.2} fill="#ffffff" stroke={cor} strokeWidth={1.6} />
-                          <animateMotion key={`fwd-${d}`} dur="1.7s" repeatCount="indefinite" path={d} />
-                        </g>
-                        <g>
-                          <circle r={5.5} fill={cor} fillOpacity={0.2} />
-                          <circle r={2.3} fill={cor} />
-                          <animateMotion
-                            key={`rev-${d}`}
-                            dur="2.2s"
-                            begin="0.7s"
-                            repeatCount="indefinite"
-                            keyPoints="1;0"
-                            keyTimes="0;1"
-                            calcMode="linear"
-                            path={d}
-                          />
-                        </g>
-                      </>
-                    )}
-                    {animarConexoes &&
-                      !conexaoAtiva &&
-                      (isSel || isHov || customizacao.estiloConexao === 'pulso') && (
-                        <>
-                          <path
-                            d={d}
-                            fill="none"
-                            stroke={cor}
-                            strokeWidth={largura + 0.5}
-                            strokeOpacity={isSel || isHov ? 0.72 : 0.38}
-                            className="v-edge-stream-subtle"
-                          />
-                          {(isSel || isHov) && (
-                            <g>
-                              <circle r={5} fill={cor} fillOpacity={0.2} />
-                              <circle r={2.4} fill={cor} />
-                              <animateMotion key={`hov-${d}`} dur="2.2s" repeatCount="indefinite" path={d} />
-                            </g>
-                          )}
-                        </>
-                      )}
-                  </g>
-                );
+                  );
+                }
+                if (a.precisaStreamSubtil) {
+                  return (
+                    <path
+                      key={`edge-sub-${a.id}`}
+                      d={a.d}
+                      fill="none"
+                      stroke={a.cor}
+                      strokeWidth={a.largura + 0.5}
+                      strokeOpacity={a.op > baseOpacity ? 0.72 : 0.38}
+                      className="v-edge-stream-subtle"
+                    />
+                  );
+                }
+                return null;
               })}
 
-            {(customizacao.modoSwarmTorre === 'satelites' || customizacao.modoSwarmTorre === 'arvore') &&
-              nosComSwarm.map(({ no, sw, pos, workersPos }) =>
-                sw.workers
-                  .filter(w => w.estado !== 'killed')
-                  .map(w => {
-                    const pw = workersPos.get(w.id);
-                    if (!pw) return null;
-                    const ativo = w.estado === 'working';
-                    const hov = hoveredWorkerId === `${no.id}:${w.id}` || hoveredId === no.id;
-                    const path =
-                      customizacao.modoSwarmTorre === 'arvore'
-                        ? montarCaminhoSvg(pos.x, pos.y, pw.x, pw.y, 'ortogonal')
-                        : montarCaminhoSvg(pos.x, pos.y, pw.x, pw.y, 'curva');
-                    const corWorker = corEstadoWorkerVar(w.estado);
-                    return (
-                      <g key={`sw-edge-${no.id}-${w.id}`}>
-                        <path
-                          d={path}
-                          fill="none"
-                          stroke={corWorker}
-                          strokeWidth={hov ? 2 : ativo ? 1.8 : 1.1}
-                          strokeOpacity={hov ? 0.92 : ativo ? 0.72 : 0.35}
-                          className={ativo && customizacao.estiloConexao === 'tracejada' ? 'v-edge-active' : ''}
-                        />
-                        {animarConexoes && ativo && (
-                          <>
-                            <path
-                              d={path}
-                              fill="none"
-                              stroke={corWorker}
-                              strokeWidth={5}
-                              strokeLinecap="round"
-                              className="v-edge-glow"
-                            />
-                            <path
-                              d={path}
-                              fill="none"
-                              stroke={corWorker}
-                              strokeWidth={2.4}
-                              strokeOpacity={0.95}
-                              className="v-edge-stream-worker"
-                            />
-                            <g>
-                              <circle r={5.5} fill={corWorker} fillOpacity={0.25} />
-                              <circle r={2.5} fill="#ffffff" stroke={corWorker} strokeWidth={1.4} />
-                              <animateMotion key={`w-${path}`} dur="1.35s" repeatCount="indefinite" path={path} />
-                            </g>
-                          </>
-                        )}
-                        {animarConexoes && !ativo && hov && (
-                          <path
-                            d={path}
-                            fill="none"
-                            stroke={corWorker}
-                            strokeWidth={1.8}
-                            strokeOpacity={0.62}
-                            className="v-edge-stream-subtle"
-                          />
-                        )}
-                      </g>
-                    );
-                  }),
+              {arestasSwarm.map(w => {
+                if (w.ativo) {
+                  return (
+                    <path
+                      key={`sw-flow-${w.key}`}
+                      d={w.path}
+                      fill="none"
+                      stroke={w.corWorker}
+                      strokeWidth={2.4}
+                      strokeOpacity={0.95}
+                      className={w.usarTracejado ? 'v-edge-active' : 'v-edge-stream-worker'}
+                    />
+                  );
+                }
+                if (w.hov) {
+                  return (
+                    <path
+                      key={`sw-sub-${w.key}`}
+                      d={w.path}
+                      fill="none"
+                      stroke={w.corWorker}
+                      strokeWidth={1.8}
+                      strokeOpacity={0.62}
+                      className="v-edge-stream-subtle"
+                    />
+                  );
+                }
+                return null;
+              })}
+            </svg>
+          )}
+
+          {temOrbsGpu && (
+            <div className="absolute inset-0 pointer-events-none" style={{ contain: 'layout style paint' }}>
+              {arestasLaterais.map(a =>
+                a.conexaoAtiva ? (
+                  <span
+                    key={`orb-${a.id}`}
+                    className="v-edge-orb"
+                    style={{
+                      offsetPath: `path("${a.d}")`,
+                      backgroundColor: '#ffffff',
+                      border: `1.5px solid ${a.cor}`,
+                      boxShadow: `0 0 8px 2px ${a.cor}`,
+                    }}
+                  />
+                ) : null,
               )}
-          </svg>
+              {arestasSwarm.map(w =>
+                w.ativo ? (
+                  <span
+                    key={`sw-orb-${w.key}`}
+                    className="v-edge-orb v-edge-orb-worker"
+                    style={{
+                      offsetPath: `path("${w.path}")`,
+                      backgroundColor: '#ffffff',
+                      border: `1.4px solid ${w.corWorker}`,
+                      boxShadow: `0 0 6px 1.5px ${w.corWorker}`,
+                    }}
+                  />
+                ) : null,
+              )}
+            </div>
+          )}
 
           {orq &&
             (() => {
@@ -1294,7 +1416,7 @@ export function TorreView({
                     top: `${p.y}px`,
                     transform: 'translate(-50%, -50%)',
                   }}
-                  className={`absolute rounded-2xl border border-dashed border-v-accent-dim/75 bg-v-surface/70 backdrop-blur p-3 flex flex-col gap-2.5 shadow-2xl ${
+                  className={`absolute rounded-2xl border border-dashed border-v-accent-dim/75 bg-v-surface/92 p-3 flex flex-col gap-2.5 shadow-2xl ${
                     hoveredId === orq.id ? 'z-30' : 'z-10'
                   }`}
                 >
@@ -1529,7 +1651,7 @@ export function TorreView({
                   transform: 'translate(-50%, -50%)',
                   opacity: dimmed ? 0.52 : 1,
                 }}
-                className={`absolute rounded-2xl border border-dashed border-v-accent-dim/75 bg-v-surface/70 backdrop-blur p-3 flex flex-col gap-2.5 shadow-2xl ${
+                className={`absolute rounded-2xl border border-dashed border-v-accent-dim/75 bg-v-surface/92 p-3 flex flex-col gap-2.5 shadow-2xl ${
                   hoveredId === no.id ? 'z-30' : 'z-10'
                 }`}
               >

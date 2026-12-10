@@ -351,9 +351,11 @@ body {
   to { stroke-dashoffset: 0; }
 }
 
-@keyframes v-edge-glow {
-  0%, 100% { stroke-opacity: 0.12; }
-  50% { stroke-opacity: 0.3; }
+@keyframes v-orb-travel {
+  0% { offset-distance: 0%; opacity: 0; }
+  10% { opacity: 1; }
+  90% { opacity: 1; }
+  100% { offset-distance: 100%; opacity: 0; }
 }
 
 .v-edge-stream {
@@ -374,8 +376,28 @@ body {
   animation: v-edge-stream 1.8s linear infinite;
 }
 
-.v-edge-glow {
-  animation: v-edge-glow 2s ease-in-out infinite;
+.v-edge-orb {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  offset-rotate: 0deg;
+  offset-anchor: center;
+  will-change: offset-distance, opacity;
+  animation: v-orb-travel 1.9s linear infinite;
+}
+
+.v-edge-orb-worker {
+  width: 5px;
+  height: 5px;
+  animation-duration: 1.4s;
+}
+
+.v-anim-paused,
+.v-anim-paused * {
+  animation-play-state: paused !important;
 }
 
 @keyframes v-shimmer {
@@ -435,12 +457,18 @@ body {
 .vitral-reduced-motion .v-edge-stream,
 .vitral-reduced-motion .v-edge-stream-worker,
 .vitral-reduced-motion .v-edge-stream-subtle,
-.vitral-reduced-motion .v-edge-glow,
+.vitral-reduced-motion .v-edge-orb,
+.vitral-reduced-motion .v-edge-orb-worker,
 .vitral-reduced-motion .v-fade-slide,
 .vitral-reduced-motion .v-drawer-in,
 .vitral-reduced-motion .v-dock-up,
 .vitral-reduced-motion .v-skeleton {
   animation: none !important;
+}
+
+.vitral-reduced-motion .v-edge-orb,
+.vitral-reduced-motion .v-edge-orb-worker {
+  display: none !important;
 }
 
 .vitral-reduced-motion .v-expand-grid {
