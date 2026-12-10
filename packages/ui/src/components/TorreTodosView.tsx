@@ -93,6 +93,11 @@ export function TorreTodosView({
   const [inspetorAberto, setInspetorAberto] = useState(false);
   const [selecionado, setSelecionado] = useState<{ slug: string; noId: string } | null>(null);
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
+  const [setorAlvoZoom, setSetorAlvoZoom] = useState<{
+    slug: string;
+    nome: string;
+    progressoPct: number;
+  } | null>(null);
   const [zoom, setZoom] = useState(0.55);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 24, y: 56 });
   const [arrastando, setArrastando] = useState(false);
@@ -110,6 +115,8 @@ export function TorreTodosView({
     origY: 0,
   });
   const enquadrouRef = useRef(false);
+  const montadoEmRef = useRef<number>(Date.now());
+  const transicaoDisparadaRef = useRef<boolean>(false);
 
   const animarConexoes = customizacao.animacoes !== 'minimas';
   const baseOpacity =
@@ -340,22 +347,57 @@ export function TorreTodosView({
     [focarPonto],
   );
 
-  const ajustarZoomCentro = useCallback((delta: number) => {
-    const el = canvasRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const cx = rect.width / 2;
-    const cy = rect.height / 2;
-    setZoom(currZoom => {
-      const prox = Math.max(0.22, Math.min(1.8, currZoom + delta));
-      const fator = prox / currZoom;
-      setPan(currPan => ({
-        x: cx - (cx - currPan.x) * fator,
-        y: cy - (cy - currPan.y) * fator,
-      }));
-      return prox;
+  const ajustarZoomCentro = useCallback(
+    (delta: number) => {
+      const el = canvasRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      aplicarZoomEm(rect.width / 2, rect.height / 2, delta);
+    },
+    [zoom, pan, setores, aoAbrirProjeto],
+  );
+
+  function localizarSetorPorPontoMundo(wx: number, wy: number): SetorCalculado | undefined {
+    return setores.find(
+      s => wx >= s.x - 48 && wx <= s.x + s.w + 48 && wy >= s.y - 48 && wy <= s.y + s.h + 48,
+    );
+  }
+
+  function aplicarZoomEm(anchorX: number, anchorY: number, delta: number) {
+    const LIMIAR_AVISO_ENTRAR = 0.74;
+    const LIMIAR_ENTRAR = 0.96;
+    const prox = Math.max(0.22, Math.min(1.8, zoom + delta));
+
+    if (delta > 0) {
+      const wx = (anchorX - pan.x) / zoom;
+      const wy = (anchorY - pan.y) / zoom;
+      const alvo = localizarSetorPorPontoMundo(wx, wy);
+      if (alvo && prox >= LIMIAR_AVISO_ENTRAR) {
+        const progressoPct = Math.max(
+          0,
+          Math.min(100, Math.round(((prox - LIMIAR_AVISO_ENTRAR) / (LIMIAR_ENTRAR - LIMIAR_AVISO_ENTRAR)) * 100)),
+        );
+        setSetorAlvoZoom({ slug: alvo.projeto.slug, nome: alvo.projeto.nome, progressoPct });
+        if (prox >= LIMIAR_ENTRAR && Date.now() - montadoEmRef.current > 650 && !transicaoDisparadaRef.current) {
+          transicaoDisparadaRef.current = true;
+          setSetorAlvoZoom(null);
+          aoAbrirProjeto(alvo.projeto.slug);
+          return;
+        }
+      } else {
+        setSetorAlvoZoom(null);
+      }
+    } else if (prox < LIMIAR_AVISO_ENTRAR) {
+      setSetorAlvoZoom(null);
+    }
+
+    const fator = prox / zoom;
+    setPan({
+      x: anchorX - (anchorX - pan.x) * fator,
+      y: anchorY - (anchorY - pan.y) * fator,
     });
-  }, []);
+    setZoom(prox);
+  }
 
   useEffect(() => {
     const el = canvasRef.current;
@@ -416,16 +458,8 @@ export function TorreTodosView({
     const el = canvasRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
-    const mouseX = e.clientX - rect.left;
-    const mouseY = e.clientY - rect.top;
     const delta = e.deltaY < 0 ? 0.09 : -0.09;
-    const prox = Math.max(0.22, Math.min(1.8, zoom + delta));
-    const fator = prox / zoom;
-    setPan({
-      x: mouseX - (mouseX - pan.x) * fator,
-      y: mouseY - (mouseY - pan.y) * fator,
-    });
-    setZoom(prox);
+    aplicarZoomEm(e.clientX - rect.left, e.clientY - rect.top, delta);
   }
 
   function iniciarArrasto(e: ReactPointerEvent<HTMLDivElement>) {
@@ -1070,6 +1104,20 @@ export function TorreTodosView({
             Inspetor
           </button>
         </div>
+
+        {setorAlvoZoom && (
+          <div className="v-fade-slide absolute bottom-3 left-1/2 -translate-x-1/2 z-20 pointer-events-none px-3.5 py-2 rounded-xl border border-v-accent-dim/80 bg-v-surface/95 backdrop-blur shadow-2xl space-y-1.5 min-w-[260px]">
+            <div className="text-[11px] text-v-ivory text-center">
+              Aproximando de <span className="font-serif-vitral text-v-accent">{setorAlvoZoom.nome}</span> — continue para entrar
+            </div>
+            <div className="h-1 w-full rounded-full bg-v-card overflow-hidden">
+              <div
+                className="h-full bg-v-accent transition-all duration-100"
+                style={{ width: `${setorAlvoZoom.progressoPct}%` }}
+              />
+            </div>
+          </div>
+        )}
 
         {customizacao.mostrarMinimapa && (viewW < mundoW * 0.94 || viewH < mundoH * 0.94) && (
           <div

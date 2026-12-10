@@ -213,6 +213,14 @@ export function TorreView({
     origY: 0,
   });
   const enquadrouInicialRef = useRef<boolean>(false);
+  const fitZoomRef = useRef<number>(0.82);
+  const montadoEmRef = useRef<number>(Date.now());
+  const transicaoSaidaRef = useRef<boolean>(false);
+
+  const podeSairParaTodos = totalProjetos > 1 && Boolean(aoVerTodosProjetos);
+  const limiarSaida = Math.max(0.24, Math.min(fitZoomRef.current * 0.72, 0.55));
+  const limiarAvisoSaida = Math.min(fitZoomRef.current * 0.88, 0.78);
+  const minZoom = podeSairParaTodos ? 0.22 : 0.35;
 
   const orq = nos.find(n => n.tipo === 'orquestrador') ?? nos[0];
   const times = nos.filter(n => n.tipo === 'time');
@@ -324,6 +332,7 @@ export function TorreView({
     const zx = (rect.width - padX) / mundoWReal;
     const zy = (rect.height - padY) / mundoHReal;
     const z = Math.max(0.32, Math.min(1.15, Math.min(zx, zy)));
+    fitZoomRef.current = z;
     setZoom(z);
     setPan({
       x: (rect.width - mundoWReal * z) / 2,
@@ -372,22 +381,36 @@ export function TorreView({
     });
   }, []);
 
-  const ajustarZoomCentro = useCallback((delta: number) => {
-    const el = canvasRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
-    const cx = rect.width / 2;
-    const cy = rect.height / 2;
-    setZoom(currZoom => {
-      const prox = Math.max(0.38, Math.min(2.0, currZoom + delta));
-      const fator = prox / currZoom;
-      setPan(currPan => ({
-        x: cx - (cx - currPan.x) * fator,
-        y: cy - (cy - currPan.y) * fator,
-      }));
-      return prox;
+  function aplicarZoomEm(anchorX: number, anchorY: number, delta: number) {
+    const prox = Math.max(minZoom, Math.min(2.0, zoom + delta));
+    if (
+      delta < 0 &&
+      podeSairParaTodos &&
+      Date.now() - montadoEmRef.current > 650 &&
+      !transicaoSaidaRef.current &&
+      prox <= limiarSaida
+    ) {
+      transicaoSaidaRef.current = true;
+      aoVerTodosProjetos!();
+      return;
+    }
+    const fator = prox / zoom;
+    setPan({
+      x: anchorX - (anchorX - pan.x) * fator,
+      y: anchorY - (anchorY - pan.y) * fator,
     });
-  }, []);
+    setZoom(prox);
+  }
+
+  const ajustarZoomCentro = useCallback(
+    (delta: number) => {
+      const el = canvasRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      aplicarZoomEm(rect.width / 2, rect.height / 2, delta);
+    },
+    [zoom, pan, minZoom, podeSairParaTodos, limiarSaida, aoVerTodosProjetos],
+  );
 
   useEffect(() => {
     if (!focarNoId) return;
@@ -409,7 +432,7 @@ export function TorreView({
       }
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
-      if (e.key === '0') {
+      if (e.key === '0' && !e.altKey) {
         enquadrarEspaco();
       } else if (e.key === '+' || e.key === '=') {
         ajustarZoomCentro(0.12);
@@ -437,21 +460,18 @@ export function TorreView({
     return () => document.removeEventListener('visibilitychange', onVis);
   }, []);
 
+  useEffect(() => {
+    montadoEmRef.current = Date.now();
+    transicaoSaidaRef.current = false;
+  }, [estado.manifesto.projeto.slug]);
+
   function aoRodaMouse(e: ReactWheelEvent<HTMLDivElement>) {
     e.preventDefault();
     const el = canvasRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
-    const mouseX = e.clientX - rect.left;
-    const mouseY = e.clientY - rect.top;
     const delta = e.deltaY < 0 ? 0.1 : -0.1;
-    const prox = Math.max(0.38, Math.min(2.0, zoom + delta));
-    const fator = prox / zoom;
-    setPan({
-      x: mouseX - (mouseX - pan.x) * fator,
-      y: mouseY - (mouseY - pan.y) * fator,
-    });
-    setZoom(prox);
+    aplicarZoomEm(e.clientX - rect.left, e.clientY - rect.top, delta);
   }
 
   function iniciarArrasto(e: ReactPointerEvent<HTMLDivElement>) {
@@ -1930,6 +1950,28 @@ export function TorreView({
             Inspetor
           </button>
         </div>
+
+        {podeSairParaTodos && zoom < limiarAvisoSaida && (
+          <div className="v-fade-slide absolute bottom-3 left-1/2 -translate-x-1/2 z-20 pointer-events-none px-3.5 py-2 rounded-xl border border-v-accent-dim/80 bg-v-surface/95 backdrop-blur shadow-2xl space-y-1.5 min-w-[260px]">
+            <div className="text-[11px] text-v-ivory text-center">
+              Afaste mais para voltar a <span className="font-serif-vitral text-v-accent">Todos os Projetos</span>
+            </div>
+            <div className="h-1 w-full rounded-full bg-v-card overflow-hidden">
+              <div
+                className="h-full bg-v-accent transition-all duration-100"
+                style={{
+                  width: `${Math.max(
+                    0,
+                    Math.min(
+                      100,
+                      Math.round(((limiarAvisoSaida - zoom) / Math.max(0.05, limiarAvisoSaida - limiarSaida)) * 100),
+                    ),
+                  )}%`,
+                }}
+              />
+            </div>
+          </div>
+        )}
 
         {customizacao.mostrarMinimapa && (viewW < mundoWReal * 0.94 || viewH < mundoHReal * 0.94) && (
           <div
