@@ -329,6 +329,7 @@ export interface SwarmEnxame {
   titulo: string;
   objetivo: string;
   situacao: 'ativo' | 'aguardando' | 'encerrado';
+  projetoSlug?: string | null;
   timeIdVinculado: string | null;
   ordemIdVinculada: string | null;
   atualizadoEm: string;

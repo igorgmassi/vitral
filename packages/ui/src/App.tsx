@@ -1185,7 +1185,7 @@ export function App() {
           <TorreTodosView
             projetosVivos={projetosVivos}
             projetoAtivoSlug={snapshot?.projetoAtivo ?? null}
-            swarms={swarms}
+            swarms={snapshot?.swarmsTodos ?? swarms}
             customizacao={customizacao}
             aoAbrirProjeto={(slug, focarNo) => {
               if (slug !== snapshot?.projetoAtivo) {

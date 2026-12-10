@@ -14,7 +14,7 @@ import {
 
 const REGEX_ID = /^[0-9a-f-]{8,}$/i;
 const MAX_BYTES_CAUDA = 32_768;
-const LIMITE_ENXAMES_RECENTES = 10;
+const LIMITE_ENXAMES_RECENTES = 24;
 const LIMITE_MENSAGENS_BOARD = 20;
 
 interface CacheEntrada<T> {
@@ -248,7 +248,7 @@ function extrairGrupos(plan: RawPlanFile | null): SwarmGrupo[] {
 
 export function descobrirSwarmsAtivos(opcoes?: {
   brainDirs?: string[];
-  vinculosPorConvId?: Map<string, { timeId: string; ordemId: string | null }>;
+  vinculosPorConvId?: Map<string, { projetoSlug?: string | null; timeId: string; ordemId: string | null }>;
 }): SwarmEnxame[] {
   const dirs = opcoes?.brainDirs ?? descobrirPastasBrainPadrao();
   const candidatos: Array<{ brainDir: string; convId: string; membersPath: string; swarmDir: string; mtimeMs: number }> = [];
@@ -275,9 +275,19 @@ export function descobrirSwarmsAtivos(opcoes?: {
   }
 
   candidatos.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  const vinculados = opcoes?.vinculosPorConvId
+    ? candidatos.filter(c => opcoes.vinculosPorConvId!.has(c.convId))
+    : [];
+  const naoVinculados = opcoes?.vinculosPorConvId
+    ? candidatos.filter(c => !opcoes.vinculosPorConvId!.has(c.convId))
+    : candidatos;
+  const selecionados = [
+    ...vinculados,
+    ...naoVinculados.slice(0, Math.max(0, LIMITE_ENXAMES_RECENTES - vinculados.length)),
+  ];
   const enxames: SwarmEnxame[] = [];
 
-  for (const cand of candidatos.slice(0, LIMITE_ENXAMES_RECENTES)) {
+  for (const cand of selecionados) {
     const roster = lerJsonSeguro<RawMembersFile | null>(cand.membersPath, null);
     if (!roster?.members) continue;
     const plan = lerJsonSeguro<RawPlanFile | null>(join(cand.swarmDir, 'plan.json'), null);
@@ -327,6 +337,7 @@ export function descobrirSwarmsAtivos(opcoes?: {
       titulo,
       objetivo,
       situacao,
+      projetoSlug: vinculo?.projetoSlug ?? null,
       timeIdVinculado: vinculo?.timeId ?? null,
       ordemIdVinculada: vinculo?.ordemId ?? null,
       atualizadoEm: cand.mtimeMs ? new Date(cand.mtimeMs).toISOString() : new Date().toISOString(),

@@ -227,6 +227,8 @@ export function TorreView({
   const nucleos = nos.filter(n => n.tipo === 'nucleo');
   const laterais = [...times, ...nucleos];
 
+  const slugProjeto = estado.manifesto.projeto.slug;
+
   const swarmsDoProjeto = useMemo(
     () =>
       swarms.filter(s =>
@@ -234,10 +236,10 @@ export function TorreView({
           n =>
             (n.swarmId && s.id === n.swarmId) ||
             (n.conversationId && s.id === n.conversationId) ||
-            s.timeIdVinculado === n.id,
+            (!n.conversationId && s.projetoSlug === slugProjeto && s.timeIdVinculado === n.id),
         ),
       ),
-    [swarms, nos],
+    [swarms, nos, slugProjeto],
   );
 
   const swarmsExibidos = useMemo(() => {
@@ -256,9 +258,9 @@ export function TorreView({
         s =>
           (no.swarmId && s.id === no.swarmId) ||
           (no.conversationId && s.id === no.conversationId) ||
-          s.timeIdVinculado === no.id,
+          (!no.conversationId && s.projetoSlug === slugProjeto && s.timeIdVinculado === no.id),
       ),
-    [swarmsExibidos],
+    [swarmsExibidos, slugProjeto],
   );
 
   const selected = nos.find(n => n.id === selectedId) ?? nos[0];

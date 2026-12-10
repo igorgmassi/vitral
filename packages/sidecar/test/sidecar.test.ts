@@ -293,4 +293,58 @@ describe('@vitral/sidecar', () => {
     assert.ok(alfa.nos.length >= 2);
     assert.ok(beta.nos.length >= 2);
   });
+
+  it('isola Swarms por projeto e conversationId sem vazar atividade para outro projeto com mesmos ids', async () => {
+    const repoA = join(repoTemp, 'proj-a');
+    const repoB = join(repoTemp, 'proj-b');
+    mkdirSync(repoA, { recursive: true });
+    mkdirSync(repoB, { recursive: true });
+    anexarProjeto({ caminhoRaiz: repoA, nome: 'Projeto A', slug: 'proj-a', modo: 'externo' });
+    anexarProjeto({ caminhoRaiz: repoB, nome: 'Projeto B', slug: 'proj-b', modo: 'externo' });
+
+    const convA = 'aaaa1111-2222-3333-4444-555566667777';
+    const convB = 'bbbb1111-2222-3333-4444-555566667777';
+    registrarNo('proj-a', { id: 'time-a', nome: 'Time A', conversationId: convA });
+    registrarNo('proj-b', { id: 'time-a', nome: 'Time A', conversationId: convB });
+
+    const swarmDirB = join(brainTemp, convB, '.system_generated', 'swarm');
+    mkdirSync(swarmDirB, { recursive: true });
+    writeFileSync(
+      join(swarmDirB, 'members.json'),
+      JSON.stringify({
+        title: 'Swarm Exclusivo B',
+        members: {
+          coordinator: { role: 'coordinator' },
+          'dev-back': { role: 'worker', wake_mode: 'working', model: 'Neon Medium', workspace_mode: 'share' },
+        },
+      }),
+      'utf8',
+    );
+
+    delete process.env.ANTIGRAVITY_SIDECAR_UI_TOKEN;
+    srv = await iniciarServidorSidecar({ porta: 0, brainDirs: [brainTemp] });
+
+    const snapA = (await (await fetch(`${srv.endereco}/api/estado?projeto=proj-a`)).json()) as {
+      projetoAtivo: string;
+      swarms: Array<{ id: string; projetoSlug?: string | null }>;
+      swarmsTodos?: Array<{ id: string; projetoSlug?: string | null }>;
+      estado: { registro: { nos: Array<{ id: string; estado: string; atividadeAtual?: string }> } };
+      projetosVivos?: Array<{ slug: string; runningCount: number }>;
+    };
+
+    assert.equal(snapA.projetoAtivo, 'proj-a');
+    assert.equal(snapA.swarms.length, 0);
+    assert.equal(snapA.swarmsTodos?.length, 1);
+    assert.equal(snapA.swarmsTodos?.[0].projetoSlug, 'proj-b');
+
+    const timeA = snapA.estado.registro.nos.find(n => n.id === 'time-a');
+    assert.ok(timeA);
+    assert.equal(timeA.estado, 'IDLE');
+    assert.equal(timeA.atividadeAtual?.includes('dev-back'), false);
+
+    const vivoA = snapA.projetosVivos?.find(p => p.slug === 'proj-a');
+    const vivoB = snapA.projetosVivos?.find(p => p.slug === 'proj-b');
+    assert.equal(vivoA?.runningCount, 0);
+    assert.equal(vivoB?.runningCount, 1);
+  });
 });

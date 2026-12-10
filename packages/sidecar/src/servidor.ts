@@ -232,6 +232,7 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
   };
 
   async function enriquecerNosProjeto(
+    projetoSlug: string | null,
     nos: NoEquipe[],
     swarms: SwarmEnxame[],
     cacheConversas: Map<string, Promise<InfoConversa>>,
@@ -251,7 +252,10 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
       nos.map(async no => {
         const cid = no.conversationId?.trim();
         const sw = swarms.find(
-          s => (no.swarmId && s.id === no.swarmId) || (cid && s.id === cid) || s.timeIdVinculado === no.id,
+          s =>
+            (no.swarmId && s.id === no.swarmId) ||
+            (cid && s.id === cid) ||
+            (!cid && s.projetoSlug === projetoSlug && s.timeIdVinculado === no.id),
         );
         const workersAtivos = sw ? sw.workers.filter(w => w.estado === 'working') : [];
 
@@ -364,23 +368,23 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
       }
     }
 
-    const vinculos = new Map<string, { timeId: string; ordemId: string | null }>();
+    const vinculos = new Map<string, { projetoSlug?: string | null; timeId: string; ordemId: string | null }>();
     for (const item of estadosCarregados) {
       for (const no of item.estado.registro.nos) {
         if (no.conversationId && !vinculos.has(no.conversationId)) {
-          vinculos.set(no.conversationId, { timeId: no.id, ordemId: no.ordemAtual });
+          vinculos.set(no.conversationId, { projetoSlug: item.slug, timeId: no.id, ordemId: no.ordemAtual });
         }
       }
     }
     if (estado) {
       for (const no of estado.registro.nos) {
         if (no.conversationId && !vinculos.has(no.conversationId)) {
-          vinculos.set(no.conversationId, { timeId: no.id, ordemId: no.ordemAtual });
+          vinculos.set(no.conversationId, { projetoSlug: slug, timeId: no.id, ordemId: no.ordemAtual });
         }
       }
     }
 
-    const swarms = descobrirSwarmsAtivos({
+    const swarmsTodos = descobrirSwarmsAtivos({
       brainDirs: opcoes.brainDirs,
       vinculosPorConvId: vinculos,
     });
@@ -388,13 +392,30 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
     const cacheConversas = new Map<string, Promise<InfoConversa>>();
     await Promise.all(
       estadosCarregados.map(async item => {
-        item.estado.registro.nos = await enriquecerNosProjeto(item.estado.registro.nos, swarms, cacheConversas);
+        item.estado.registro.nos = await enriquecerNosProjeto(
+          item.slug,
+          item.estado.registro.nos,
+          swarmsTodos,
+          cacheConversas,
+        );
       }),
     );
 
     if (estado && !estadosCarregados.some(x => x.slug === slug)) {
-      estado.registro.nos = await enriquecerNosProjeto(estado.registro.nos, swarms, cacheConversas);
+      estado.registro.nos = await enriquecerNosProjeto(slug, estado.registro.nos, swarmsTodos, cacheConversas);
     }
+
+    const swarms = slug
+      ? swarmsTodos.filter(
+          s =>
+            s.projetoSlug === slug ||
+            Boolean(
+              estado?.registro.nos.some(
+                n => (n.swarmId && s.id === n.swarmId) || (n.conversationId && s.id === n.conversationId),
+              ),
+            ),
+        )
+      : swarmsTodos;
 
     const projetosVivos = estadosCarregados.map(item => {
       const est = item.estado;
@@ -422,6 +443,7 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
       projetosVivos,
       estado,
       swarms,
+      swarmsTodos,
       atualizadoEm: new Date().toISOString(),
     };
   }
@@ -917,7 +939,9 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
             o: snap.estado?.ordens.map(x => `${x.id}:${x.status}:${x.etapa}:${x.atualizadaEm}`),
             a: snap.estado?.aprovacoes.map(x => `${x.id}:${x.status}`),
             m: snap.estado?.mural[0]?.id,
-            sw: snap.swarms.map(s => `${s.id}:${s.atualizadoEm}:${s.workers.map(w => `${w.id}:${w.estado}`).join(',')}`),
+            sw: snap.swarmsTodos.map(
+              s => `${s.id}:${s.projetoSlug ?? ''}:${s.atualizadoEm}:${s.workers.map(w => `${w.id}:${w.estado}`).join(',')}`,
+            ),
             pv: snap.projetosVivos.map(
               p =>
                 `${p.slug}:${p.runningCount}:${p.pendentesApr}:${p.ordensAtivas}:${p.nos.map(n => `${n.id}=${n.estado}`).join(',')}`,

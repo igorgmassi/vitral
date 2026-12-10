@@ -62,12 +62,13 @@ export function PerfisEsforcoModal({
 
   const workersDetectados = useMemo(() => {
     const ids = new Set<string>();
+    const slugProjeto = estado.manifesto.projeto.slug;
     const swarmsVinculados = swarms.filter(s =>
       nos.some(
         n =>
           (n.swarmId && s.id === n.swarmId) ||
           (n.conversationId && s.id === n.conversationId) ||
-          s.timeIdVinculado === n.id,
+          (!n.conversationId && s.projetoSlug === slugProjeto && s.timeIdVinculado === n.id),
       ),
     );
     for (const sw of swarmsVinculados) {

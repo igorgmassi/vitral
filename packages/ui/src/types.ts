@@ -186,6 +186,7 @@ export interface SwarmEnxame {
   titulo: string;
   objetivo: string;
   situacao: 'ativo' | 'aguardando' | 'encerrado';
+  projetoSlug?: string | null;
   timeIdVinculado: string | null;
   ordemIdVinculada: string | null;
   atualizadoEm: string;
@@ -324,5 +325,6 @@ export interface SnapshotSidecar {
   projetosVivos?: ProjetoTorreVivo[];
   estado: EstadoProjetoCompleto | null;
   swarms: SwarmEnxame[];
+  swarmsTodos?: SwarmEnxame[];
   atualizadoEm: string;
 }

@@ -167,7 +167,7 @@ export function TorreTodosView({
           s =>
             (no.swarmId && s.id === no.swarmId) ||
             (no.conversationId && s.id === no.conversationId) ||
-            (proj.slug === projetoAtivoSlug && s.timeIdVinculado === no.id),
+            (!no.conversationId && s.projetoSlug === proj.slug && s.timeIdVinculado === no.id),
         );
         if (sw) swarmsPorNoId.set(no.id, sw);
       }
@@ -507,7 +507,9 @@ export function TorreTodosView({
           s =>
             (selecionadoNo.swarmId && s.id === selecionadoNo.swarmId) ||
             (selecionadoNo.conversationId && s.id === selecionadoNo.conversationId) ||
-            (selecionadoProj.slug === projetoAtivoSlug && s.timeIdVinculado === selecionadoNo.id),
+            (!selecionadoNo.conversationId &&
+              s.projetoSlug === selecionadoProj.slug &&
+              s.timeIdVinculado === selecionadoNo.id),
         )
       : undefined;
 
