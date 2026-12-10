@@ -302,10 +302,26 @@ export interface EstadoProjetoCompleto {
   preferencias?: PreferenciasOperador;
 }
 
+export interface ProjetoTorreVivo {
+  slug: string;
+  nome: string;
+  stacks: string[];
+  adaptador: string;
+  autonomia: string;
+  repositoriosCount: number;
+  ultimaVersaoRegras: string;
+  nos: NoEquipe[];
+  runningCount: number;
+  ordensAtivas: number;
+  pendentesApr: number;
+  alertas: string[];
+}
+
 export interface SnapshotSidecar {
   versao: string;
   projetoAtivo: string | null;
   projetos: EntradaIndiceProjeto[];
+  projetosVivos?: ProjetoTorreVivo[];
   estado: EstadoProjetoCompleto | null;
   swarms: SwarmEnxame[];
   atualizadoEm: string;

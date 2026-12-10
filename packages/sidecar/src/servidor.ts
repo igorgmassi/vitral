@@ -31,11 +31,13 @@ import {
   responderAprovacao,
   vincularFontesExternas,
   type ModoManifesto,
+  type NoEquipe,
   type PoliticaAutonomia,
   type PreferenciasOperador,
   type RadarGitProjeto,
   type FavoritoProjeto,
   type StatusAprovacao,
+  type SwarmEnxame,
   type TipoAdaptadorBoard,
   type TipoMensagemMural,
 } from '@vitral/core';
@@ -224,124 +226,200 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
   const promessasEmVoo = new Map<string, Promise<SnapshotGerado>>();
   const cacheGit = new Map<string, { valor: RadarGitProjeto; criadoEmMs: number }>();
 
+  type InfoConversa = {
+    live: Awaited<ReturnType<typeof consultarDetalhesConversaViva>>;
+    tel: ReturnType<typeof lerTelemetriaTranscriptConversa>;
+  };
+
+  async function enriquecerNosProjeto(
+    nos: NoEquipe[],
+    swarms: SwarmEnxame[],
+    cacheConversas: Map<string, Promise<InfoConversa>>,
+  ): Promise<NoEquipe[]> {
+    const consultarComCache = (cid: string): Promise<InfoConversa> => {
+      const existente = cacheConversas.get(cid);
+      if (existente) return existente;
+      const prom = Promise.all([
+        consultarDetalhesConversaViva(cid),
+        Promise.resolve(lerTelemetriaTranscriptConversa(cid, opcoes.brainDirs)),
+      ]).then(([live, tel]) => ({ live, tel }));
+      cacheConversas.set(cid, prom);
+      return prom;
+    };
+
+    return Promise.all(
+      nos.map(async no => {
+        const cid = no.conversationId?.trim();
+        const sw = swarms.find(
+          s => (no.swarmId && s.id === no.swarmId) || (cid && s.id === cid) || s.timeIdVinculado === no.id,
+        );
+        const workersAtivos = sw ? sw.workers.filter(w => w.estado === 'working') : [];
+
+        if (!cid) {
+          const cfgBruto = no.modelo?.trim() && no.modelo.trim() !== '-' ? no.modelo.trim() : '';
+          const modeloFinal = cfgBruto ? formatarNomeModeloCurto(cfgBruto) : '-';
+          const infoEsforco = extrairFamiliaEsforco(modeloFinal);
+          if (workersAtivos.length > 0) {
+            const w = workersAtivos[0];
+            return {
+              ...no,
+              modelo: modeloFinal,
+              ...(infoEsforco.esforco ? { esforco: infoEsforco.esforco } : {}),
+              estado: 'RUNNING' as const,
+              fonteEstadoVivo: 'swarm' as const,
+              atividadeAtual: `Swarm: @${w.id}${w.foco ? ` — ${w.foco}` : ''}`,
+              ultimaAtividade: escolherTimestampMaisRecente(no.ultimaAtividade, sw?.atualizadoEm),
+            };
+          }
+          return {
+            ...no,
+            modelo: modeloFinal,
+            ...(infoEsforco.esforco ? { esforco: infoEsforco.esforco } : {}),
+            fonteEstadoVivo: 'registro' as const,
+            atividadeAtual: no.resumo,
+          };
+        }
+
+        const { live, tel } = await consultarComCache(cid);
+
+        let estadoReal = no.estado;
+        let fonteEstadoVivo: 'conversa' | 'swarm' | 'transcript' | 'registro' = 'registro';
+
+        if (live.runState === 'RUNNING') {
+          estadoReal = 'RUNNING';
+          fonteEstadoVivo = 'conversa';
+        } else if (workersAtivos.length > 0) {
+          estadoReal = 'RUNNING';
+          fonteEstadoVivo = 'swarm';
+        } else if (live.runState === 'IDLE') {
+          estadoReal = no.estado === 'BLOCKED' ? 'BLOCKED' : 'IDLE';
+          fonteEstadoVivo = 'conversa';
+        } else if (tel?.ativoRecentemente) {
+          estadoReal = 'RUNNING';
+          fonteEstadoVivo = 'transcript';
+        }
+
+        const atividadeAtual =
+          workersAtivos.length > 0
+            ? `Swarm: @${workersAtivos[0].id}${workersAtivos[0].foco ? ` — ${workersAtivos[0].foco}` : ''}`
+            : tel?.atividadeAtual || no.resumo;
+
+        const cfgBruto = no.modelo?.trim() && no.modelo.trim() !== '-' ? no.modelo.trim() : '';
+        const modeloConfigurado = cfgBruto ? formatarNomeModeloCurto(cfgBruto) : '';
+        const modeloDetectado = tel?.modelo ? formatarNomeModeloCurto(tel.modelo) : '';
+        const modeloFinal = modeloConfigurado || modeloDetectado || '-';
+        const divergenciaModelo = Boolean(
+          modeloConfigurado &&
+            modeloDetectado &&
+            extrairFamiliaEsforco(modeloConfigurado).curto.toLowerCase() !==
+              extrairFamiliaEsforco(modeloDetectado).curto.toLowerCase(),
+        );
+        const infoEsforco = extrairFamiliaEsforco(modeloFinal);
+
+        return {
+          ...no,
+          estado: estadoReal,
+          modelo: modeloFinal,
+          ...(modeloDetectado ? { modeloDetectado } : {}),
+          ...(infoEsforco.esforco ? { esforco: infoEsforco.esforco } : {}),
+          ...(divergenciaModelo ? { divergenciaModelo: true } : {}),
+          ultimaAtividade: escolherTimestampMaisRecente(
+            no.ultimaAtividade,
+            live.updateTime,
+            tel?.ultimaAtividade,
+            sw?.atualizadoEm,
+          ),
+          ...(live.title ? { tituloConversa: live.title } : {}),
+          ...(atividadeAtual ? { atividadeAtual } : {}),
+          ...(tel?.tokens ? { tokens: tel.tokens } : {}),
+          ...(tel?.ultimosPassos ? { ultimosPassos: tel.ultimosPassos } : {}),
+          fonteEstadoVivo,
+        };
+      }),
+    );
+  }
+
   async function construirSnapshotAsync(slugSolicitado?: string | null) {
     const indice = listarProjetosAnexados();
     const slug = slugSolicitado || projetoSelecionadoSse || indice.projetoAtivo || indice.projetos[0]?.slug || null;
-    const estado = slug ? carregarEstadoProjeto(slug) : null;
+
+    const estadosCarregados = (
+      await Promise.all(
+        indice.projetos.map(async p => {
+          try {
+            return { slug: p.slug, estado: carregarEstadoProjeto(p.slug) };
+          } catch {
+            return null;
+          }
+        }),
+      )
+    ).filter((x): x is { slug: string; estado: ReturnType<typeof carregarEstadoProjeto> } => Boolean(x));
+
+    let estado = slug ? estadosCarregados.find(x => x.slug === slug)?.estado ?? null : null;
+    if (slug && !estado) {
+      try {
+        estado = carregarEstadoProjeto(slug);
+      } catch {
+        estado = null;
+      }
+    }
+
     const vinculos = new Map<string, { timeId: string; ordemId: string | null }>();
-    if (estado) {
-      for (const no of estado.registro.nos) {
-        if (no.conversationId) {
+    for (const item of estadosCarregados) {
+      for (const no of item.estado.registro.nos) {
+        if (no.conversationId && !vinculos.has(no.conversationId)) {
           vinculos.set(no.conversationId, { timeId: no.id, ordemId: no.ordemAtual });
         }
       }
     }
+    if (estado) {
+      for (const no of estado.registro.nos) {
+        if (no.conversationId && !vinculos.has(no.conversationId)) {
+          vinculos.set(no.conversationId, { timeId: no.id, ordemId: no.ordemAtual });
+        }
+      }
+    }
+
     const swarms = descobrirSwarmsAtivos({
       brainDirs: opcoes.brainDirs,
       vinculosPorConvId: vinculos,
     });
 
-    if (estado) {
-      const nosVivos = await Promise.all(
-        estado.registro.nos.map(async no => {
-          const cid = no.conversationId?.trim();
-          const sw = swarms.find(
-            s => (no.swarmId && s.id === no.swarmId) || (cid && s.id === cid) || s.timeIdVinculado === no.id,
-          );
-          const workersAtivos = sw ? sw.workers.filter(w => w.estado === 'working') : [];
+    const cacheConversas = new Map<string, Promise<InfoConversa>>();
+    await Promise.all(
+      estadosCarregados.map(async item => {
+        item.estado.registro.nos = await enriquecerNosProjeto(item.estado.registro.nos, swarms, cacheConversas);
+      }),
+    );
 
-          if (!cid) {
-            const cfgBruto = no.modelo?.trim() && no.modelo.trim() !== '-' ? no.modelo.trim() : '';
-            const modeloFinal = cfgBruto ? formatarNomeModeloCurto(cfgBruto) : '-';
-            const infoEsforco = extrairFamiliaEsforco(modeloFinal);
-            if (workersAtivos.length > 0) {
-              const w = workersAtivos[0];
-              return {
-                ...no,
-                modelo: modeloFinal,
-                ...(infoEsforco.esforco ? { esforco: infoEsforco.esforco } : {}),
-                estado: 'RUNNING' as const,
-                fonteEstadoVivo: 'swarm' as const,
-                atividadeAtual: `Swarm: @${w.id}${w.foco ? ` — ${w.foco}` : ''}`,
-                ultimaAtividade: escolherTimestampMaisRecente(no.ultimaAtividade, sw?.atualizadoEm),
-              };
-            }
-            return {
-              ...no,
-              modelo: modeloFinal,
-              ...(infoEsforco.esforco ? { esforco: infoEsforco.esforco } : {}),
-              fonteEstadoVivo: 'registro' as const,
-              atividadeAtual: no.resumo,
-            };
-          }
-
-          const [live, tel] = await Promise.all([
-            consultarDetalhesConversaViva(cid),
-            Promise.resolve(lerTelemetriaTranscriptConversa(cid, opcoes.brainDirs)),
-          ]);
-
-          let estadoReal = no.estado;
-          let fonteEstadoVivo: 'conversa' | 'swarm' | 'transcript' | 'registro' = 'registro';
-
-          if (live.runState === 'RUNNING') {
-            estadoReal = 'RUNNING';
-            fonteEstadoVivo = 'conversa';
-          } else if (workersAtivos.length > 0) {
-            estadoReal = 'RUNNING';
-            fonteEstadoVivo = 'swarm';
-          } else if (live.runState === 'IDLE') {
-            estadoReal = no.estado === 'BLOCKED' ? 'BLOCKED' : 'IDLE';
-            fonteEstadoVivo = 'conversa';
-          } else if (tel?.ativoRecentemente) {
-            estadoReal = 'RUNNING';
-            fonteEstadoVivo = 'transcript';
-          }
-
-          const atividadeAtual =
-            workersAtivos.length > 0
-              ? `Swarm: @${workersAtivos[0].id}${workersAtivos[0].foco ? ` — ${workersAtivos[0].foco}` : ''}`
-              : tel?.atividadeAtual || no.resumo;
-
-          const cfgBruto = no.modelo?.trim() && no.modelo.trim() !== '-' ? no.modelo.trim() : '';
-          const modeloConfigurado = cfgBruto ? formatarNomeModeloCurto(cfgBruto) : '';
-          const modeloDetectado = tel?.modelo ? formatarNomeModeloCurto(tel.modelo) : '';
-          const modeloFinal = modeloConfigurado || modeloDetectado || '-';
-          const divergenciaModelo = Boolean(
-            modeloConfigurado &&
-              modeloDetectado &&
-              extrairFamiliaEsforco(modeloConfigurado).curto.toLowerCase() !==
-                extrairFamiliaEsforco(modeloDetectado).curto.toLowerCase(),
-          );
-          const infoEsforco = extrairFamiliaEsforco(modeloFinal);
-
-          return {
-            ...no,
-            estado: estadoReal,
-            modelo: modeloFinal,
-            ...(modeloDetectado ? { modeloDetectado } : {}),
-            ...(infoEsforco.esforco ? { esforco: infoEsforco.esforco } : {}),
-            ...(divergenciaModelo ? { divergenciaModelo: true } : {}),
-            ultimaAtividade: escolherTimestampMaisRecente(
-              no.ultimaAtividade,
-              live.updateTime,
-              tel?.ultimaAtividade,
-              sw?.atualizadoEm,
-            ),
-            ...(live.title ? { tituloConversa: live.title } : {}),
-            ...(atividadeAtual ? { atividadeAtual } : {}),
-            ...(tel?.tokens ? { tokens: tel.tokens } : {}),
-            ...(tel?.ultimosPassos ? { ultimosPassos: tel.ultimosPassos } : {}),
-            fonteEstadoVivo,
-          };
-        }),
-      );
-      estado.registro.nos = nosVivos;
+    if (estado && !estadosCarregados.some(x => x.slug === slug)) {
+      estado.registro.nos = await enriquecerNosProjeto(estado.registro.nos, swarms, cacheConversas);
     }
+
+    const projetosVivos = estadosCarregados.map(item => {
+      const est = item.estado;
+      const nos = est.registro.nos;
+      return {
+        slug: est.manifesto.projeto.slug,
+        nome: est.manifesto.projeto.nome,
+        stacks: est.manifesto.projeto.stacks,
+        adaptador: est.manifesto.board.adaptador,
+        autonomia: est.manifesto.politica.autonomia,
+        repositoriosCount: est.manifesto.repositorios.length,
+        ultimaVersaoRegras: est.registro.ultimaVersaoRegras,
+        nos,
+        runningCount: nos.filter(n => n.estado === 'RUNNING').length,
+        ordensAtivas: est.ordens.filter(o => o.status !== 'concluida' && o.status !== 'cancelada').length,
+        pendentesApr: est.aprovacoes.filter(a => a.status === 'pendente').length,
+        alertas: est.alertas,
+      };
+    });
 
     return {
       versao: '2.0.0',
       projetoAtivo: slug,
       projetos: indice.projetos,
+      projetosVivos,
       estado,
       swarms,
       atualizadoEm: new Date().toISOString(),
@@ -840,6 +918,10 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
             a: snap.estado?.aprovacoes.map(x => `${x.id}:${x.status}`),
             m: snap.estado?.mural[0]?.id,
             sw: snap.swarms.map(s => `${s.id}:${s.atualizadoEm}:${s.workers.map(w => `${w.id}:${w.estado}`).join(',')}`),
+            pv: snap.projetosVivos.map(
+              p =>
+                `${p.slug}:${p.runningCount}:${p.pendentesApr}:${p.ordensAtivas}:${p.nos.map(n => `${n.id}=${n.estado}`).join(',')}`,
+            ),
           });
           if (assinatura !== ultimaAssinatura) {
             ultimaAssinatura = assinatura;

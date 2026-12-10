@@ -260,4 +260,37 @@ describe('@vitral/sidecar', () => {
     assert.equal(st2.estado.preferencias?.perfilEsforcoAtivo, 'economico');
     assert.equal(st2.estado.preferencias?.esforcoWorkers?.planejador, 'Carbon Medium');
   });
+
+  it('retorna projetosVivos com todos os projetos anexados em GET /api/estado', async () => {
+    const repoAlfa = join(repoTemp, 'alfa');
+    const repoBeta = join(repoTemp, 'beta');
+    mkdirSync(repoAlfa, { recursive: true });
+    mkdirSync(repoBeta, { recursive: true });
+    anexarProjeto({ caminhoRaiz: repoAlfa, nome: 'Projeto Alfa', slug: 'alfa-multi', modo: 'externo' });
+    anexarProjeto({ caminhoRaiz: repoBeta, nome: 'Projeto Beta', slug: 'beta-multi', modo: 'externo' });
+    delete process.env.ANTIGRAVITY_SIDECAR_UI_TOKEN;
+    srv = await iniciarServidorSidecar({ porta: 0, brainDirs: [brainTemp] });
+
+    const snap = (await (await fetch(`${srv.endereco}/api/estado`)).json()) as {
+      projetoAtivo: string;
+      projetosVivos?: Array<{
+        slug: string;
+        nome: string;
+        nos: Array<{ id: string; estado: string }>;
+        runningCount: number;
+        ordensAtivas: number;
+        pendentesApr: number;
+      }>;
+    };
+
+    assert.ok(Array.isArray(snap.projetosVivos));
+    const alfa = snap.projetosVivos!.find(p => p.slug === 'alfa-multi');
+    const beta = snap.projetosVivos!.find(p => p.slug === 'beta-multi');
+    assert.ok(alfa);
+    assert.ok(beta);
+    assert.equal(alfa.nome, 'Projeto Alfa');
+    assert.equal(beta.nome, 'Projeto Beta');
+    assert.ok(alfa.nos.length >= 2);
+    assert.ok(beta.nos.length >= 2);
+  });
 });

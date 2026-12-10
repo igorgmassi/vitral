@@ -15,6 +15,7 @@ import { OrdensView } from './components/OrdensView';
 import { PerfisEsforcoModal } from './components/PerfisEsforcoModal';
 import { RevisaoView } from './components/RevisaoView';
 import { SwarmView } from './components/SwarmView';
+import { TorreTodosView } from './components/TorreTodosView';
 import { TorreView } from './components/TorreView';
 import {
   CUSTOMIZACAO_PADRAO,
@@ -137,6 +138,7 @@ export function App() {
   const [snapshot, setSnapshot] = useState<SnapshotSidecar | null>(null);
   const [customizacao, setCustomizacao] = useState<ConfigCustomizacao>(() => carregarCustomizacao());
   const [visao, setVisao] = useState<VisaoAtiva>(() => carregarCustomizacao().abaInicial);
+  const [verTodosProjetos, setVerTodosProjetos] = useState(false);
   const [popoverAberto, setPopoverAberto] = useState(false);
   const [favHoverAberto, setFavHoverAberto] = useState(false);
   const [buscaProjeto, setBuscaProjeto] = useState('');
@@ -208,6 +210,28 @@ export function App() {
     return () => es.close();
   }, [carregar]);
 
+  const estado = snapshot?.estado ?? null;
+  const projetos = snapshot?.projetos ?? [];
+  const projetosVivos = snapshot?.projetosVivos ?? [];
+  const vivoPorSlug = new Map(projetosVivos.map(pv => [pv.slug, pv]));
+  const swarms = snapshot?.swarms ?? [];
+
+  async function trocarProjeto(slug: string, opts?: { focarNo?: string }) {
+    setPopoverAberto(false);
+    setVerTodosProjetos(false);
+    try {
+      await selecionarProjetoApi(slug);
+      await carregar(slug);
+      if (opts?.focarNo) {
+        setVisao('torre');
+        setFocarNoId(opts.focarNo);
+      }
+      notificar(`Projeto alternado para ${slug}`);
+    } catch (e) {
+      notificar(`Erro ao trocar projeto: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -234,6 +258,26 @@ export function App() {
       }
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+      if (e.altKey && !e.ctrlKey && !e.metaKey) {
+        if (e.key === '0' && projetos.length > 1) {
+          e.preventDefault();
+          if (visao !== 'torre') {
+            setVisao('torre');
+            setVerTodosProjetos(true);
+          } else {
+            setVerTodosProjetos(v => !v);
+          }
+          return;
+        }
+        if (/^[1-9]$/.test(e.key)) {
+          const alvo = projetos[Number(e.key) - 1];
+          if (alvo) {
+            e.preventDefault();
+            trocarProjeto(alvo.slug);
+          }
+        }
+        return;
+      }
       if (e.key === ',' && !e.ctrlKey && !e.metaKey && !e.altKey) {
         e.preventDefault();
         setCustomizacaoAberta(v => !v);
@@ -252,24 +296,18 @@ export function App() {
         setVisao(achada.id);
       }
     };
+    const onPointerDownDoc = (e: PointerEvent) => {
+      if (!(e.target as HTMLElement | null)?.closest('[data-projeto-popover="true"]')) {
+        setPopoverAberto(false);
+      }
+    };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [customizacao.abasOcultas]);
-
-  async function trocarProjeto(slug: string) {
-    setPopoverAberto(false);
-    try {
-      await selecionarProjetoApi(slug);
-      await carregar(slug);
-      notificar(`Projeto alternado para ${slug}`);
-    } catch (e) {
-      notificar(`Erro ao trocar projeto: ${e instanceof Error ? e.message : String(e)}`);
-    }
-  }
-
-  const estado = snapshot?.estado ?? null;
-  const projetos = snapshot?.projetos ?? [];
-  const swarms = snapshot?.swarms ?? [];
+    window.addEventListener('pointerdown', onPointerDownDoc);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerdown', onPointerDownDoc);
+    };
+  }, [customizacao.abasOcultas, projetos, visao]);
   const favoritos = estado?.preferencias?.favoritos ?? [];
   const favoritosIds = new Set(favoritos.map(f => f.id));
   const ordensRevisadas = estado?.preferencias?.ordensRevisadas ?? {};
@@ -555,25 +593,119 @@ export function App() {
                 </span>
               </div>
 
-              <div className="relative">
+              <div data-projeto-popover="true" className="relative flex items-center gap-1">
+                {projetos.length === 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => setAttachAberto(true)}
+                    className="vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-v-border hover:border-v-accent-dim bg-v-card text-xs text-v-muted"
+                  >
+                    Nenhum projeto
+                  </button>
+                ) : (
+                  <div
+                    role="group"
+                    aria-label="Seletor rápido de projetos"
+                    className="inline-flex items-center p-0.5 rounded-lg border border-v-border bg-v-card/85 gap-0.5"
+                  >
+                    {projetos.length > 1 && (
+                      <button
+                        type="button"
+                        title="Ver todos os projetos na Torre (Alt+0)"
+                        onClick={() => {
+                          setVisao('torre');
+                          setVerTodosProjetos(true);
+                        }}
+                        className={`vitral-focus inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs transition-colors ${
+                          visao === 'torre' && verTodosProjetos
+                            ? 'bg-v-elev text-v-accent border border-v-accent-dim/70 font-medium'
+                            : 'border border-transparent text-v-muted hover:text-v-ivory hover:bg-v-surface/70'
+                        }`}
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                            projetosVivos.some(pv => pv.runningCount > 0) ? 'bg-v-ok v-pulse-dot' : 'bg-v-dim'
+                          }`}
+                        />
+                        <span>Todos</span>
+                      </button>
+                    )}
+
+                    {projetos.slice(0, 4).map((p, idx) => {
+                      const vivo = vivoPorSlug.get(p.slug);
+                      const isAtivo = p.slug === snapshot?.projetoAtivo && !(visao === 'torre' && verTodosProjetos);
+                      const running = vivo?.runningCount ?? 0;
+                      const apr = vivo?.pendentesApr ?? 0;
+                      return (
+                        <button
+                          key={p.slug}
+                          type="button"
+                          title={`${p.nome} (${p.repositorios.length} repo · Alt+${idx + 1})`}
+                          onClick={() => {
+                            if (p.slug === snapshot?.projetoAtivo) {
+                              setVerTodosProjetos(false);
+                              setPopoverAberto(false);
+                            } else {
+                              trocarProjeto(p.slug);
+                            }
+                          }}
+                          className={`vitral-focus inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs transition-colors max-w-[155px] ${
+                            isAtivo
+                              ? 'bg-v-elev text-v-ivory border border-v-accent-dim/70 font-medium'
+                              : 'border border-transparent text-v-muted hover:text-v-ivory hover:bg-v-surface/70'
+                          }`}
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                              running > 0
+                                ? 'bg-v-ok v-pulse-dot'
+                                : apr > 0
+                                  ? 'bg-v-err'
+                                  : isAtivo
+                                    ? 'bg-v-accent'
+                                    : 'bg-v-dim'
+                            }`}
+                          />
+                          <span className="truncate">{p.nome}</span>
+                          {running > 0 && (
+                            <span className="font-mono-vitral text-[10px] px-1 rounded bg-v-ok/15 text-v-ok shrink-0">
+                              {running}
+                            </span>
+                          )}
+                          {apr > 0 && (
+                            <span className="font-mono-vitral text-[10px] px-1 rounded bg-v-crimson/80 text-v-ivory shrink-0">
+                              {apr}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+
+                    {projetos.length > 4 && (
+                      <button
+                        type="button"
+                        title="Mais projetos"
+                        onClick={() => setPopoverAberto(v => !v)}
+                        className="vitral-focus px-2 py-0.5 rounded-md font-mono-vitral text-[11px] text-v-muted hover:text-v-accent hover:bg-v-surface/70"
+                      >
+                        +{projetos.length - 4} ▾
+                      </button>
+                    )}
+                  </div>
+                )}
+
                 <button
                   type="button"
-                  onClick={() => setPopoverAberto(v => !v)}
-                  className="vitral-focus inline-flex items-center gap-2 px-3 py-1 rounded-md border border-v-border hover:border-v-accent-dim bg-v-card text-left max-w-[230px]"
+                  title="Anexar novo projeto"
+                  aria-label="Anexar novo projeto"
+                  onClick={() => setAttachAberto(true)}
+                  className="vitral-focus inline-flex items-center justify-center w-6 h-6 rounded-md border border-v-subtle hover:border-v-accent-dim bg-v-card/75 text-xs text-v-muted hover:text-v-accent"
                 >
-                  <span className="w-2 h-2 rounded-full bg-v-accent shrink-0" />
-                  <span className="text-xs font-semibold text-v-ivory truncate">
-                    {estado?.manifesto.projeto.nome ?? 'Nenhum projeto'}
-                  </span>
-                  {estado && (
-                    <span className="hidden sm:inline font-mono-vitral text-[11px] text-v-dim">
-                      {estado.manifesto.repositorios.length}r
-                    </span>
-                  )}
+                  +
                 </button>
 
                 {popoverAberto && (
-                  <div className="absolute left-0 mt-1.5 w-80 rounded-lg border border-v-accent-dim bg-v-surface shadow-2xl z-50 overflow-hidden">
+                  <div className="absolute left-0 top-full mt-1.5 w-80 rounded-lg border border-v-accent-dim bg-v-surface shadow-2xl z-50 overflow-hidden">
                     <div className="p-2.5 border-b border-v-subtle bg-v-card">
                       <input
                         type="search"
@@ -586,28 +718,38 @@ export function App() {
                     <div className="max-h-60 overflow-y-auto vitral-scroll p-1.5 space-y-1">
                       {projetos
                         .filter(p => p.nome.toLowerCase().includes(buscaProjeto.toLowerCase()))
-                        .map(p => (
-                          <button
-                            key={p.slug}
-                            type="button"
-                            onClick={() => trocarProjeto(p.slug)}
-                            className={`vitral-focus w-full text-left px-2.5 py-2 rounded flex items-center justify-between gap-2 ${
-                              p.slug === snapshot?.projetoAtivo
-                                ? 'bg-v-elev border border-v-accent-dim/70'
-                                : 'hover:bg-v-card border border-transparent'
-                            }`}
-                          >
-                            <div className="min-w-0">
-                              <div className="text-xs font-semibold text-v-ivory truncate">{p.nome}</div>
-                              <div className="font-mono-vitral text-xs text-v-dim truncate">
-                                {p.repositorios.join(', ')}
+                        .map(p => {
+                          const vivo = vivoPorSlug.get(p.slug);
+                          return (
+                            <button
+                              key={p.slug}
+                              type="button"
+                              onClick={() => trocarProjeto(p.slug)}
+                              className={`vitral-focus w-full text-left px-2.5 py-2 rounded flex items-center justify-between gap-2 ${
+                                p.slug === snapshot?.projetoAtivo
+                                  ? 'bg-v-elev border border-v-accent-dim/70'
+                                  : 'hover:bg-v-card border border-transparent'
+                              }`}
+                            >
+                              <div className="min-w-0">
+                                <div className="text-xs font-semibold text-v-ivory truncate">{p.nome}</div>
+                                <div className="font-mono-vitral text-xs text-v-dim truncate">
+                                  {p.repositorios.join(', ')}
+                                </div>
                               </div>
-                            </div>
-                            {p.slug === snapshot?.projetoAtivo && (
-                              <span className="text-xs text-v-accent shrink-0">Ativo</span>
-                            )}
-                          </button>
-                        ))}
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                {(vivo?.runningCount ?? 0) > 0 && (
+                                  <span className="font-mono-vitral text-[10px] text-v-ok">
+                                    {vivo?.runningCount} ON
+                                  </span>
+                                )}
+                                {p.slug === snapshot?.projetoAtivo && (
+                                  <span className="text-xs text-v-accent">Ativo</span>
+                                )}
+                              </div>
+                            </button>
+                          );
+                        })}
                     </div>
                     <div className="p-2 border-t border-v-subtle bg-v-card flex justify-end">
                       <button
@@ -1039,6 +1181,22 @@ export function App() {
               </div>
             </div>
           </section>
+        ) : visao === 'torre' && verTodosProjetos && projetosVivos.length > 0 ? (
+          <TorreTodosView
+            projetosVivos={projetosVivos}
+            projetoAtivoSlug={snapshot?.projetoAtivo ?? null}
+            swarms={swarms}
+            customizacao={customizacao}
+            aoAbrirProjeto={(slug, focarNo) => {
+              if (slug !== snapshot?.projetoAtivo) {
+                trocarProjeto(slug, { focarNo });
+              } else {
+                setVerTodosProjetos(false);
+                if (focarNo) setFocarNoId(focarNo);
+              }
+            }}
+            aoVoltarTorreIndividual={() => setVerTodosProjetos(false)}
+          />
         ) : visao === 'torre' ? (
           <TorreView
             estado={estado}
@@ -1046,6 +1204,8 @@ export function App() {
             customizacao={customizacao}
             aoAlterarCustomizacao={atualizarCustomizacao}
             aoAbrirPerfisEsforco={() => setPerfisEsforcoAberto(true)}
+            totalProjetos={projetos.length}
+            aoVerTodosProjetos={() => setVerTodosProjetos(true)}
             focarNoId={focarNoId}
             aoConsumirFocoNo={() => setFocarNoId(null)}
             aoNavegar={(v, extra) => {

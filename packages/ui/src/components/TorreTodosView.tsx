@@ -1,0 +1,1212 @@
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type WheelEvent as ReactWheelEvent,
+} from 'react';
+import type { ConfigCustomizacao } from '../customizacao';
+import { CARD_W, HUB_W, calcularGeometriaTorre, type ResultadoGeometriaTorre } from '../layout-torre';
+import { formatarTokensCurtos } from '../notificacoes';
+import type { NoEquipe, ProjetoTorreVivo, SwarmEnxame, SwarmWorker } from '../types';
+
+interface Props {
+  projetosVivos: ProjetoTorreVivo[];
+  projetoAtivoSlug: string | null;
+  swarms: SwarmEnxame[];
+  customizacao: ConfigCustomizacao;
+  aoAbrirProjeto: (slug: string, focarNoId?: string) => void;
+  aoVoltarTorreIndividual: () => void;
+}
+
+type FiltroTodos = 'todos' | 'running' | 'alertas';
+type LayoutTodos = 'lado-a-lado' | 'empilhado';
+
+interface ArestaSetor {
+  id: string;
+  d: string;
+  cor: string;
+  op: number;
+  largura: number;
+  conexaoAtiva: boolean;
+  precisaStreamSubtil: boolean;
+}
+
+interface SetorCalculado {
+  projeto: ProjetoTorreVivo;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  headerH: number;
+  geo: ResultadoGeometriaTorre;
+  orq: NoEquipe | undefined;
+  laterais: NoEquipe[];
+  swarmsPorNoId: Map<string, SwarmEnxame>;
+  arestas: ArestaSetor[];
+}
+
+function montarCaminhoSvg(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  forma: ConfigCustomizacao['formaConexao'],
+): string {
+  if (forma === 'reta') return `M ${x1} ${y1} L ${x2} ${y2}`;
+  if (forma === 'ortogonal') {
+    const xm = (x1 + x2) / 2;
+    return `M ${x1} ${y1} L ${xm} ${y1} L ${xm} ${y2} L ${x2} ${y2}`;
+  }
+  const dx = (x2 - x1) * 0.42;
+  return `M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`;
+}
+
+function classeDotWorker(estado: SwarmWorker['estado']): string {
+  if (estado === 'working') return 'bg-v-ok v-pulse-dot';
+  if (estado === 'waiting') return 'bg-v-accent';
+  if (estado === 'stopped') return 'bg-v-dim';
+  return 'bg-v-err';
+}
+
+function formatarHoraCurta(iso?: string): string {
+  if (!iso) return '-';
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return iso.slice(11, 16) || '-';
+  return dt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+}
+
+export function TorreTodosView({
+  projetosVivos,
+  projetoAtivoSlug,
+  swarms,
+  customizacao,
+  aoAbrirProjeto,
+  aoVoltarTorreIndividual,
+}: Props) {
+  const [filtro, setFiltro] = useState<FiltroTodos>('todos');
+  const [layout, setLayout] = useState<LayoutTodos>('lado-a-lado');
+  const [menuFiltroAberto, setMenuFiltroAberto] = useState(false);
+  const [menuLayoutAberto, setMenuLayoutAberto] = useState(false);
+  const [inspetorAberto, setInspetorAberto] = useState(false);
+  const [selecionado, setSelecionado] = useState<{ slug: string; noId: string } | null>(null);
+  const [hoveredKey, setHoveredKey] = useState<string | null>(null);
+  const [zoom, setZoom] = useState(0.55);
+  const [pan, setPan] = useState<{ x: number; y: number }>({ x: 24, y: 56 });
+  const [arrastando, setArrastando] = useState(false);
+  const [paginaVisivel, setPaginaVisivel] = useState<boolean>(
+    typeof document !== 'undefined' ? !document.hidden : true,
+  );
+  const [canvasDim, setCanvasDim] = useState<{ width: number; height: number }>({ width: 1200, height: 700 });
+
+  const canvasRef = useRef<HTMLDivElement | null>(null);
+  const dragRef = useRef<{ ativo: boolean; startX: number; startY: number; origX: number; origY: number }>({
+    ativo: false,
+    startX: 0,
+    startY: 0,
+    origX: 0,
+    origY: 0,
+  });
+  const enquadrouRef = useRef(false);
+
+  const animarConexoes = customizacao.animacoes !== 'minimas';
+  const baseOpacity =
+    customizacao.opacidadeConexao === 'sutil'
+      ? 0.25
+      : customizacao.opacidadeConexao === 'forte'
+        ? 0.85
+        : 0.52;
+
+  const classeFundo =
+    customizacao.fundoEspaco === 'liso'
+      ? 'vitral-space-plain'
+      : customizacao.fundoEspaco === 'grade'
+        ? 'vitral-space-grid'
+        : 'vitral-space-bg';
+
+  const projetosFiltrados = useMemo(
+    () =>
+      projetosVivos.filter(p => {
+        if (filtro === 'running') return p.runningCount > 0;
+        if (filtro === 'alertas') {
+          return (
+            p.pendentesApr > 0 ||
+            p.alertas.length > 0 ||
+            p.nos.some(n => n.estado === 'BLOCKED' || n.syncRegras !== p.ultimaVersaoRegras)
+          );
+        }
+        return true;
+      }),
+    [projetosVivos, filtro],
+  );
+
+  const constelacao = useMemo(() => {
+    const HEADER_H = 62;
+    const GAP_X = 100;
+    const GAP_Y = 88;
+    const PAD_MUNDO = 72;
+
+    const prelim = projetosFiltrados.map(proj => {
+      const orq = proj.nos.find(n => n.tipo === 'orquestrador') ?? proj.nos[0];
+      const times = proj.nos.filter(n => n.tipo === 'time');
+      const nucleos = proj.nos.filter(n => n.tipo === 'nucleo');
+      const laterais = [...times, ...nucleos];
+      const swarmsPorNoId = new Map<string, SwarmEnxame>();
+
+      for (const no of proj.nos) {
+        const sw = swarms.find(
+          s =>
+            (no.swarmId && s.id === no.swarmId) ||
+            (no.conversationId && s.id === no.conversationId) ||
+            (proj.slug === projetoAtivoSlug && s.timeIdVinculado === no.id),
+        );
+        if (sw) swarmsPorNoId.set(no.id, sw);
+      }
+
+      const geo = calcularGeometriaTorre({
+        orq,
+        times,
+        nucleos,
+        laterais,
+        swarmsPorNoId,
+        layoutHub: 'hub-lateral',
+        modoSwarmTorre: 'colmeia',
+        modoCardHub: 'hover-expand',
+        espacamentoHub: 'compacto',
+      });
+
+      const arestas: ArestaSetor[] = [];
+      if (customizacao.estiloConexao !== 'oculta') {
+        for (const no of laterais) {
+          const p = geo.posicoes.get(no.id);
+          if (!p) continue;
+          const d = montarCaminhoSvg(geo.hubPos.x, geo.hubPos.y, p.x, p.y, customizacao.formaConexao);
+          const key = `${proj.slug}:${no.id}`;
+          const hubKey = orq ? `${proj.slug}:${orq.id}` : '';
+          const isRun = no.estado === 'RUNNING';
+          const isSel = selecionado?.slug === proj.slug && selecionado.noId === no.id;
+          const isHov = hoveredKey === key;
+          const desync = no.syncRegras !== proj.ultimaVersaoRegras;
+          const alert = no.estado === 'BLOCKED' || desync;
+          const swNo = swarmsPorNoId.get(no.id);
+          const swNoAtivo = Boolean(swNo && swNo.workers.some(w => w.estado === 'working'));
+          const conexaoAtiva = isRun || swNoAtivo;
+
+          if (
+            customizacao.estiloConexao === 'hover' &&
+            !isHov &&
+            !isSel &&
+            !conexaoAtiva &&
+            hoveredKey !== hubKey
+          ) {
+            continue;
+          }
+
+          const cor = alert
+            ? 'var(--v-err)'
+            : conexaoAtiva
+              ? 'var(--v-ok)'
+              : isSel || isHov
+                ? 'var(--v-gold)'
+                : 'var(--v-border)';
+          const op = isSel || isHov || conexaoAtiva ? Math.min(1, baseOpacity + 0.35) : baseOpacity;
+          const largura = isSel || isHov ? 2.4 : conexaoAtiva ? 2.2 : 1.4;
+          const precisaStreamSubtil = !conexaoAtiva && (isSel || isHov || customizacao.estiloConexao === 'pulso');
+
+          arestas.push({
+            id: no.id,
+            d,
+            cor,
+            op,
+            largura,
+            conexaoAtiva,
+            precisaStreamSubtil,
+          });
+        }
+      }
+
+      return {
+        projeto: proj,
+        w: geo.mundoW,
+        h: geo.mundoH + HEADER_H,
+        headerH: HEADER_H,
+        geo,
+        orq,
+        laterais,
+        swarmsPorNoId,
+        arestas,
+      };
+    });
+
+    const setores: SetorCalculado[] = [];
+    let mundoW = 1280;
+    let mundoH = 820;
+
+    if (prelim.length === 0) {
+      return { setores, mundoW, mundoH };
+    }
+
+    if (layout === 'empilhado' || prelim.length === 1) {
+      const maxW = Math.max(...prelim.map(s => s.w));
+      let yCur = PAD_MUNDO;
+      for (const s of prelim) {
+        const x = PAD_MUNDO + (maxW - s.w) / 2;
+        setores.push({ ...s, x, y: yCur });
+        yCur += s.h + GAP_Y;
+      }
+      mundoW = Math.max(1280, Math.ceil(maxW + PAD_MUNDO * 2));
+      mundoH = Math.max(820, Math.ceil(yCur - GAP_Y + PAD_MUNDO));
+    } else {
+      const cols = 2;
+      const colMaxW = [0, 0];
+      prelim.forEach((s, idx) => {
+        const c = idx % cols;
+        colMaxW[c] = Math.max(colMaxW[c], s.w);
+      });
+      const totalRowW = colMaxW[0] + GAP_X + colMaxW[1];
+      let yCur = PAD_MUNDO;
+      for (let i = 0; i < prelim.length; i += cols) {
+        const s0 = prelim[i];
+        const s1 = prelim[i + 1];
+        const rowH = Math.max(s0.h, s1?.h ?? 0);
+        const x0 = PAD_MUNDO + (colMaxW[0] - s0.w) / 2;
+        setores.push({ ...s0, x: x0, y: yCur + (rowH - s0.h) / 2 });
+        if (s1) {
+          const x1 = PAD_MUNDO + colMaxW[0] + GAP_X + (colMaxW[1] - s1.w) / 2;
+          setores.push({ ...s1, x: x1, y: yCur + (rowH - s1.h) / 2 });
+        }
+        yCur += rowH + GAP_Y;
+      }
+      mundoW = Math.max(1280, Math.ceil(totalRowW + PAD_MUNDO * 2));
+      mundoH = Math.max(820, Math.ceil(yCur - GAP_Y + PAD_MUNDO));
+    }
+
+    return { setores, mundoW, mundoH };
+  }, [
+    projetosFiltrados,
+    swarms,
+    projetoAtivoSlug,
+    layout,
+    customizacao.estiloConexao,
+    customizacao.formaConexao,
+    selecionado,
+    hoveredKey,
+    baseOpacity,
+  ]);
+
+  const { setores, mundoW, mundoH } = constelacao;
+
+  const enquadrarEspaco = useCallback(() => {
+    const el = canvasRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const padX = 48;
+    const padY = 104;
+    const zx = (rect.width - padX) / mundoW;
+    const zy = (rect.height - padY) / mundoH;
+    const z = Math.max(0.22, Math.min(1.05, Math.min(zx, zy)));
+    setZoom(z);
+    setPan({
+      x: (rect.width - mundoW * z) / 2,
+      y: (rect.height - mundoH * z) / 2 + 24,
+    });
+  }, [mundoW, mundoH]);
+
+  const focarPonto = useCallback((xMundo: number, yMundo: number, novoZoom = 0.85) => {
+    const el = canvasRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const z = Math.max(0.22, Math.min(1.8, novoZoom));
+    setZoom(z);
+    setPan({
+      x: rect.width / 2 - xMundo * z,
+      y: rect.height / 2 - yMundo * z,
+    });
+  }, []);
+
+  const focarSetor = useCallback(
+    (s: SetorCalculado) => {
+      const el = canvasRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      const zx = (rect.width - 72) / s.w;
+      const zy = (rect.height - 120) / s.h;
+      const z = Math.max(0.32, Math.min(1.02, Math.min(zx, zy)));
+      focarPonto(s.x + s.w / 2, s.y + s.h / 2, z);
+    },
+    [focarPonto],
+  );
+
+  const ajustarZoomCentro = useCallback((delta: number) => {
+    const el = canvasRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const cx = rect.width / 2;
+    const cy = rect.height / 2;
+    setZoom(currZoom => {
+      const prox = Math.max(0.22, Math.min(1.8, currZoom + delta));
+      const fator = prox / currZoom;
+      setPan(currPan => ({
+        x: cx - (cx - currPan.x) * fator,
+        y: cy - (cy - currPan.y) * fator,
+      }));
+      return prox;
+    });
+  }, []);
+
+  useEffect(() => {
+    const el = canvasRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(entries => {
+      const rect = entries[0]?.contentRect;
+      if (rect && rect.width > 0 && rect.height > 0) {
+        setCanvasDim({ width: rect.width, height: rect.height });
+      }
+      if (!enquadrouRef.current) {
+        enquadrouRef.current = true;
+        enquadrarEspaco();
+      }
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [enquadrarEspaco]);
+
+  useEffect(() => {
+    enquadrarEspaco();
+  }, [layout, filtro, setores.length, enquadrarEspaco]);
+
+  useEffect(() => {
+    const onVis = () => setPaginaVisivel(!document.hidden);
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMenuFiltroAberto(false);
+        setMenuLayoutAberto(false);
+        return;
+      }
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === '0' && !e.altKey) enquadrarEspaco();
+      else if (e.key === '+' || e.key === '=') ajustarZoomCentro(0.1);
+      else if (e.key === '-') ajustarZoomCentro(-0.1);
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      if (!(e.target as HTMLElement | null)?.closest('[data-torre-popover="true"]')) {
+        setMenuFiltroAberto(false);
+        setMenuLayoutAberto(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [enquadrarEspaco, ajustarZoomCentro]);
+
+  function aoRodaMouse(e: ReactWheelEvent<HTMLDivElement>) {
+    e.preventDefault();
+    const el = canvasRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const mouseX = e.clientX - rect.left;
+    const mouseY = e.clientY - rect.top;
+    const delta = e.deltaY < 0 ? 0.09 : -0.09;
+    const prox = Math.max(0.22, Math.min(1.8, zoom + delta));
+    const fator = prox / zoom;
+    setPan({
+      x: mouseX - (mouseX - pan.x) * fator,
+      y: mouseY - (mouseY - pan.y) * fator,
+    });
+    setZoom(prox);
+  }
+
+  function iniciarArrasto(e: ReactPointerEvent<HTMLDivElement>) {
+    if ((e.target as HTMLElement).closest('button, [data-vitral-node="true"], [data-torre-popover="true"]')) return;
+    dragRef.current = {
+      ativo: true,
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: pan.x,
+      origY: pan.y,
+    };
+    setArrastando(true);
+    e.currentTarget.setPointerCapture(e.pointerId);
+  }
+
+  function moverArrasto(e: ReactPointerEvent<HTMLDivElement>) {
+    if (!dragRef.current.ativo) return;
+    setPan({
+      x: dragRef.current.origX + (e.clientX - dragRef.current.startX),
+      y: dragRef.current.origY + (e.clientY - dragRef.current.startY),
+    });
+  }
+
+  function encerrarArrasto(e: ReactPointerEvent<HTMLDivElement>) {
+    if (!dragRef.current.ativo) return;
+    dragRef.current.ativo = false;
+    setArrastando(false);
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+    }
+  }
+
+  const totalNos = projetosVivos.reduce((acc, p) => acc + p.nos.length, 0);
+  const totalRunning = projetosVivos.reduce((acc, p) => acc + p.runningCount, 0);
+  const totalOrdens = projetosVivos.reduce((acc, p) => acc + p.ordensAtivas, 0);
+  const totalApr = projetosVivos.reduce((acc, p) => acc + p.pendentesApr, 0);
+  const ativoProjetoObj = projetosVivos.find(p => p.slug === projetoAtivoSlug);
+
+  const selecionadoProj = selecionado ? projetosVivos.find(p => p.slug === selecionado.slug) ?? null : null;
+  const selecionadoNo = selecionadoProj ? selecionadoProj.nos.find(n => n.id === selecionado?.noId) ?? null : null;
+  const selecionadoSwarm =
+    selecionadoProj && selecionadoNo
+      ? swarms.find(
+          s =>
+            (selecionadoNo.swarmId && s.id === selecionadoNo.swarmId) ||
+            (selecionadoNo.conversationId && s.id === selecionadoNo.conversationId) ||
+            (selecionadoProj.slug === projetoAtivoSlug && s.timeIdVinculado === selecionadoNo.id),
+        )
+      : undefined;
+
+  const miniW = 168;
+  const miniH = Math.round((mundoH / mundoW) * miniW);
+  const viewX = Math.max(0, Math.min(mundoW, -pan.x / zoom));
+  const viewY = Math.max(0, Math.min(mundoH, -pan.y / zoom));
+  const viewW = Math.min(mundoW, canvasDim.width / zoom);
+  const viewH = Math.min(mundoH, canvasDim.height / zoom);
+
+  return (
+    <section className="h-full w-full flex overflow-hidden relative">
+      <div
+        ref={canvasRef}
+        onWheel={aoRodaMouse}
+        onPointerDown={iniciarArrasto}
+        onPointerMove={moverArrasto}
+        onPointerUp={encerrarArrasto}
+        onPointerCancel={encerrarArrasto}
+        className={`flex-1 min-w-0 h-full relative overflow-hidden ${classeFundo} select-none ${
+          arrastando ? 'cursor-grabbing' : 'cursor-grab'
+        } ${!paginaVisivel || arrastando ? 'v-anim-paused' : ''}`}
+      >
+        <div className="absolute top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+          <div className="flex flex-wrap items-center gap-1.5 pointer-events-auto">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-v-subtle bg-v-surface/90 backdrop-blur text-[11px] shadow-lg">
+              <span className={`w-1.5 h-1.5 rounded-full ${totalRunning > 0 ? 'bg-v-ok v-pulse-dot' : 'bg-v-accent'}`} />
+              <span className="font-mono-vitral text-v-accent">{totalRunning}/{totalNos}</span>
+              <span className="text-v-muted">ativos</span>
+              <span className="text-v-dim">·</span>
+              <span className="font-mono-vitral text-v-ivory">{projetosVivos.length}</span>
+              <span className="text-v-muted">projetos</span>
+              <span className="text-v-dim">·</span>
+              <span className="font-mono-vitral text-v-ivory">{totalOrdens}</span>
+              <span className="text-v-muted">ORD</span>
+              <span className="text-v-dim">·</span>
+              <span className={`font-mono-vitral ${totalApr > 0 ? 'text-v-err' : 'text-v-dim'}`}>
+                {totalApr} APR
+              </span>
+            </div>
+
+            {setores.map(s => (
+              <button
+                key={`jump-${s.projeto.slug}`}
+                type="button"
+                title={`Focar setor ${s.projeto.nome}`}
+                onClick={() => focarSetor(s)}
+                className={`vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border backdrop-blur text-[11px] shadow-lg transition-colors ${
+                  s.projeto.slug === projetoAtivoSlug
+                    ? 'border-v-accent-dim bg-v-elev/90 text-v-accent'
+                    : 'border-v-subtle bg-v-surface/85 text-v-muted hover:text-v-ivory hover:border-v-border'
+                }`}
+              >
+                <span
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    s.projeto.runningCount > 0
+                      ? 'bg-v-ok v-pulse-dot'
+                      : s.projeto.pendentesApr > 0
+                        ? 'bg-v-err'
+                        : 'bg-v-accent'
+                  }`}
+                />
+                <span>{s.projeto.nome}</span>
+                {s.projeto.runningCount > 0 && (
+                  <span className="font-mono-vitral text-[10px] text-v-ok">{s.projeto.runningCount}</span>
+                )}
+              </button>
+            ))}
+          </div>
+
+          <div data-torre-popover="true" className="relative flex items-center gap-1.5 pointer-events-auto">
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuFiltroAberto(v => !v);
+                  setMenuLayoutAberto(false);
+                }}
+                className={`vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border backdrop-blur text-[11px] shadow-lg ${
+                  filtro !== 'todos'
+                    ? 'border-v-accent-dim bg-v-elev text-v-accent'
+                    : 'border-v-subtle bg-v-surface/88 text-v-muted hover:text-v-ivory'
+                }`}
+              >
+                <span>
+                  {filtro === 'todos' ? 'Filtro' : filtro === 'running' ? 'Filtro: Só RUNNING' : 'Filtro: Alertas/APR'}
+                </span>
+                <span className="text-[9px] text-v-dim">▾</span>
+              </button>
+              {menuFiltroAberto && (
+                <div className="v-fade-slide absolute right-0 mt-1.5 w-44 rounded-lg border border-v-accent-dim bg-v-surface/98 shadow-2xl p-1 z-30 text-xs">
+                  {(
+                    [
+                      ['todos', 'Todos os projetos'],
+                      ['running', 'Só com RUNNING'],
+                      ['alertas', 'Com Alertas / APR'],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => {
+                        setFiltro(id);
+                        setMenuFiltroAberto(false);
+                      }}
+                      className={`vitral-focus w-full text-left px-2.5 py-1.5 rounded flex items-center justify-between ${
+                        filtro === id ? 'bg-v-elev text-v-accent font-medium' : 'text-v-muted hover:bg-v-card'
+                      }`}
+                    >
+                      <span>{label}</span>
+                      {filtro === id && <span className="text-[10px]">●</span>}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuLayoutAberto(v => !v);
+                  setMenuFiltroAberto(false);
+                }}
+                className="vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-v-subtle bg-v-surface/88 text-v-muted hover:text-v-ivory backdrop-blur text-[11px] shadow-lg"
+              >
+                <span>{layout === 'lado-a-lado' ? 'Lado a Lado' : 'Empilhado'}</span>
+                <span className="text-[9px] text-v-dim">▾</span>
+              </button>
+              {menuLayoutAberto && (
+                <div className="v-fade-slide absolute right-0 mt-1.5 w-40 rounded-lg border border-v-accent-dim bg-v-surface/98 shadow-2xl p-1 z-30 text-xs">
+                  {(
+                    [
+                      ['lado-a-lado', 'Lado a Lado'],
+                      ['empilhado', 'Empilhado'],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => {
+                        setLayout(id);
+                        setMenuLayoutAberto(false);
+                      }}
+                      className={`vitral-focus w-full text-left px-2.5 py-1.5 rounded flex items-center justify-between ${
+                        layout === id ? 'bg-v-elev text-v-accent font-medium' : 'text-v-muted hover:bg-v-card'
+                      }`}
+                    >
+                      <span>{label}</span>
+                      {layout === id && <span className="text-[10px]">●</span>}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={aoVoltarTorreIndividual}
+              className="vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-v-accent-dim/70 bg-v-elev/90 text-[11px] text-v-accent hover:border-v-accent backdrop-blur shadow-lg"
+            >
+              <span>Focar {ativoProjetoObj?.nome ?? 'projeto'}</span>
+            </button>
+          </div>
+        </div>
+
+        <div
+          style={{
+            width: `${mundoW}px`,
+            height: `${mundoH}px`,
+            transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
+            transformOrigin: '0 0',
+          }}
+          className="absolute top-0 left-0 will-change-transform"
+        >
+          {setores.length === 0 ? (
+            <div className="absolute inset-0 flex items-center justify-center">
+              <div className="px-6 py-4 rounded-xl border border-v-subtle bg-v-surface/90 text-xs text-v-muted">
+                Nenhum projeto corresponde ao filtro selecionado.
+              </div>
+            </div>
+          ) : (
+            setores.map(s => {
+              const { projeto, geo, orq, laterais, swarmsPorNoId, arestas, headerH } = s;
+              const ehAtivo = projeto.slug === projetoAtivoSlug;
+              const temStream =
+                animarConexoes && arestas.some(a => a.conexaoAtiva || a.precisaStreamSubtil);
+              const temOrbs = animarConexoes && arestas.some(a => a.conexaoAtiva);
+
+              return (
+                <div
+                  key={`setor-${projeto.slug}`}
+                  style={{
+                    left: `${s.x}px`,
+                    top: `${s.y}px`,
+                    width: `${s.w}px`,
+                    height: `${s.h}px`,
+                  }}
+                  className={`absolute rounded-2xl border overflow-hidden shadow-2xl transition-colors ${
+                    projeto.runningCount > 0
+                      ? 'border-v-ok/70 bg-v-bg/70'
+                      : projeto.pendentesApr > 0
+                        ? 'border-v-crimson bg-v-bg/70'
+                        : ehAtivo
+                          ? 'border-v-accent-dim bg-v-bg/70'
+                          : 'border-v-subtle bg-v-bg/55'
+                  }`}
+                >
+                  <div
+                    data-vitral-node="true"
+                    onDoubleClick={() => focarSetor(s)}
+                    style={{ height: `${headerH}px` }}
+                    className="px-5 border-b border-v-subtle bg-v-surface/85 flex items-center justify-between gap-3"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                          projeto.runningCount > 0
+                            ? 'bg-v-ok v-pulse-dot'
+                            : projeto.pendentesApr > 0
+                              ? 'bg-v-err'
+                              : 'bg-v-accent'
+                        }`}
+                      />
+                      <span className="font-serif-vitral text-base text-v-accent tracking-wider truncate">
+                        {projeto.nome}
+                      </span>
+                      {ehAtivo && (
+                        <span className="font-mono-vitral text-[10px] px-1.5 py-0.5 rounded bg-v-elev border border-v-accent-dim/60 text-v-accent shrink-0">
+                          ATIVO
+                        </span>
+                      )}
+                      <div className="hidden sm:flex items-center gap-1 min-w-0">
+                        {projeto.stacks.slice(0, 3).map(st => (
+                          <span
+                            key={st}
+                            className="font-mono-vitral text-[10px] px-1.5 py-0.5 rounded border border-v-subtle bg-v-card text-v-dim"
+                          >
+                            {st}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-3 shrink-0 text-xs">
+                      <span className="font-mono-vitral text-[11px] text-v-muted">
+                        <span className={projeto.runningCount > 0 ? 'text-v-ok' : 'text-v-ivory'}>
+                          {projeto.runningCount}/{projeto.nos.length}
+                        </span>{' '}
+                        ativos · {projeto.ordensAtivas} ORD ·{' '}
+                        <span className={projeto.pendentesApr > 0 ? 'text-v-err' : 'text-v-dim'}>
+                          {projeto.pendentesApr} APR
+                        </span>{' '}
+                        · {projeto.ultimaVersaoRegras}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => aoAbrirProjeto(projeto.slug)}
+                        className="vitral-focus px-2.5 py-1 rounded border border-v-accent-dim bg-v-elev hover:border-v-accent text-[11px] text-v-accent font-medium"
+                      >
+                        Abrir projeto →
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="relative" style={{ width: `${geo.mundoW}px`, height: `${geo.mundoH}px` }}>
+                    <svg
+                      width={geo.mundoW}
+                      height={geo.mundoH}
+                      viewBox={`0 0 ${geo.mundoW} ${geo.mundoH}`}
+                      className="absolute inset-0 pointer-events-none"
+                    >
+                      <text x={geo.hubTextoX.esq} y={36} textAnchor="middle" fill="var(--v-dim)" fontSize="12" letterSpacing="2">
+                        TIMES ({projeto.nos.filter(n => n.tipo === 'time').length})
+                      </text>
+                      <text x={geo.hubTextoX.hub} y={36} textAnchor="middle" fill="var(--v-gold)" fontSize="13" letterSpacing="2.5">
+                        HUB CENTRAL
+                      </text>
+                      {projeto.nos.some(n => n.tipo === 'nucleo') && (
+                        <text x={geo.hubTextoX.dir} y={36} textAnchor="middle" fill="var(--v-dim)" fontSize="12" letterSpacing="2">
+                          NÚCLEOS ({projeto.nos.filter(n => n.tipo === 'nucleo').length})
+                        </text>
+                      )}
+
+                      {arestas.map(a => (
+                        <g key={`base-${projeto.slug}-${a.id}`}>
+                          {a.conexaoAtiva && (
+                            <path
+                              d={a.d}
+                              fill="none"
+                              stroke={a.cor}
+                              strokeWidth={a.largura + 5}
+                              strokeOpacity={0.14}
+                              strokeLinecap="round"
+                            />
+                          )}
+                          <path
+                            d={a.d}
+                            fill="none"
+                            stroke={a.cor}
+                            strokeWidth={a.largura}
+                            strokeOpacity={animarConexoes && a.conexaoAtiva ? Math.max(0.28, a.op * 0.45) : a.op}
+                          />
+                        </g>
+                      ))}
+                    </svg>
+
+                    {temStream && (
+                      <svg
+                        width={geo.mundoW}
+                        height={geo.mundoH}
+                        viewBox={`0 0 ${geo.mundoW} ${geo.mundoH}`}
+                        shapeRendering="optimizeSpeed"
+                        style={{ contain: 'strict' }}
+                        className="absolute inset-0 pointer-events-none"
+                      >
+                        {arestas.map(a =>
+                          a.conexaoAtiva ? (
+                            <path
+                              key={`flow-${projeto.slug}-${a.id}`}
+                              d={a.d}
+                              fill="none"
+                              stroke={a.cor}
+                              strokeWidth={a.largura + 0.9}
+                              strokeOpacity={0.96}
+                              className="v-edge-stream"
+                            />
+                          ) : a.precisaStreamSubtil ? (
+                            <path
+                              key={`sub-${projeto.slug}-${a.id}`}
+                              d={a.d}
+                              fill="none"
+                              stroke={a.cor}
+                              strokeWidth={a.largura + 0.5}
+                              strokeOpacity={0.62}
+                              className="v-edge-stream-subtle"
+                            />
+                          ) : null,
+                        )}
+                      </svg>
+                    )}
+
+                    {temOrbs && (
+                      <div className="absolute inset-0 pointer-events-none" style={{ contain: 'layout style paint' }}>
+                        {arestas.map(a =>
+                          a.conexaoAtiva ? (
+                            <span
+                              key={`orb-${projeto.slug}-${a.id}`}
+                              className="v-edge-orb"
+                              style={{
+                                offsetPath: `path("${a.d}")`,
+                                backgroundColor: '#ffffff',
+                                border: `1.5px solid ${a.cor}`,
+                                boxShadow: `0 0 8px 2px ${a.cor}`,
+                              }}
+                            />
+                          ) : null,
+                        )}
+                      </div>
+                    )}
+
+                    {orq &&
+                      (() => {
+                        const p = geo.posicoes.get(orq.id) ?? geo.hubPos;
+                        const key = `${projeto.slug}:${orq.id}`;
+                        const isRun = orq.estado === 'RUNNING';
+                        const isSel = selecionado?.slug === projeto.slug && selecionado.noId === orq.id;
+                        const expandido = hoveredKey === key || isSel;
+                        const swHub = swarmsPorNoId.get(orq.id);
+                        return (
+                          <div
+                            key={key}
+                            data-vitral-node="true"
+                            role="button"
+                            tabIndex={0}
+                            onClick={() => {
+                              setSelecionado({ slug: projeto.slug, noId: orq.id });
+                              setInspetorAberto(true);
+                            }}
+                            onMouseEnter={() => setHoveredKey(key)}
+                            onMouseLeave={() => setHoveredKey(null)}
+                            onKeyDown={e => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                setSelecionado({ slug: projeto.slug, noId: orq.id });
+                                setInspetorAberto(true);
+                              }
+                            }}
+                            style={{
+                              width: `${HUB_W}px`,
+                              left: `${p.x}px`,
+                              top: `${p.y}px`,
+                              transform: 'translate(-50%, -50%)',
+                            }}
+                            className={`vitral-focus absolute rounded-xl border-2 p-4 cursor-pointer transition-all shadow-xl ${
+                              hoveredKey === key || isSel
+                                ? 'bg-v-elev border-v-accent z-30'
+                                : isRun
+                                  ? 'bg-v-card/95 border-v-ok z-10'
+                                  : 'bg-v-card/95 border-v-accent-dim z-10'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2 pb-2 border-b border-v-subtle">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${isRun ? 'bg-v-ok v-pulse-dot' : 'bg-v-accent'}`} />
+                                <span className="font-serif-vitral text-sm text-v-accent tracking-wider truncate">
+                                  {orq.nome}
+                                </span>
+                              </div>
+                              <span
+                                className={`font-mono-vitral text-[11px] px-2 py-0.5 rounded-full border ${
+                                  isRun ? 'text-v-ok border-v-ok/50 bg-v-ok/10' : 'text-v-accent border-v-accent-dim bg-v-surface'
+                                }`}
+                              >
+                                {orq.estado}
+                              </span>
+                            </div>
+                            <div className="mt-2 flex items-center justify-between gap-2 font-mono-vitral text-[11px] text-v-muted">
+                              <span className="truncate">{orq.modelo}</span>
+                              {expandido && (
+                                <span className="text-v-dim shrink-0">
+                                  {orq.syncRegras} · {formatarHoraCurta(orq.ultimaAtividade)}
+                                </span>
+                              )}
+                            </div>
+                            {swHub && (
+                              <div className="mt-2 pt-1.5 border-t border-v-subtle flex items-center justify-between gap-2">
+                                <span className="font-mono-vitral text-[10px] text-v-dim">
+                                  Swarm {swHub.workers.filter(w => w.estado === 'working').length}/
+                                  {swHub.workers.filter(w => w.estado !== 'killed').length}
+                                </span>
+                                <div className="flex items-center gap-1">
+                                  {swHub.workers
+                                    .filter(w => w.estado !== 'killed')
+                                    .map(w => (
+                                      <span
+                                        key={w.id}
+                                        title={`@${w.id} · ${w.estado}`}
+                                        className={`w-1.5 h-1.5 rounded-full ${classeDotWorker(w.estado)}`}
+                                      />
+                                    ))}
+                                </div>
+                              </div>
+                            )}
+                            <div className={`v-expand-grid ${expandido ? 'v-expand-grid-open' : ''}`}>
+                              <div className="overflow-hidden">
+                                <p className="mt-2 text-xs text-v-soft line-clamp-2">
+                                  {orq.atividadeAtual || orq.resumo || 'Em standby'}
+                                </p>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })()}
+
+                    {laterais.map(no => {
+                      const p = geo.posicoes.get(no.id);
+                      if (!p) return null;
+                      const key = `${projeto.slug}:${no.id}`;
+                      const isRun = no.estado === 'RUNNING';
+                      const isSel = selecionado?.slug === projeto.slug && selecionado.noId === no.id;
+                      const desync = no.syncRegras !== projeto.ultimaVersaoRegras;
+                      const hasAlert = no.estado === 'BLOCKED' || desync;
+                      const expandido = hoveredKey === key || isSel;
+                      const sw = swarmsPorNoId.get(no.id);
+                      const vivos = sw ? sw.workers.filter(w => w.estado !== 'killed') : [];
+                      const swW = vivos.filter(w => w.estado === 'working').length;
+
+                      return (
+                        <div
+                          key={key}
+                          data-vitral-node="true"
+                          role="button"
+                          tabIndex={0}
+                          onClick={() => {
+                            setSelecionado({ slug: projeto.slug, noId: no.id });
+                            setInspetorAberto(true);
+                          }}
+                          onMouseEnter={() => setHoveredKey(key)}
+                          onMouseLeave={() => setHoveredKey(null)}
+                          onKeyDown={e => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              setSelecionado({ slug: projeto.slug, noId: no.id });
+                              setInspetorAberto(true);
+                            }
+                          }}
+                          style={{
+                            width: `${CARD_W}px`,
+                            left: `${p.x}px`,
+                            top: `${p.y}px`,
+                            transform: 'translate(-50%, -50%)',
+                          }}
+                          className={`vitral-focus absolute rounded-lg border p-3 cursor-pointer transition-all shadow-lg ${
+                            hoveredKey === key || isSel
+                              ? 'bg-v-elev border-v-accent z-30'
+                              : hasAlert
+                                ? 'bg-v-card/95 border-v-crimson z-10'
+                                : isRun
+                                  ? 'bg-v-card/95 border-v-ok/80 z-10'
+                                  : 'bg-v-card/95 border-v-subtle z-10'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span
+                                className={`w-2 h-2 rounded-full shrink-0 ${
+                                  isRun ? 'bg-v-ok v-pulse-dot' : hasAlert ? 'bg-v-err' : 'bg-v-accent'
+                                }`}
+                              />
+                              <span className="font-semibold text-xs text-v-ivory truncate">{no.nome}</span>
+                            </div>
+                            <span className={`font-mono-vitral text-[10px] ${isRun ? 'text-v-ok' : hasAlert ? 'text-v-err' : 'text-v-dim'}`}>
+                              {no.estado}
+                            </span>
+                          </div>
+                          <div className="mt-1.5 flex items-center justify-between gap-2 font-mono-vitral text-[11px] text-v-muted">
+                            <span className="truncate">{no.modelo}</span>
+                            <div className="flex items-center gap-1 shrink-0">
+                              {no.ordemAtual && (
+                                <span className="px-1.5 py-0.5 rounded bg-v-bg border border-v-border text-v-accent text-[10px]">
+                                  {no.ordemAtual}
+                                </span>
+                              )}
+                              {(desync || expandido) && (
+                                <span className={desync ? 'text-v-err' : 'text-v-ok'}>{no.syncRegras}</span>
+                              )}
+                            </div>
+                          </div>
+                          {sw && (
+                            <div className="mt-2 pt-1.5 border-t border-v-subtle flex items-center justify-between gap-2">
+                              <span className="font-mono-vitral text-[10px] text-v-dim">
+                                SW {swW}/{vivos.length}
+                              </span>
+                              <div className="flex items-center gap-1">
+                                {vivos.map(w => (
+                                  <span
+                                    key={w.id}
+                                    title={`@${w.id} · ${w.estado}`}
+                                    className={`w-1.5 h-1.5 rounded-full ${classeDotWorker(w.estado)}`}
+                                  />
+                                ))}
+                              </div>
+                            </div>
+                          )}
+                          <div className={`v-expand-grid ${expandido ? 'v-expand-grid-open' : ''}`}>
+                            <div className="overflow-hidden">
+                              <p className="mt-2 text-[11px] text-v-soft line-clamp-2">
+                                {no.atividadeAtual || no.resumo || no.faseAtual || 'Ocioso'}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        <div className="absolute bottom-3 left-3 z-20 inline-flex items-center gap-1 bg-v-surface/88 backdrop-blur border border-v-subtle rounded-lg p-1 shadow-xl text-[11px]">
+          <button
+            type="button"
+            title="Diminuir zoom (-)"
+            onClick={() => ajustarZoomCentro(-0.1)}
+            className="vitral-focus px-2 py-0.5 rounded hover:bg-v-card text-v-muted hover:text-v-ivory"
+          >
+            −
+          </button>
+          <button
+            type="button"
+            title="Enquadrar todos os projetos (0)"
+            onClick={enquadrarEspaco}
+            className="vitral-focus font-mono-vitral px-1.5 py-0.5 rounded hover:bg-v-card text-v-accent"
+          >
+            {Math.round(zoom * 100)}%
+          </button>
+          <button
+            type="button"
+            title="Aumentar zoom (+)"
+            onClick={() => ajustarZoomCentro(0.1)}
+            className="vitral-focus px-2 py-0.5 rounded hover:bg-v-card text-v-muted hover:text-v-ivory"
+          >
+            +
+          </button>
+          <span className="w-px h-3.5 bg-v-subtle mx-0.5" />
+          <button
+            type="button"
+            onClick={() => setInspetorAberto(v => !v)}
+            className={`vitral-focus px-2 py-0.5 rounded ${
+              inspetorAberto ? 'bg-v-elev text-v-accent font-medium' : 'text-v-muted hover:text-v-ivory hover:bg-v-card'
+            }`}
+          >
+            Inspetor
+          </button>
+        </div>
+
+        {customizacao.mostrarMinimapa && (viewW < mundoW * 0.94 || viewH < mundoH * 0.94) && (
+          <div
+            data-vitral-node="true"
+            style={{ width: `${miniW}px`, height: `${miniH}px` }}
+            onPointerDown={e => {
+              e.stopPropagation();
+              const rect = e.currentTarget.getBoundingClientRect();
+              const rx = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+              const ry = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
+              focarPonto(rx * mundoW, ry * mundoH, zoom);
+            }}
+            className="hidden sm:block absolute bottom-3 right-3 z-20 rounded-lg border border-v-accent-dim/60 bg-v-surface/90 backdrop-blur shadow-2xl overflow-hidden cursor-crosshair"
+          >
+            <svg width={miniW} height={miniH} viewBox={`0 0 ${mundoW} ${mundoH}`} className="block">
+              <rect
+                x={viewX}
+                y={viewY}
+                width={viewW}
+                height={viewH}
+                fill="var(--v-gold)"
+                fillOpacity={0.12}
+                stroke="var(--v-gold)"
+                strokeWidth={20}
+              />
+              {setores.map(s => (
+                <rect
+                  key={`mm-${s.projeto.slug}`}
+                  x={s.x}
+                  y={s.y}
+                  width={s.w}
+                  height={s.h}
+                  rx={24}
+                  fill="none"
+                  stroke={
+                    s.projeto.runningCount > 0
+                      ? 'var(--v-ok)'
+                      : s.projeto.slug === projetoAtivoSlug
+                        ? 'var(--v-gold)'
+                        : 'var(--v-border)'
+                  }
+                  strokeWidth={18}
+                />
+              ))}
+            </svg>
+          </div>
+        )}
+      </div>
+
+      {selecionadoProj && selecionadoNo && inspetorAberto && (
+        <aside className="v-drawer-in w-full sm:w-[370px] shrink-0 h-full overflow-y-auto vitral-scroll border-l border-v-accent-dim/70 bg-v-surface/98 p-4 space-y-4 z-30 absolute sm:static right-0 top-0 bottom-0">
+          <div className="flex items-start justify-between gap-2 pb-3 border-b border-v-subtle">
+            <div className="min-w-0">
+              <div className="font-mono-vitral text-[11px] text-v-dim">
+                {selecionadoProj.nome} · {selecionadoNo.tipo}
+              </div>
+              <h3 className="font-serif-vitral text-lg text-v-accent truncate">{selecionadoNo.nome}</h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => setInspetorAberto(false)}
+              className="vitral-focus px-2 py-1 rounded border border-v-border text-xs text-v-muted hover:text-v-ivory"
+            >
+              ×
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 text-xs">
+            <div className="p-2.5 rounded border border-v-subtle bg-v-card">
+              <div className="text-[10px] uppercase text-v-dim">Estado</div>
+              <div className={`font-mono-vitral mt-0.5 ${selecionadoNo.estado === 'RUNNING' ? 'text-v-ok' : 'text-v-ivory'}`}>
+                {selecionadoNo.estado}
+              </div>
+            </div>
+            <div className="p-2.5 rounded border border-v-subtle bg-v-card">
+              <div className="text-[10px] uppercase text-v-dim">Modelo</div>
+              <div className="font-mono-vitral mt-0.5 text-v-ivory truncate">{selecionadoNo.modelo}</div>
+            </div>
+          </div>
+
+          {selecionadoNo.divergenciaModelo && selecionadoNo.modeloDetectado && (
+            <div className="p-2.5 rounded border border-v-crimson bg-v-blood/50 text-xs text-v-err">
+              Último turno real rodou em <span className="font-mono-vitral">{selecionadoNo.modeloDetectado}</span>.
+            </div>
+          )}
+
+          <div className="p-3 rounded border border-v-subtle bg-v-card space-y-1 text-xs">
+            <div className="text-[10px] uppercase text-v-dim">Atividade atual</div>
+            <p className="text-v-soft leading-relaxed">
+              {selecionadoNo.atividadeAtual || selecionadoNo.resumo || 'Em standby'}
+            </p>
+          </div>
+
+          {selecionadoNo.tokens && (
+            <div className="p-3 rounded border border-v-subtle bg-v-card flex items-center justify-between text-xs font-mono-vitral">
+              <span className="text-v-accent">
+                Hoje: {formatarTokensCurtos(selecionadoNo.tokens.entradaHoje)} in /{' '}
+                {formatarTokensCurtos(selecionadoNo.tokens.saidaHoje)} out
+              </span>
+              <span className="text-v-ok">{selecionadoNo.tokens.taxaCachePct}% cache</span>
+            </div>
+          )}
+
+          {selecionadoSwarm && (
+            <div className="p-3 rounded border border-v-subtle bg-v-card space-y-2 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="font-serif-vitral text-v-accent truncate">{selecionadoSwarm.titulo}</span>
+                <span className="font-mono-vitral text-[11px] text-v-dim">
+                  {selecionadoSwarm.workers.filter(w => w.estado === 'working').length}/
+                  {selecionadoSwarm.workers.filter(w => w.estado !== 'killed').length}
+                </span>
+              </div>
+              <div className="space-y-1">
+                {selecionadoSwarm.workers
+                  .filter(w => w.estado !== 'killed')
+                  .map(w => (
+                    <div key={w.id} className="flex items-center justify-between gap-2 font-mono-vitral text-[11px]">
+                      <span className="flex items-center gap-1.5 text-v-ivory truncate">
+                        <span className={`w-1.5 h-1.5 rounded-full ${classeDotWorker(w.estado)}`} />
+                        @{w.id}
+                      </span>
+                      <span className="text-v-dim shrink-0">{w.modeloCurto || w.modelo}</span>
+                    </div>
+                  ))}
+              </div>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => aoAbrirProjeto(selecionadoProj.slug, selecionadoNo.id)}
+            className="vitral-focus w-full py-2 px-3 rounded-lg border border-v-accent-dim bg-v-elev hover:border-v-accent text-xs font-medium text-v-accent"
+          >
+            Abrir no projeto {selecionadoProj.nome} →
+          </button>
+        </aside>
+      )}
+    </section>
+  );
+}

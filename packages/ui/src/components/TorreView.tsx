@@ -34,6 +34,8 @@ interface Props {
   customizacao: ConfigCustomizacao;
   aoAlterarCustomizacao: (parcial: Partial<ConfigCustomizacao>) => void;
   aoAbrirPerfisEsforco: () => void;
+  totalProjetos?: number;
+  aoVerTodosProjetos?: () => void;
   focarNoId?: string | null;
   aoConsumirFocoNo?: () => void;
   aoNavegar: (visao: VisaoAtiva, extra?: { swarmId?: string }) => void;
@@ -175,6 +177,8 @@ export function TorreView({
   customizacao,
   aoAlterarCustomizacao,
   aoAbrirPerfisEsforco,
+  totalProjetos = 1,
+  aoVerTodosProjetos,
   focarNoId,
   aoConsumirFocoNo,
   aoNavegar,
@@ -807,6 +811,17 @@ export function TorreView({
                 </span>
               )}
             </button>
+
+            {totalProjetos > 1 && aoVerTodosProjetos && (
+              <button
+                type="button"
+                title="Ver todos os projetos na Torre Espacial (Alt+0)"
+                onClick={aoVerTodosProjetos}
+                className="vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-v-subtle hover:border-v-accent-dim bg-v-surface/88 backdrop-blur text-[11px] text-v-muted hover:text-v-accent shadow-lg transition-colors"
+              >
+                <span>Todos ({totalProjetos})</span>
+              </button>
+            )}
 
             {estado.alertas.length > 0 && (
               <div className="px-2.5 py-1 rounded-full border border-v-crimson bg-v-blood/80 backdrop-blur text-[11px] text-v-ivory font-mono-vitral">
