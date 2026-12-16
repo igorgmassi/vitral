@@ -13,6 +13,7 @@ export interface EntradaGeometriaTorre {
   orq: NoEquipe | undefined;
   times: NoEquipe[];
   nucleos: NoEquipe[];
+  temporarios?: NoEquipe[];
   laterais: NoEquipe[];
   swarmsPorNoId: Map<string, SwarmEnxame>;
   layoutHub: ConfigCustomizacao['layoutHub'];
@@ -35,6 +36,7 @@ export interface ResultadoGeometriaTorre {
   posicoes: Map<string, { x: number; y: number }>;
   workersPosPorNoId: Map<string, Map<string, { x: number; y: number }>>;
   hubTextoX: { esq: number; hub: number; dir: number };
+  tempTextoPos?: { x: number; y: number } | null;
   alturasEstimadas: Map<string, number>;
 }
 
@@ -188,6 +190,7 @@ export function calcularGeometriaTorre(entrada: EntradaGeometriaTorre): Resultad
     orq,
     times,
     nucleos,
+    temporarios = [],
     laterais,
     swarmsPorNoId,
     layoutHub,
@@ -214,6 +217,27 @@ export function calcularGeometriaTorre(entrada: EntradaGeometriaTorre): Resultad
   let hubY = 480;
   let xTimes = 260;
   let xNucleos = 1260;
+  let tempTextoPos: { x: number; y: number } | null = null;
+
+  const posicionarFaixaTemporarias = (yInicio: number, centroX: number): { x: number; y: number } | null => {
+    if (temporarios.length === 0) return null;
+    const cols = Math.min(3, temporarios.length);
+    const colW = CARD_W + gap + (modoSwarmTorre === 'satelites' || modoSwarmTorre === 'arvore' ? 90 : 0);
+    const posRotulo = { x: centroX, y: yInicio - 26 };
+    let yCursor = yInicio;
+    for (let i = 0; i < temporarios.length; i += cols) {
+      const linha = temporarios.slice(i, i + cols);
+      const rowH = Math.max(...linha.map(n => infos.get(n.id)?.totalH ?? 160));
+      const xStart = centroX - ((linha.length - 1) * colW) / 2;
+      linha.forEach((n, idx) => {
+        const cx = xStart + idx * colW;
+        posicoes.set(n.id, { x: cx, y: yCursor + rowH / 2 });
+        ladoPorNo.set(n.id, cx >= centroX ? 'dir' : 'esq');
+      });
+      yCursor += rowH + gap;
+    }
+    return posRotulo;
+  };
 
   if (layoutHub === 'hub-lateral') {
     const altColTimes =
@@ -233,6 +257,8 @@ export function calcularGeometriaTorre(entrada: EntradaGeometriaTorre): Resultad
     xNucleos = hubX + maxExtDirHub + 170 + maxExtEsqNucleo;
     hubY = 120 + maxColH / 2;
 
+    let maxBottomFixo = orq ? hubY + infoOrq.totalH - infoOrq.cardH / 2 : hubY + 80;
+
     let yT = hubY - altColTimes / 2;
     for (const t of times) {
       const h = infos.get(t.id)?.totalH ?? 160;
@@ -240,6 +266,7 @@ export function calcularGeometriaTorre(entrada: EntradaGeometriaTorre): Resultad
       ladoPorNo.set(t.id, 'esq');
       yT += h + gap;
     }
+    if (times.length > 0) maxBottomFixo = Math.max(maxBottomFixo, yT - gap);
 
     let yN = hubY - altColNucleos / 2;
     for (const n of nucleos) {
@@ -248,6 +275,9 @@ export function calcularGeometriaTorre(entrada: EntradaGeometriaTorre): Resultad
       ladoPorNo.set(n.id, 'dir');
       yN += h + gap;
     }
+    if (nucleos.length > 0) maxBottomFixo = Math.max(maxBottomFixo, yN - gap);
+
+    tempTextoPos = posicionarFaixaTemporarias(maxBottomFixo + gap + 58, hubX);
   } else if (layoutHub === 'grade') {
     const maxExtEsq = Math.max(CARD_W / 2, ...times.map(t => (infos.get(t.id)?.totalW ?? CARD_W) - CARD_W / 2));
     xTimes = 110 + maxExtEsq;
@@ -281,6 +311,9 @@ export function calcularGeometriaTorre(entrada: EntradaGeometriaTorre): Resultad
       }
       yN += rowH + gap;
     }
+
+    const baseTempY = Math.max(yT, yN, yInicioGrade);
+    tempTextoPos = posicionarFaixaTemporarias(baseTempY + 46, hubX);
   } else {
     // orbital
     const somaArcos = laterais.reduce((acc, n) => {
@@ -425,6 +458,7 @@ export function calcularGeometriaTorre(entrada: EntradaGeometriaTorre): Resultad
       posicoes,
       workersPosPorNoId,
       hubTextoX: { esq: 260, hub: 760, dir: 1260 },
+      tempTextoPos: null,
       alturasEstimadas,
     };
   }
@@ -438,6 +472,9 @@ export function calcularGeometriaTorre(entrada: EntradaGeometriaTorre): Resultad
   for (const p of posicoes.values()) {
     p.x += shiftX;
     p.y += shiftY;
+  }
+  if (tempTextoPos) {
+    tempTextoPos = { x: tempTextoPos.x + shiftX, y: tempTextoPos.y + shiftY };
   }
   for (const wMap of workersPosPorNoId.values()) {
     for (const pw of wMap.values()) {
@@ -460,6 +497,7 @@ export function calcularGeometriaTorre(entrada: EntradaGeometriaTorre): Resultad
       hub: (orq ? posicoes.get(orq.id)!.x : hubX + shiftX),
       dir: xNucleos + shiftX,
     },
+    tempTextoPos,
     alturasEstimadas,
   };
 }

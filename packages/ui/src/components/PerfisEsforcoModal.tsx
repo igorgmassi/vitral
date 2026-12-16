@@ -57,7 +57,7 @@ export function PerfisEsforcoModal({
   aoNotificar,
   aoAtualizar,
 }: Props) {
-  const nos = estado.registro.nos;
+  const nos = estado.registro.nos.filter(n => n.tipo !== 'temporario' && !n.temporario);
   const prefs = estado.preferencias;
 
   const workersDetectados = useMemo(() => {

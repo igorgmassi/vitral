@@ -137,14 +137,37 @@ function normalizarEstadoNo(status: unknown): NoEquipe['estado'] {
   return 'IDLE';
 }
 
+function ehNoTemporarioRegistro(raw: {
+  id?: unknown;
+  tipo?: unknown;
+  temporario?: unknown;
+  prefixoWorktree?: unknown;
+}): boolean {
+  if (raw.temporario === true || String(raw.tipo ?? '').trim().toLowerCase() === 'temporario') {
+    return true;
+  }
+  const idLower = String(raw.id ?? '').trim().toLowerCase();
+  const prefLower = String(raw.prefixoWorktree ?? '').trim().toLowerCase();
+  return idLower.startsWith('temp-') || idLower.startsWith('tmp-') || prefLower.startsWith('tmp-');
+}
+
 function normalizarRegistroTimes(raw: unknown): RegistroTimes {
   const obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const verRegras = String(obj.ultimaVersaoRegras ?? 'v1');
   if (Array.isArray(obj.nos)) {
+    const nosNormalizados = (obj.nos as NoEquipe[]).map(no => {
+      if (!ehNoTemporarioRegistro(no)) return no;
+      return {
+        ...no,
+        tipo: 'temporario' as const,
+        temporario: true,
+        origemDescoberta: no.origemDescoberta ?? ('registro' as const),
+      };
+    });
     return {
       versaoProtocolo: String(obj.versaoProtocolo ?? '2.0'),
       ultimaVersaoRegras: verRegras,
-      nos: obj.nos as NoEquipe[],
+      nos: nosNormalizados,
     };
   }
 
@@ -177,14 +200,22 @@ function normalizarRegistroTimes(raw: unknown): RegistroTimes {
     if (!item || typeof item !== 'object') continue;
     const t = item as Record<string, unknown>;
     const prefixo = String(t.prefixoWorktree ?? 'sem-worktree');
-    const tipoNo: NoEquipe['tipo'] = prefixo === 'sem-worktree' ? 'nucleo' : 'time';
+    const ehTemp = ehNoTemporarioRegistro(t);
+    const tipoNo: NoEquipe['tipo'] = ehTemp ? 'temporario' : prefixo === 'sem-worktree' ? 'nucleo' : 'time';
     const comp = String(t.complexidade ?? 'media');
     const complexidade: Complexidade = comp === 'baixa' || comp === 'alta' ? comp : 'media';
     nos.push({
       id: String(t.id ?? t.nome ?? 'no'),
       tipo: tipoNo,
       nome: sanitizarTexto(String(t.nome ?? t.id ?? 'Nó'), 80),
-      papel: sanitizarTexto(String(t.especialidade ?? t.papel ?? (tipoNo === 'nucleo' ? 'Núcleo de apoio' : 'Entrega paralela')), 160),
+      papel: sanitizarTexto(
+        String(
+          t.especialidade ??
+            t.papel ??
+            (ehTemp ? 'Sessão temporária' : tipoNo === 'nucleo' ? 'Núcleo de apoio' : 'Entrega paralela'),
+        ),
+        160,
+      ),
       prefixoWorktree: prefixo,
       estado: normalizarEstadoNo(t.status ?? t.estado),
       modelo: String(t.modelo ?? '-'),
@@ -197,6 +228,7 @@ function normalizarRegistroTimes(raw: unknown): RegistroTimes {
       swarmId: t.swarmId ? String(t.swarmId) : null,
       resumo: sanitizarTexto(String(t.focoAtual ?? t.resumo ?? ''), 240),
       ultimaAtividade: String(t.ultimaAtividade ?? agora),
+      ...(ehTemp ? { temporario: true, origemDescoberta: 'registro' as const } : {}),
     });
   }
 

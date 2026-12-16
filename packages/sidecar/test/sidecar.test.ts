@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { anexarProjeto, calibrarModeloNo, despacharOrdem, pedirAprovacao, registrarNo } from '@vitral/core';
 import { iniciarServidorSidecar, type InstanciaSidecar } from '../src/index.js';
@@ -346,5 +347,112 @@ describe('@vitral/sidecar', () => {
     const vivoB = snapA.projetosVivos?.find(p => p.slug === 'proj-b');
     assert.equal(vivoA?.runningCount, 0);
     assert.equal(vivoB?.runningCount, 1);
+  });
+
+  it('descobre conversas temporarias do sqlite com isolamento, filtros e sem vazar arquivadas/subagentes', async () => {
+    const repoA = join(repoTemp, 'tmp-a');
+    const repoB = join(repoTemp, 'tmp-b');
+    mkdirSync(repoA, { recursive: true });
+    mkdirSync(repoB, { recursive: true });
+    anexarProjeto({ caminhoRaiz: repoA, nome: 'Alpha Temp', slug: 'alpha-temp', modo: 'externo' });
+    anexarProjeto({ caminhoRaiz: repoB, nome: 'Beta Temp', slug: 'beta-temp', modo: 'externo' });
+
+    const convFixoA = '1111aaaa-0000-0000-0000-000000000001';
+    const convFixoB = '2222bbbb-0000-0000-0000-000000000001';
+    registrarNo('alpha-temp', { id: 'time-a', nome: 'Time A', conversationId: convFixoA });
+    registrarNo('beta-temp', { id: 'time-a', nome: 'Time A', conversationId: convFixoB });
+
+    const dbPath = join(brainTemp, 'conversation_summaries.db');
+    const db = new DatabaseSync(dbPath);
+    db.exec(`
+      CREATE TABLE conversation_summaries (
+        conversation_id TEXT PRIMARY KEY,
+        title TEXT,
+        preview TEXT,
+        last_modified_time TEXT,
+        workspace_uris TEXT,
+        status TEXT,
+        project_id TEXT,
+        parent_conversation_id TEXT,
+        killed INTEGER
+      );
+      CREATE TABLE conversations_fts (
+        conversation_id TEXT,
+        archived INTEGER
+      );
+    `);
+
+    const agora = Date.now();
+    const iso = (deltaHoras: number) => new Date(agora - deltaHoras * 3_600_000).toISOString();
+
+    const ins = db.prepare(`
+      INSERT INTO conversation_summaries
+      (conversation_id, title, preview, last_modified_time, workspace_uris, status, project_id, parent_conversation_id, killed)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    const insFts = db.prepare(`INSERT INTO conversations_fts (conversation_id, archived) VALUES (?, ?)`);
+
+    // Fixos dos dois projetos
+    ins.run(convFixoA, 'Time A Alpha', '', iso(1), '', 'CASCADE_RUN_STATUS_IDLE', 'pid-alpha', null, 0);
+    ins.run(convFixoB, 'Time A Beta', '', iso(1), '', 'CASCADE_RUN_STATUS_IDLE', 'pid-beta', null, 0);
+
+    // Temporarias validas para Alpha
+    ins.run('temp1111-0000-0000-0000-000000000002', 'QA API #101 (temp-qa-101)', 'Rodando validações', iso(0.1), '', 'CASCADE_RUN_STATUS_RUNNING', 'pid-alpha', null, 0);
+    ins.run('temp2222-0000-0000-0000-000000000003', 'Monitor PRs (temp-monitor)', 'Verificando merges', iso(40), '', 'CASCADE_RUN_STATUS_IDLE', 'pid-alpha', null, 0);
+    ins.run('temp3333-0000-0000-0000-000000000004', 'Análise rápida recente', 'Investigação pontual', iso(2), '', 'CASCADE_RUN_STATUS_IDLE', 'pid-alpha', null, 0);
+
+    // Devem ser ignoradas em Alpha
+    ins.run('temp4444-0000-0000-0000-000000000005', 'Conversa antiga comum', '', iso(48), '', 'CASCADE_RUN_STATUS_IDLE', 'pid-alpha', null, 0);
+    ins.run('temp5555-0000-0000-0000-000000000006', 'Subagente interno', '', iso(0.1), '', 'CASCADE_RUN_STATUS_RUNNING', 'pid-alpha', convFixoA, 0);
+    ins.run('temp6666-0000-0000-0000-000000000007', 'Encerrada killed', '', iso(0.1), '', 'CASCADE_RUN_STATUS_IDLE', 'pid-alpha', null, 1);
+    ins.run('temp7777-0000-0000-0000-000000000008', 'Arquivada (temp-arch)', '', iso(0.5), '', 'CASCADE_RUN_STATUS_IDLE', 'pid-alpha', null, 0);
+    insFts.run('temp7777-0000-0000-0000-000000000008', 1);
+
+    // Temporaria exclusiva de Beta (nao deve vazar para Alpha)
+    ins.run('temp8888-0000-0000-0000-000000000009', 'Hotfix Beta (temp-beta)', '', iso(0.2), '', 'CASCADE_RUN_STATUS_RUNNING', 'pid-beta', null, 0);
+    db.close();
+
+    delete process.env.ANTIGRAVITY_SIDECAR_UI_TOKEN;
+    srv = await iniciarServidorSidecar({
+      porta: 0,
+      brainDirs: [brainTemp],
+      conversationsDbPath: dbPath,
+    });
+
+    const snapAlpha = (await (await fetch(`${srv.endereco}/api/estado?projeto=alpha-temp`)).json()) as {
+      estado: {
+        registro: {
+          nos: Array<{
+            id: string;
+            tipo: string;
+            temporario?: boolean;
+            origemDescoberta?: string;
+            estado: string;
+            conversationId: string;
+          }>;
+        };
+      };
+      projetosVivos: Array<{ slug: string; runningCount: number; nos: Array<{ id: string; tipo: string }> }>;
+    };
+
+    const tempsAlpha = snapAlpha.estado.registro.nos.filter(n => n.tipo === 'temporario');
+    assert.equal(tempsAlpha.length, 3);
+    assert.equal(tempsAlpha[0].id, 'temp-qa-101');
+    assert.equal(tempsAlpha[0].estado, 'RUNNING');
+    assert.equal(tempsAlpha[0].temporario, true);
+    assert.equal(tempsAlpha[0].origemDescoberta, 'antigravity');
+    assert.ok(tempsAlpha.some(n => n.id === 'temp-monitor' && n.estado === 'IDLE'));
+    assert.ok(tempsAlpha.some(n => n.conversationId === 'temp3333-0000-0000-0000-000000000004'));
+    assert.equal(
+      tempsAlpha.some(n =>
+        ['temp4444', 'temp5555', 'temp6666', 'temp7777', 'temp8888'].some(p => n.conversationId.startsWith(p)),
+      ),
+      false,
+    );
+
+    const vivoBeta = snapAlpha.projetosVivos.find(p => p.slug === 'beta-temp');
+    assert.ok(vivoBeta);
+    assert.equal(vivoBeta.nos.filter(n => n.tipo === 'temporario').length, 1);
+    assert.equal(vivoBeta.runningCount, 1);
   });
 });

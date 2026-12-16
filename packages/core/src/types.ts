@@ -32,7 +32,7 @@ export type StatusAprovacao = 'pendente' | 'aprovada' | 'rejeitada' | 'ajustar';
 
 export type TipoMensagemMural = 'ORDEM' | 'APROVACAO' | 'REGRA' | 'COORDENACAO' | 'HANDOFF' | 'CONTEXTO';
 
-export type TipoNoEquipe = 'orquestrador' | 'time' | 'nucleo';
+export type TipoNoEquipe = 'orquestrador' | 'time' | 'nucleo' | 'temporario';
 
 export type EstadoExecucaoNo = 'RUNNING' | 'IDLE' | 'BLOCKED' | 'OFFLINE';
 
@@ -157,6 +157,8 @@ export interface NoEquipe {
   swarmId: string | null;
   resumo: string;
   ultimaAtividade: string;
+  temporario?: boolean;
+  origemDescoberta?: 'registro' | 'antigravity';
   atividadeAtual?: string;
   tituloConversa?: string;
   fonteEstadoVivo?: 'conversa' | 'swarm' | 'transcript' | 'registro';

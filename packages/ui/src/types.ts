@@ -69,7 +69,7 @@ export interface EntradaIndiceProjeto {
 
 export interface NoEquipe {
   id: string;
-  tipo: 'orquestrador' | 'time' | 'nucleo';
+  tipo: 'orquestrador' | 'time' | 'nucleo' | 'temporario';
   nome: string;
   papel: string;
   prefixoWorktree: string;
@@ -87,6 +87,8 @@ export interface NoEquipe {
   swarmId: string | null;
   resumo: string;
   ultimaAtividade: string;
+  temporario?: boolean;
+  origemDescoberta?: 'registro' | 'antigravity';
   atividadeAtual?: string;
   tituloConversa?: string;
   fonteEstadoVivo?: 'conversa' | 'swarm' | 'transcript' | 'registro';

@@ -32,6 +32,11 @@ interface ArestaSetor {
   largura: number;
   conexaoAtiva: boolean;
   precisaStreamSubtil: boolean;
+  ehTemp: boolean;
+}
+
+function ehNoTemporario(no: NoEquipe): boolean {
+  return no.tipo === 'temporario' || Boolean(no.temporario);
 }
 
 interface SetorCalculado {
@@ -159,7 +164,8 @@ export function TorreTodosView({
       const orq = proj.nos.find(n => n.tipo === 'orquestrador') ?? proj.nos[0];
       const times = proj.nos.filter(n => n.tipo === 'time');
       const nucleos = proj.nos.filter(n => n.tipo === 'nucleo');
-      const laterais = [...times, ...nucleos];
+      const temporarios = proj.nos.filter(ehNoTemporario);
+      const laterais = [...times, ...nucleos, ...temporarios];
       const swarmsPorNoId = new Map<string, SwarmEnxame>();
 
       for (const no of proj.nos) {
@@ -176,6 +182,7 @@ export function TorreTodosView({
         orq,
         times,
         nucleos,
+        temporarios,
         laterais,
         swarmsPorNoId,
         layoutHub: 'hub-lateral',
@@ -189,13 +196,14 @@ export function TorreTodosView({
         for (const no of laterais) {
           const p = geo.posicoes.get(no.id);
           if (!p) continue;
+          const ehTemp = ehNoTemporario(no);
           const d = montarCaminhoSvg(geo.hubPos.x, geo.hubPos.y, p.x, p.y, customizacao.formaConexao);
           const key = `${proj.slug}:${no.id}`;
           const hubKey = orq ? `${proj.slug}:${orq.id}` : '';
           const isRun = no.estado === 'RUNNING';
           const isSel = selecionado?.slug === proj.slug && selecionado.noId === no.id;
           const isHov = hoveredKey === key;
-          const desync = no.syncRegras !== proj.ultimaVersaoRegras;
+          const desync = !ehTemp && no.syncRegras !== proj.ultimaVersaoRegras;
           const alert = no.estado === 'BLOCKED' || desync;
           const swNo = swarmsPorNoId.get(no.id);
           const swNoAtivo = Boolean(swNo && swNo.workers.some(w => w.estado === 'working'));
@@ -214,12 +222,17 @@ export function TorreTodosView({
           const cor = alert
             ? 'var(--v-err)'
             : conexaoAtiva
-              ? 'var(--v-ok)'
-              : isSel || isHov
-                ? 'var(--v-gold)'
-                : 'var(--v-border)';
-          const op = isSel || isHov || conexaoAtiva ? Math.min(1, baseOpacity + 0.35) : baseOpacity;
-          const largura = isSel || isHov ? 2.4 : conexaoAtiva ? 2.2 : 1.4;
+              ? ehTemp
+                ? 'var(--v-temp)'
+                : 'var(--v-ok)'
+              : ehTemp
+                ? 'var(--v-temp-border)'
+                : isSel || isHov
+                  ? 'var(--v-gold)'
+                  : 'var(--v-border)';
+          const op =
+            isSel || isHov || conexaoAtiva ? Math.min(1, baseOpacity + 0.35) : ehTemp ? Math.max(baseOpacity, 0.58) : baseOpacity;
+          const largura = isSel || isHov ? 2.4 : conexaoAtiva ? 2.2 : ehTemp ? 1.6 : 1.4;
           const precisaStreamSubtil = !conexaoAtiva && (isSel || isHov || customizacao.estiloConexao === 'pulso');
 
           arestas.push({
@@ -230,6 +243,7 @@ export function TorreTodosView({
             largura,
             conexaoAtiva,
             precisaStreamSubtil,
+            ehTemp,
           });
         }
       }
@@ -759,7 +773,16 @@ export function TorreTodosView({
                         <span className={projeto.runningCount > 0 ? 'text-v-ok' : 'text-v-ivory'}>
                           {projeto.runningCount}/{projeto.nos.length}
                         </span>{' '}
-                        ativos · {projeto.ordensAtivas} ORD ·{' '}
+                        ativos
+                        {projeto.nos.some(ehNoTemporario) && (
+                          <>
+                            {' · '}
+                            <span style={{ color: 'var(--v-temp)' }}>
+                              {projeto.nos.filter(ehNoTemporario).length} temp
+                            </span>
+                          </>
+                        )}{' '}
+                        · {projeto.ordensAtivas} ORD ·{' '}
                         <span className={projeto.pendentesApr > 0 ? 'text-v-err' : 'text-v-dim'}>
                           {projeto.pendentesApr} APR
                         </span>{' '}
@@ -793,6 +816,18 @@ export function TorreTodosView({
                           NÚCLEOS ({projeto.nos.filter(n => n.tipo === 'nucleo').length})
                         </text>
                       )}
+                      {geo.tempTextoPos && (
+                        <text
+                          x={geo.tempTextoPos.x}
+                          y={geo.tempTextoPos.y}
+                          textAnchor="middle"
+                          fill="var(--v-temp)"
+                          fontSize="11"
+                          letterSpacing="2"
+                        >
+                          SESSÕES TEMPORÁRIAS ({projeto.nos.filter(ehNoTemporario).length})
+                        </text>
+                      )}
 
                       {arestas.map(a => (
                         <g key={`base-${projeto.slug}-${a.id}`}>
@@ -811,6 +846,7 @@ export function TorreTodosView({
                             fill="none"
                             stroke={a.cor}
                             strokeWidth={a.largura}
+                            strokeDasharray={a.ehTemp ? '6 5' : undefined}
                             strokeOpacity={animarConexoes && a.conexaoAtiva ? Math.max(0.28, a.op * 0.45) : a.op}
                           />
                         </g>
@@ -967,10 +1003,11 @@ export function TorreTodosView({
                     {laterais.map(no => {
                       const p = geo.posicoes.get(no.id);
                       if (!p) return null;
+                      const ehTemp = ehNoTemporario(no);
                       const key = `${projeto.slug}:${no.id}`;
                       const isRun = no.estado === 'RUNNING';
                       const isSel = selecionado?.slug === projeto.slug && selecionado.noId === no.id;
-                      const desync = no.syncRegras !== projeto.ultimaVersaoRegras;
+                      const desync = !ehTemp && no.syncRegras !== projeto.ultimaVersaoRegras;
                       const hasAlert = no.estado === 'BLOCKED' || desync;
                       const expandido = hoveredKey === key || isSel;
                       const sw = swarmsPorNoId.get(no.id);
@@ -1002,25 +1039,51 @@ export function TorreTodosView({
                             transform: 'translate(-50%, -50%)',
                           }}
                           className={`vitral-focus absolute rounded-lg border p-3 cursor-pointer transition-all shadow-lg ${
+                            ehTemp ? 'v-card-temp' : ''
+                          } ${
                             hoveredKey === key || isSel
                               ? 'bg-v-elev border-v-accent z-30'
                               : hasAlert
                                 ? 'bg-v-card/95 border-v-crimson z-10'
                                 : isRun
-                                  ? 'bg-v-card/95 border-v-ok/80 z-10'
-                                  : 'bg-v-card/95 border-v-subtle z-10'
+                                  ? ehTemp
+                                    ? 'bg-v-card/90 border-[var(--v-temp)] z-10'
+                                    : 'bg-v-card/95 border-v-ok/80 z-10'
+                                  : ehTemp
+                                    ? 'bg-v-card/85 border-[var(--v-temp-border)] z-10'
+                                    : 'bg-v-card/95 border-v-subtle z-10'
                           }`}
                         >
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2 min-w-0">
-                              <span
-                                className={`w-2 h-2 rounded-full shrink-0 ${
-                                  isRun ? 'bg-v-ok v-pulse-dot' : hasAlert ? 'bg-v-err' : 'bg-v-accent'
-                                }`}
-                              />
+                              {ehTemp ? (
+                                <span
+                                  className={`w-2 h-2 rounded-full shrink-0 v-dot-temp flex items-center justify-center ${
+                                    isRun ? 'v-pulse-dot' : ''
+                                  }`}
+                                >
+                                  {isRun && <span className="w-1 h-1 rounded-full bg-v-ok" />}
+                                </span>
+                              ) : (
+                                <span
+                                  className={`w-2 h-2 rounded-full shrink-0 ${
+                                    isRun ? 'bg-v-ok v-pulse-dot' : hasAlert ? 'bg-v-err' : 'bg-v-accent'
+                                  }`}
+                                />
+                              )}
                               <span className="font-semibold text-xs text-v-ivory truncate">{no.nome}</span>
+                              {ehTemp && (
+                                <span className="v-badge-temp font-mono-vitral text-[9px] uppercase px-1 py-0.5 rounded shrink-0">
+                                  TEMP
+                                </span>
+                              )}
                             </div>
-                            <span className={`font-mono-vitral text-[10px] ${isRun ? 'text-v-ok' : hasAlert ? 'text-v-err' : 'text-v-dim'}`}>
+                            <span
+                              className={`font-mono-vitral text-[10px] ${
+                                isRun ? 'text-v-ok' : hasAlert ? 'text-v-err' : 'text-v-dim'
+                              }`}
+                              style={ehTemp && !isRun && !hasAlert ? { color: 'var(--v-temp)' } : undefined}
+                            >
                               {no.estado}
                             </span>
                           </div>
@@ -1032,8 +1095,14 @@ export function TorreTodosView({
                                   {no.ordemAtual}
                                 </span>
                               )}
-                              {(desync || expandido) && (
-                                <span className={desync ? 'text-v-err' : 'text-v-ok'}>{no.syncRegras}</span>
+                              {ehTemp ? (
+                                <span className="text-[10px]" style={{ color: 'var(--v-temp)' }}>
+                                  efêmera
+                                </span>
+                              ) : (
+                                (desync || expandido) && (
+                                  <span className={desync ? 'text-v-err' : 'text-v-ok'}>{no.syncRegras}</span>
+                                )
                               )}
                             </div>
                           </div>
@@ -1173,8 +1242,13 @@ export function TorreTodosView({
         <aside className="v-drawer-in w-full sm:w-[370px] shrink-0 h-full overflow-y-auto vitral-scroll border-l border-v-accent-dim/70 bg-v-surface/98 p-4 space-y-4 z-30 absolute sm:static right-0 top-0 bottom-0">
           <div className="flex items-start justify-between gap-2 pb-3 border-b border-v-subtle">
             <div className="min-w-0">
-              <div className="font-mono-vitral text-[11px] text-v-dim">
-                {selecionadoProj.nome} · {selecionadoNo.tipo}
+              <div className="flex items-center gap-1.5 flex-wrap font-mono-vitral text-[11px] text-v-dim">
+                <span>
+                  {selecionadoProj.nome} · {ehNoTemporario(selecionadoNo) ? 'SESSÃO TEMPORÁRIA' : selecionadoNo.tipo}
+                </span>
+                {ehNoTemporario(selecionadoNo) && (
+                  <span className="v-badge-temp text-[9px] uppercase px-1.5 py-0.5 rounded">Efêmera</span>
+                )}
               </div>
               <h3 className="font-serif-vitral text-lg text-v-accent truncate">{selecionadoNo.nome}</h3>
             </div>

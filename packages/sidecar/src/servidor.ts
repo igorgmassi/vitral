@@ -42,12 +42,14 @@ import {
   type TipoMensagemMural,
 } from '@vitral/core';
 import { resolverArquivoEvidenciaSeguro } from './evidencias.js';
+import { descobrirConversasTemporarias } from './conversas-temporarias.js';
 import { descobrirSwarmsAtivos } from './swarm-watcher.js';
 
 export interface OpcoesServidorSidecar {
   porta?: number;
   uiDistDir?: string;
   brainDirs?: string[];
+  conversationsDbPath?: string;
   abrirNavegador?: boolean;
   permitirFallbackPorta?: boolean;
 }
@@ -366,6 +368,48 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
       } catch {
         estado = null;
       }
+    }
+
+    const projetosParaDescoberta = estadosCarregados.map(item => ({
+      slug: item.slug,
+      nosFixos: item.estado.registro.nos,
+      caminhosRepos: item.estado.manifesto.repositorios.map(r => r.caminho),
+      versaoRegras: item.estado.registro.ultimaVersaoRegras,
+    }));
+    if (estado && slug && !estadosCarregados.some(x => x.slug === slug)) {
+      projetosParaDescoberta.push({
+        slug,
+        nosFixos: estado.registro.nos,
+        caminhosRepos: estado.manifesto.repositorios.map(r => r.caminho),
+        versaoRegras: estado.registro.ultimaVersaoRegras,
+      });
+    }
+
+    const temporariasPorProjeto = descobrirConversasTemporarias({
+      projetos: projetosParaDescoberta,
+      dbPath: opcoes.conversationsDbPath,
+    });
+
+    const mesclarTemporarias = (projetoSlug: string | null, est: ReturnType<typeof carregarEstadoProjeto>) => {
+      if (!projetoSlug) return;
+      const extras = temporariasPorProjeto.get(projetoSlug) ?? [];
+      if (extras.length === 0) return;
+      const cidsExistentes = new Set(est.registro.nos.map(n => n.conversationId?.trim()).filter(Boolean));
+      const idsExistentes = new Set(est.registro.nos.map(n => n.id));
+      for (const tempNo of extras) {
+        if (tempNo.conversationId && cidsExistentes.has(tempNo.conversationId)) continue;
+        if (idsExistentes.has(tempNo.id)) continue;
+        est.registro.nos.push(tempNo);
+        if (tempNo.conversationId) cidsExistentes.add(tempNo.conversationId);
+        idsExistentes.add(tempNo.id);
+      }
+    };
+
+    for (const item of estadosCarregados) {
+      mesclarTemporarias(item.slug, item.estado);
+    }
+    if (estado && slug && !estadosCarregados.some(x => x.slug === slug)) {
+      mesclarTemporarias(slug, estado);
     }
 
     const vinculos = new Map<string, { projetoSlug?: string | null; timeId: string; ordemId: string | null }>();

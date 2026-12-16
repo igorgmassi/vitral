@@ -43,7 +43,11 @@ interface Props {
   aoAtualizar: () => void;
 }
 
-type FiltroCanvas = 'todos' | 'running' | 'alertas' | 'sem-nucleos';
+type FiltroCanvas = 'todos' | 'running' | 'alertas' | 'sem-nucleos' | 'temporarias' | 'sem-temporarias';
+
+function ehNoTemporario(no: NoEquipe): boolean {
+  return no.tipo === 'temporario' || Boolean(no.temporario);
+}
 
 const MODOS_SWARM_OPCOES: Array<{ id: ModoSwarmTorre; label: string }> = [
   { id: 'satelites', label: 'Satélites' },
@@ -225,7 +229,8 @@ export function TorreView({
   const orq = nos.find(n => n.tipo === 'orquestrador') ?? nos[0];
   const times = nos.filter(n => n.tipo === 'time');
   const nucleos = nos.filter(n => n.tipo === 'nucleo');
-  const laterais = [...times, ...nucleos];
+  const temporarios = nos.filter(ehNoTemporario);
+  const laterais = [...times, ...nucleos, ...temporarios];
 
   const slugProjeto = estado.manifesto.projeto.slug;
 
@@ -284,6 +289,8 @@ export function TorreView({
         if (filtroCanvas === 'running') return no.estado === 'RUNNING';
         if (filtroCanvas === 'alertas') return hasAlert;
         if (filtroCanvas === 'sem-nucleos') return no.tipo !== 'nucleo';
+        if (filtroCanvas === 'temporarias') return ehNoTemporario(no);
+        if (filtroCanvas === 'sem-temporarias') return !ehNoTemporario(no);
         return true;
       }),
     [laterais, estado.registro.ultimaVersaoRegras, filtroCanvas],
@@ -298,12 +305,18 @@ export function TorreView({
     return mapa;
   }, [orq, lateraisVisiveis, swarmDoNo]);
 
+  const temporariosVisiveis = useMemo(
+    () => lateraisVisiveis.filter(ehNoTemporario),
+    [lateraisVisiveis],
+  );
+
   const geometria = useMemo(
     () =>
       calcularGeometriaTorre({
         orq,
         times: lateraisVisiveis.filter(n => n.tipo === 'time'),
         nucleos: lateraisVisiveis.filter(n => n.tipo === 'nucleo'),
+        temporarios: temporariosVisiveis,
         laterais: lateraisVisiveis,
         swarmsPorNoId,
         layoutHub: customizacao.layoutHub,
@@ -314,6 +327,7 @@ export function TorreView({
     [
       orq,
       lateraisVisiveis,
+      temporariosVisiveis,
       swarmsPorNoId,
       customizacao.layoutHub,
       customizacao.modoSwarmTorre,
@@ -322,7 +336,8 @@ export function TorreView({
     ],
   );
 
-  const { mundoW: mundoWReal, mundoH: mundoHReal, hubPos, posicoes, workersPosPorNoId, hubTextoX } = geometria;
+  const { mundoW: mundoWReal, mundoH: mundoHReal, hubPos, posicoes, workersPosPorNoId, hubTextoX, tempTextoPos } =
+    geometria;
 
   const enquadrarEspaco = useCallback(() => {
     const el = canvasRef.current;
@@ -640,14 +655,16 @@ export function TorreView({
       conexaoAtiva: boolean;
       precisaStreamSubtil: boolean;
       usarTracejado: boolean;
+      ehTemp: boolean;
     }> = [];
     for (const no of lateraisVisiveis) {
       const d = caminhosLaterais.get(no.id);
       if (!d) continue;
+      const ehTemp = ehNoTemporario(no);
       const isRun = no.estado === 'RUNNING';
       const isSel = selected?.id === no.id;
       const isHov = hoveredId === no.id;
-      const desync = no.syncRegras !== estado.registro.ultimaVersaoRegras;
+      const desync = !ehTemp && no.syncRegras !== estado.registro.ultimaVersaoRegras;
       const alert = no.estado === 'BLOCKED' || desync;
       const swNo = swarmDoNo(no);
       const swNoAtivo = Boolean(swNo && swNo.workers.some(w => w.estado === 'working'));
@@ -661,18 +678,24 @@ export function TorreView({
       const cor = alert
         ? 'var(--v-err)'
         : conexaoAtiva
-          ? 'var(--v-ok)'
-          : isSel || isHov
-            ? 'var(--v-gold)'
-            : 'var(--v-border)';
+          ? ehTemp
+            ? 'var(--v-temp)'
+            : 'var(--v-ok)'
+          : ehTemp
+            ? 'var(--v-temp-border)'
+            : isSel || isHov
+              ? 'var(--v-gold)'
+              : 'var(--v-border)';
       const op =
         hoveredId && !emFoco
           ? 0.12
           : isSel || isHov || conexaoAtiva
             ? Math.min(1, baseOpacity + 0.35)
-            : baseOpacity;
-      const largura = isSel || isHov ? 2.4 : conexaoAtiva ? 2.2 : 1.4;
-      const usarTracejado = customizacao.estiloConexao === 'tracejada' && conexaoAtiva;
+            : ehTemp
+              ? Math.max(baseOpacity, 0.58)
+              : baseOpacity;
+      const largura = isSel || isHov ? 2.4 : conexaoAtiva ? 2.2 : ehTemp ? 1.6 : 1.4;
+      const usarTracejado = (customizacao.estiloConexao === 'tracejada' && conexaoAtiva) || ehTemp;
       const precisaStreamSubtil = !conexaoAtiva && (isSel || isHov || customizacao.estiloConexao === 'pulso');
 
       lista.push({
@@ -684,6 +707,7 @@ export function TorreView({
         conexaoAtiva,
         precisaStreamSubtil,
         usarTracejado,
+        ehTemp,
       });
     }
     return lista;
@@ -805,6 +829,23 @@ export function TorreView({
                 <span className="text-v-muted">ORD</span>
               </button>
 
+              {temporarios.length > 0 && (
+                <>
+                  <span className="text-v-dim">·</span>
+                  <button
+                    type="button"
+                    title="Filtrar sessões temporárias"
+                    onClick={() => setFiltroCanvas(f => (f === 'temporarias' ? 'todos' : 'temporarias'))}
+                    className="vitral-focus inline-flex items-center gap-1 hover:opacity-90 transition-opacity"
+                  >
+                    <span className="font-mono-vitral" style={{ color: 'var(--v-temp)' }}>
+                      {temporarios.length}
+                    </span>
+                    <span className="text-v-muted">temp</span>
+                  </button>
+                </>
+              )}
+
               {swarmsExibidos.length > 0 && (
                 <>
                   <span className="text-v-dim">·</span>
@@ -874,17 +915,23 @@ export function TorreView({
                       ? 'Filtro: Só RUNNING'
                       : filtroCanvas === 'alertas'
                         ? 'Filtro: Alertas'
-                        : 'Filtro: Sem Núcleos'}
+                        : filtroCanvas === 'sem-nucleos'
+                          ? 'Filtro: Sem Núcleos'
+                          : filtroCanvas === 'temporarias'
+                            ? 'Filtro: Temporárias'
+                            : 'Filtro: Só Fixas'}
                 </span>
                 <span className="text-[9px] text-v-dim">▾</span>
               </button>
 
               {menuFiltroAberto && (
-                <div className="v-fade-slide absolute right-0 mt-1.5 w-44 rounded-lg border border-v-accent-dim bg-v-surface/98 backdrop-blur-md shadow-2xl p-1 z-30 text-xs">
+                <div className="v-fade-slide absolute right-0 mt-1.5 w-48 rounded-lg border border-v-accent-dim bg-v-surface/98 backdrop-blur-md shadow-2xl p-1 z-30 text-xs">
                   {(
                     [
                       ['todos', 'Todos os nós'],
                       ['running', 'Só RUNNING'],
+                      ['temporarias', 'Só Temporárias'],
+                      ['sem-temporarias', 'Ocultar Temporárias'],
                       ['alertas', 'Somente Alertas'],
                       ['sem-nucleos', 'Ocultar Núcleos'],
                     ] as const
@@ -1125,6 +1172,19 @@ export function TorreView({
               </>
             )}
 
+            {tempTextoPos && temporariosVisiveis.length > 0 && (
+              <text
+                x={tempTextoPos.x}
+                y={tempTextoPos.y}
+                textAnchor="middle"
+                fill="var(--v-temp)"
+                fontSize="12"
+                letterSpacing="2"
+              >
+                SESSÕES TEMPORÁRIAS · EFÊMERAS ({temporariosVisiveis.length})
+              </text>
+            )}
+
             {arestasLaterais.map(a => (
               <g key={`edge-base-${a.id}`}>
                 {a.conexaoAtiva && (
@@ -1142,6 +1202,7 @@ export function TorreView({
                   fill="none"
                   stroke={a.cor}
                   strokeWidth={a.largura}
+                  strokeDasharray={a.ehTemp ? '6 5' : undefined}
                   strokeOpacity={animarConexoes && a.conexaoAtiva ? Math.max(0.28, a.op * 0.45) : a.op}
                 />
               </g>
@@ -1495,9 +1556,10 @@ export function TorreView({
           {lateraisVisiveis.map(no => {
             const p = posicoes.get(no.id);
             if (!p) return null;
+            const ehTemp = ehNoTemporario(no);
             const isSel = selected?.id === no.id;
             const isRun = no.estado === 'RUNNING';
-            const desync = no.syncRegras !== estado.registro.ultimaVersaoRegras;
+            const desync = !ehTemp && no.syncRegras !== estado.registro.ultimaVersaoRegras;
             const hasAlert = no.estado === 'BLOCKED' || desync;
             const sw = swarmDoNo(no);
             const swW = sw ? sw.workers.filter(w => w.estado === 'working').length : 0;
@@ -1541,7 +1603,7 @@ export function TorreView({
                 }
                 className={`vitral-focus rounded-lg border p-3.5 cursor-pointer transition-all shadow-xl ${
                   emCluster ? 'relative w-full' : 'absolute'
-                } ${
+                } ${ehTemp ? 'v-card-temp' : ''} ${
                   hoveredId === no.id
                     ? 'bg-v-card border-v-accent-dim z-30'
                     : isSel
@@ -1549,21 +1611,43 @@ export function TorreView({
                       : hasAlert
                         ? 'bg-v-card/95 border-v-crimson z-10'
                         : isRun
-                          ? 'bg-v-card/95 border-v-ok/80 z-10'
-                          : 'bg-v-card/95 border-v-subtle z-10'
+                          ? ehTemp
+                            ? 'bg-v-card/90 border-[var(--v-temp)] z-10'
+                            : 'bg-v-card/95 border-v-ok/80 z-10'
+                          : ehTemp
+                            ? 'bg-v-card/85 border-[var(--v-temp-border)] z-10'
+                            : 'bg-v-card/95 border-v-subtle z-10'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <span
-                      className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                        isRun ? 'bg-v-ok v-pulse-dot' : hasAlert ? 'bg-v-err' : 'bg-v-accent'
-                      }`}
-                    />
+                    {ehTemp ? (
+                      <span
+                        className={`w-2.5 h-2.5 rounded-full shrink-0 v-dot-temp flex items-center justify-center ${
+                          isRun ? 'v-pulse-dot' : ''
+                        }`}
+                      >
+                        {isRun && <span className="w-1 h-1 rounded-full bg-v-ok" />}
+                      </span>
+                    ) : (
+                      <span
+                        className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                          isRun ? 'bg-v-ok v-pulse-dot' : hasAlert ? 'bg-v-err' : 'bg-v-accent'
+                        }`}
+                      />
+                    )}
                     <span className="font-semibold text-sm text-v-ivory truncate">{no.nome}</span>
+                    {ehTemp && (
+                      <span className="v-badge-temp font-mono-vitral text-[9px] uppercase tracking-wider px-1.5 py-0.5 rounded shrink-0">
+                        TEMP
+                      </span>
+                    )}
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0 font-mono-vitral text-[11px]">
-                    <span className={isRun ? 'text-v-ok' : hasAlert ? 'text-v-err' : 'text-v-dim'}>
+                    <span
+                      className={isRun ? 'text-v-ok' : hasAlert ? 'text-v-err' : 'text-v-dim'}
+                      style={ehTemp && !isRun && !hasAlert ? { color: 'var(--v-temp)' } : undefined}
+                    >
                       {no.estado}
                     </span>
                     {expandido && (
@@ -1585,8 +1669,14 @@ export function TorreView({
                         {no.ordemAtual}
                       </span>
                     )}
-                    {(desync || expandido) && (
-                      <span className={desync ? 'text-v-err' : 'text-v-ok'}>{no.syncRegras}</span>
+                    {ehTemp ? (
+                      <span className="text-[10px] font-mono-vitral" style={{ color: 'var(--v-temp)' }}>
+                        efêmera
+                      </span>
+                    ) : (
+                      (desync || expandido) && (
+                        <span className={desync ? 'text-v-err' : 'text-v-ok'}>{no.syncRegras}</span>
+                      )
                     )}
                   </div>
                 </div>
@@ -2013,12 +2103,31 @@ export function TorreView({
               {lateraisVisiveis.map(no => {
                 const pos = posicoes.get(no.id);
                 if (!pos) return null;
+                const ehTemp = ehNoTemporario(no);
                 const cor =
-                  no.estado === 'BLOCKED' || no.syncRegras !== estado.registro.ultimaVersaoRegras
+                  !ehTemp && (no.estado === 'BLOCKED' || no.syncRegras !== estado.registro.ultimaVersaoRegras)
                     ? 'var(--v-err)'
                     : no.estado === 'RUNNING'
-                      ? 'var(--v-ok)'
-                      : 'var(--v-muted)';
+                      ? ehTemp
+                        ? 'var(--v-temp)'
+                        : 'var(--v-ok)'
+                      : ehTemp
+                        ? 'var(--v-temp)'
+                        : 'var(--v-muted)';
+                if (ehTemp) {
+                  return (
+                    <circle
+                      key={`mm-${no.id}`}
+                      cx={pos.x}
+                      cy={pos.y}
+                      r={28}
+                      fill="transparent"
+                      stroke={cor}
+                      strokeWidth={12}
+                      strokeDasharray="16 10"
+                    />
+                  );
+                }
                 return <circle key={`mm-${no.id}`} cx={pos.x} cy={pos.y} r={30} fill={cor} />;
               })}
               {(customizacao.modoSwarmTorre === 'satelites' || customizacao.modoSwarmTorre === 'arvore') &&
@@ -2048,7 +2157,16 @@ export function TorreView({
         <aside className="v-drawer-in w-full sm:w-[390px] shrink-0 h-full overflow-y-auto vitral-scroll border-l border-v-accent-dim/70 bg-v-surface/98 p-4 space-y-4 z-30 absolute sm:static right-0 top-0 bottom-0">
           <div className="flex items-start justify-between gap-2 pb-3 border-b border-v-subtle">
             <div className="min-w-0">
-              <span className="font-mono-vitral text-[11px] text-v-accent-dim uppercase">{selected.tipo}</span>
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="font-mono-vitral text-[11px] text-v-accent-dim uppercase">
+                  {ehNoTemporario(selected) ? 'SESSÃO TEMPORÁRIA' : selected.tipo}
+                </span>
+                {ehNoTemporario(selected) && (
+                  <span className="v-badge-temp font-mono-vitral text-[9px] uppercase px-1.5 py-0.5 rounded">
+                    {selected.origemDescoberta === 'antigravity' ? 'Auto-descoberta' : 'Registro'}
+                  </span>
+                )}
+              </div>
               <h3 className="font-serif-vitral text-lg text-v-accent truncate">{selected.nome}</h3>
               {selected.tituloConversa && selected.tituloConversa !== selected.nome && (
                 <div className="text-xs text-v-dim truncate">{selected.tituloConversa}</div>
@@ -2245,23 +2363,31 @@ export function TorreView({
               <dd className="font-mono-vitral text-v-muted text-right truncate">{selected.worktree}</dd>
             </div>
             <div className="flex justify-between gap-2 items-center">
-              <dt className="text-v-dim">Sync de Regras</dt>
+              <dt className="text-v-dim">{ehNoTemporario(selected) ? 'Ciclo de Vida' : 'Sync de Regras'}</dt>
               <dd className="flex items-center gap-2">
-                <span
-                  className={`font-mono-vitral ${
-                    selected.syncRegras === estado.registro.ultimaVersaoRegras ? 'text-v-ok' : 'text-v-err'
-                  }`}
-                >
-                  {selected.syncRegras} / {estado.registro.ultimaVersaoRegras}
-                </span>
-                {selected.syncRegras !== estado.registro.ultimaVersaoRegras && (
-                  <button
-                    type="button"
-                    onClick={() => sincronizarNo(selected.id)}
-                    className="vitral-focus px-2 py-0.5 rounded border border-v-accent-dim bg-v-elev text-xs text-v-accent"
-                  >
-                    Sync
-                  </button>
+                {ehNoTemporario(selected) ? (
+                  <span className="font-mono-vitral text-xs" style={{ color: 'var(--v-temp)' }}>
+                    Efêmera (sem registro fixo)
+                  </span>
+                ) : (
+                  <>
+                    <span
+                      className={`font-mono-vitral ${
+                        selected.syncRegras === estado.registro.ultimaVersaoRegras ? 'text-v-ok' : 'text-v-err'
+                      }`}
+                    >
+                      {selected.syncRegras} / {estado.registro.ultimaVersaoRegras}
+                    </span>
+                    {selected.syncRegras !== estado.registro.ultimaVersaoRegras && (
+                      <button
+                        type="button"
+                        onClick={() => sincronizarNo(selected.id)}
+                        className="vitral-focus px-2 py-0.5 rounded border border-v-accent-dim bg-v-elev text-xs text-v-accent"
+                      >
+                        Sync
+                      </button>
+                    )}
+                  </>
                 )}
               </dd>
             </div>
@@ -2318,7 +2444,7 @@ export function TorreView({
             </div>
           )}
 
-          {(() => {
+          {selected.origemDescoberta !== 'antigravity' && (() => {
             const parsedSel = parsearModeloEsforco(selected.modelo);
             return (
               <div className="p-3 rounded-md bg-v-card border border-v-subtle space-y-2.5">

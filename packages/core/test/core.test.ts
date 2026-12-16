@@ -553,4 +553,35 @@ describe('@vitral/core', () => {
     assert.equal(estado.preferencias?.esforcoWorkers?.planejador, 'Neon High');
     assert.equal(estado.mural.some(m => m.id === res.mensagemMuralId), true);
   });
+
+  it('normaliza times temporarios (temp-* / tmp-*) em registro-times.json como tipo temporario', () => {
+    const fedTemp = mkdtempSync(join(tmpdir(), 'vitral-temp-fed-'));
+    try {
+      anexarProjeto({ caminhoRaiz: repoTemp, nome: 'Temp Reg Demo', slug: 'temp-reg-demo', modo: 'externo' });
+      writeFileSync(
+        join(fedTemp, 'registro-times.json'),
+        JSON.stringify({
+          ultimaVersaoRegras: 'v2',
+          times: [
+            { id: 'time-a', nome: 'Time A', prefixoWorktree: 'ta-', status: 'ativo' },
+            { id: 'temp-qa-api', nome: 'QA API Temporário', prefixoWorktree: 'tmp-qa-', status: 'em_execucao' },
+          ],
+        }),
+        'utf8',
+      );
+      writeFileSync(join(fedTemp, 'ordens.json'), JSON.stringify({ ordens: [] }), 'utf8');
+      writeFileSync(join(fedTemp, 'aprovacoes.json'), JSON.stringify({ aprovacoes: [] }), 'utf8');
+      vincularFontesExternas('temp-reg-demo', { pastaFederacao: fedTemp });
+
+      const estado = carregarEstadoProjeto('temp-reg-demo');
+      const noTemp = estado.registro.nos.find(n => n.id === 'temp-qa-api');
+      assert.ok(noTemp);
+      assert.equal(noTemp.tipo, 'temporario');
+      assert.equal(noTemp.temporario, true);
+      assert.equal(noTemp.origemDescoberta, 'registro');
+      assert.equal(noTemp.estado, 'RUNNING');
+    } finally {
+      rmSync(fedTemp, { recursive: true, force: true });
+    }
+  });
 });
