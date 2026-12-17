@@ -32,6 +32,7 @@ import {
   lerDiffGitSeguro,
   lerDocumentoSeguro,
   lerInboxTransporte,
+  lerIndiceProjetos,
   lerMarkdownOrdem,
   lerTelemetriaTranscriptConversa,
   listarDocumentosProjeto,
@@ -811,5 +812,33 @@ describe('@vitral/core', () => {
     const eventos = listarEventosReplay('finops-demo');
     assert.ok(eventos.length >= 1);
     assert.ok(eventos.some(e => e.alvo === ord.id));
+  });
+
+  it('persiste ehCore no manifesto e no indice mantendo projeto Core na primeira posicao', () => {
+    anexarProjeto({ caminhoRaiz: repoTemp, nome: 'Satelite Um', slug: 'satelite-um', modo: 'externo' });
+
+    const dirCore = mkdtempSync(join(tmpdir(), 'vitral-core-proj-'));
+    try {
+      const resCore = anexarProjeto({
+        caminhoRaiz: dirCore,
+        nome: 'Nucleo Central',
+        slug: 'nucleo-central',
+        modo: 'externo',
+        ehCore: true,
+      });
+
+      assert.equal(resCore.manifesto.projeto.ehCore, true);
+      assert.equal(resCore.entrada.ehCore, true);
+
+      const estadoCore = carregarEstadoProjeto('nucleo-central');
+      assert.equal(estadoCore.manifesto.projeto.ehCore, true);
+
+      const indice = lerIndiceProjetos();
+      assert.equal(indice.projetos[0]?.slug, 'nucleo-central');
+      assert.equal(indice.projetos[0]?.ehCore, true);
+      assert.equal(indice.projetos[1]?.slug, 'satelite-um');
+    } finally {
+      rmSync(dirCore, { recursive: true, force: true });
+    }
   });
 });

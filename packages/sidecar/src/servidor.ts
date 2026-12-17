@@ -521,12 +521,18 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
         )
       : swarmsTodos;
 
+    const ehCorePorSlug = new Map(estadosCarregados.map(item => [item.slug, Boolean(item.estado.manifesto.projeto.ehCore)]));
+    const projetosComCore = indice.projetos.map(p =>
+      ehCorePorSlug.get(p.slug) || p.ehCore ? { ...p, ehCore: true } : p,
+    );
+
     const projetosVivos = estadosCarregados.map(item => {
       const est = item.estado;
       const nos = est.registro.nos;
       return {
         slug: est.manifesto.projeto.slug,
         nome: est.manifesto.projeto.nome,
+        ...(est.manifesto.projeto.ehCore ? { ehCore: true } : {}),
         stacks: est.manifesto.projeto.stacks,
         adaptador: est.manifesto.board.adaptador,
         autonomia: est.manifesto.politica.autonomia,
@@ -553,7 +559,7 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
     return {
       versao: '2.0.0',
       projetoAtivo: slug,
-      projetos: indice.projetos,
+      projetos: projetosComCore,
       projetosVivos,
       estado: estadoComGrafo,
       swarms,

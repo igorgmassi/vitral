@@ -54,7 +54,7 @@ function textoAjuda(): string {
     'Vitral 2.0 — CLI de Equipe Genérica Multi-Times',
     '',
     'Comandos principais:',
-    '  vitral attach [--caminho .] [--nome "..."] [--modo hibrido|externo] [--board local-markdown|github] [--autonomia local-apenas|pr-assistido]',
+    '  vitral attach [--caminho .] [--nome "..."] [--modo hibrido|externo] [--board local-markdown|github] [--autonomia local-apenas|pr-assistido] [--core]',
     '  vitral vincular [--projeto <slug>] [--federacao <pasta>] [--evidencias <pasta>] [--documentos <p1,p2>]',
     '  vitral projetos [--ativar <slug>]',
     '  vitral painel [--projeto <slug>]',
@@ -136,6 +136,7 @@ async function main(): Promise<void> {
       limite: { type: 'string' },
       tokens: { type: 'string' },
       rotacionar: { type: 'boolean' },
+      core: { type: 'boolean' },
     },
   });
 
@@ -150,6 +151,7 @@ async function main(): Promise<void> {
       modo: (values.modo as ModoManifesto | undefined) ?? 'hibrido',
       adaptador: values.board as TipoAdaptadorBoard | undefined,
       autonomia: values.autonomia as PoliticaAutonomia | undefined,
+      ehCore: Boolean(values.core),
     });
     console.log(
       `Projeto anexado: ${res.entrada.nome} (${res.entrada.slug}) | modo=${res.entrada.modoManifesto} | manifesto=${res.entrada.caminhoManifesto}`,

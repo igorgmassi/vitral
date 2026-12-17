@@ -36,7 +36,7 @@ const ESTILOS_GRAFO_TODOS: Array<{ id: EstiloGrafoTorre; label: string }> = [
 ];
 
 type FiltroTodos = 'todos' | 'running' | 'alertas';
-type LayoutTodos = 'lado-a-lado' | 'empilhado';
+type LayoutTodos = 'nucleo-central' | 'lado-a-lado' | 'empilhado';
 
 interface ArestaSetor {
   id: string;
@@ -110,7 +110,7 @@ export function TorreTodosView({
   aoVoltarTorreIndividual,
 }: Props) {
   const [filtro, setFiltro] = useState<FiltroTodos>('todos');
-  const [layout, setLayout] = useState<LayoutTodos>('lado-a-lado');
+  const [layout, setLayout] = useState<LayoutTodos>('nucleo-central');
   const [menuFiltroAberto, setMenuFiltroAberto] = useState(false);
   const [menuLayoutAberto, setMenuLayoutAberto] = useState(false);
   const [menuGrafoAberto, setMenuGrafoAberto] = useState(false);
@@ -288,7 +288,45 @@ export function TorreTodosView({
       return { setores, mundoW, mundoH };
     }
 
-    if (layout === 'empilhado' || prelim.length === 1) {
+    const coreSetor = prelim.find(s => s.projeto.ehCore);
+
+    if (layout === 'nucleo-central' && coreSetor && prelim.length > 1) {
+      const satelites = prelim.filter(s => s !== coreSetor);
+      const COLS_SAT = 3;
+      const GAP_CORE_Y = 128;
+      const linhasSat: Array<{ itens: typeof prelim; largura: number; altura: number }> = [];
+      for (let i = 0; i < satelites.length; i += COLS_SAT) {
+        const itens = satelites.slice(i, i + COLS_SAT);
+        const largura = itens.reduce((acc, item) => acc + item.w, 0) + GAP_X * Math.max(0, itens.length - 1);
+        const altura = Math.max(...itens.map(item => item.h));
+        linhasSat.push({ itens, largura, altura });
+      }
+      const larguraMaxSatelites = Math.max(0, ...linhasSat.map(l => l.largura));
+      const larguraTotal = Math.max(coreSetor.w, larguraMaxSatelites);
+
+      setores.push({
+        ...coreSetor,
+        x: PAD_MUNDO + (larguraTotal - coreSetor.w) / 2,
+        y: PAD_MUNDO,
+      });
+
+      let yCur = PAD_MUNDO + coreSetor.h + GAP_CORE_Y;
+      for (const linha of linhasSat) {
+        let xCur = PAD_MUNDO + (larguraTotal - linha.largura) / 2;
+        for (const sat of linha.itens) {
+          setores.push({
+            ...sat,
+            x: xCur,
+            y: yCur + (linha.altura - sat.h) / 2,
+          });
+          xCur += sat.w + GAP_X;
+        }
+        yCur += linha.altura + GAP_Y;
+      }
+
+      mundoW = Math.max(1280, Math.ceil(larguraTotal + PAD_MUNDO * 2));
+      mundoH = Math.max(820, Math.ceil(yCur - GAP_Y + PAD_MUNDO));
+    } else if (layout === 'empilhado' || prelim.length === 1) {
       const maxW = Math.max(...prelim.map(s => s.w));
       let yCur = PAD_MUNDO;
       for (const s of prelim) {
@@ -735,13 +773,20 @@ export function TorreTodosView({
                 }}
                 className="vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-v-subtle bg-v-surface/88 text-v-muted hover:text-v-ivory backdrop-blur text-[11px] shadow-lg"
               >
-                <span>{layout === 'lado-a-lado' ? 'Lado a Lado' : 'Empilhado'}</span>
+                <span>
+                  {layout === 'nucleo-central'
+                    ? 'Núcleo Central'
+                    : layout === 'lado-a-lado'
+                      ? 'Lado a Lado'
+                      : 'Empilhado'}
+                </span>
                 <span className="text-[9px] text-v-dim">▾</span>
               </button>
               {menuLayoutAberto && (
-                <div className="v-fade-slide absolute right-0 mt-1.5 w-40 rounded-lg border border-v-accent-dim bg-v-surface/98 shadow-2xl p-1 z-30 text-xs">
+                <div className="v-fade-slide absolute right-0 mt-1.5 w-44 rounded-lg border border-v-accent-dim bg-v-surface/98 shadow-2xl p-1 z-30 text-xs">
                   {(
                     [
+                      ['nucleo-central', 'Núcleo Central'],
                       ['lado-a-lado', 'Lado a Lado'],
                       ['empilhado', 'Empilhado'],
                     ] as const
@@ -784,35 +829,68 @@ export function TorreTodosView({
           }}
           className="absolute top-0 left-0 will-change-transform"
         >
-          {setores.length > 1 && customizacao.estiloGrafoTorre !== 'oculto' && (
-            <svg
-              width={mundoW}
-              height={mundoH}
-              viewBox={`0 0 ${mundoW} ${mundoH}`}
-              className="absolute inset-0 pointer-events-none"
-            >
-              {setores.slice(0, -1).map((a, idx) => {
-                const b = setores[idx + 1];
-                const x1 = a.x + a.w / 2;
-                const y1 = a.y + a.h / 2;
-                const x2 = b.x + b.w / 2;
-                const y2 = b.y + b.h / 2;
-                return (
-                  <g key={`inter-const-${a.projeto.slug}-${b.projeto.slug}`} opacity={0.28}>
-                    <line
-                      x1={x1}
-                      y1={y1}
-                      x2={x2}
-                      y2={y2}
-                      stroke={customizacao.estiloGrafoTorre === 'blueprint' ? 'var(--v-temp)' : 'var(--v-gold)'}
-                      strokeWidth={1.2}
-                      strokeDasharray={customizacao.estiloGrafoTorre === 'blueprint' ? '5 4' : '2 6'}
-                    />
-                  </g>
-                );
-              })}
-            </svg>
-          )}
+          {setores.length > 1 && customizacao.estiloGrafoTorre !== 'oculto' && (() => {
+            const core = setores.find(s => s.projeto.ehCore);
+            return (
+              <svg
+                width={mundoW}
+                height={mundoH}
+                viewBox={`0 0 ${mundoW} ${mundoH}`}
+                className="absolute inset-0 pointer-events-none"
+              >
+                {core
+                  ? setores
+                      .filter(s => s !== core)
+                      .map(sat => {
+                        const x1 = core.x + core.w / 2;
+                        const y1 = layout === 'nucleo-central' ? core.y + core.h : core.y + core.h / 2;
+                        const x2 = sat.x + sat.w / 2;
+                        const y2 = layout === 'nucleo-central' ? sat.y : sat.y + sat.h / 2;
+                        const ym = (y1 + y2) / 2;
+                        const d = `M ${x1} ${y1} C ${x1} ${ym}, ${x2} ${ym}, ${x2} ${y2}`;
+                        const satAtivo = sat.projeto.runningCount > 0;
+                        const cor = satAtivo
+                          ? 'var(--v-ok)'
+                          : customizacao.estiloGrafoTorre === 'blueprint'
+                            ? 'var(--v-temp)'
+                            : 'var(--v-gold)';
+                        return (
+                          <g key={`inter-core-${core.projeto.slug}-${sat.projeto.slug}`} opacity={satAtivo ? 0.72 : 0.34}>
+                            <path
+                              d={d}
+                              fill="none"
+                              stroke={cor}
+                              strokeWidth={satAtivo ? 2 : 1.3}
+                              strokeDasharray={satAtivo ? undefined : '4 5'}
+                            />
+                            <circle cx={x1} cy={y1} r={3.5} fill={cor} />
+                            <circle cx={x2} cy={y2} r={3.5} fill={cor} />
+                          </g>
+                        );
+                      })
+                  : setores.slice(0, -1).map((a, idx) => {
+                      const b = setores[idx + 1];
+                      const x1 = a.x + a.w / 2;
+                      const y1 = a.y + a.h / 2;
+                      const x2 = b.x + b.w / 2;
+                      const y2 = b.y + b.h / 2;
+                      return (
+                        <g key={`inter-const-${a.projeto.slug}-${b.projeto.slug}`} opacity={0.28}>
+                          <line
+                            x1={x1}
+                            y1={y1}
+                            x2={x2}
+                            y2={y2}
+                            stroke={customizacao.estiloGrafoTorre === 'blueprint' ? 'var(--v-temp)' : 'var(--v-gold)'}
+                            strokeWidth={1.2}
+                            strokeDasharray={customizacao.estiloGrafoTorre === 'blueprint' ? '5 4' : '2 6'}
+                          />
+                        </g>
+                      );
+                    })}
+              </svg>
+            );
+          })()}
           {setores.length === 0 ? (
             <div className="absolute inset-0 flex items-center justify-center">
               <div className="px-6 py-4 rounded-xl border border-v-subtle bg-v-surface/90 text-xs text-v-muted">
@@ -876,13 +954,15 @@ export function TorreTodosView({
                     height: `${s.h}px`,
                   }}
                   className={`absolute rounded-2xl border overflow-hidden shadow-2xl transition-colors ${
-                    projeto.runningCount > 0
-                      ? 'border-v-ok/70 bg-v-bg/70'
-                      : projeto.pendentesApr > 0
-                        ? 'border-v-crimson bg-v-bg/70'
-                        : ehAtivo
-                          ? 'border-v-accent-dim bg-v-bg/70'
-                          : 'border-v-subtle bg-v-bg/55'
+                    projeto.pendentesApr > 0
+                      ? 'border-v-crimson bg-v-bg/70'
+                      : projeto.ehCore
+                        ? 'border-v-accent/80 bg-v-bg/80 shadow-[0_0_36px_rgba(226,186,93,0.12)]'
+                        : projeto.runningCount > 0
+                          ? 'border-v-ok/70 bg-v-bg/70'
+                          : ehAtivo
+                            ? 'border-v-accent-dim bg-v-bg/70'
+                            : 'border-v-subtle bg-v-bg/55'
                   }`}
                 >
                   <div
@@ -904,6 +984,11 @@ export function TorreTodosView({
                       <span className="font-serif-vitral text-base text-v-accent tracking-wider truncate">
                         {projeto.nome}
                       </span>
+                      {projeto.ehCore && (
+                        <span className="font-mono-vitral text-[10px] px-1.5 py-0.5 rounded bg-v-accent/15 border border-v-accent/60 text-v-accent shrink-0">
+                          CORE
+                        </span>
+                      )}
                       {ehAtivo && (
                         <span className="font-mono-vitral text-[10px] px-1.5 py-0.5 rounded bg-v-elev border border-v-accent-dim/60 text-v-accent shrink-0">
                           ATIVO

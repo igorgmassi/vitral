@@ -669,8 +669,16 @@ export function App() {
                       </button>
                     )}
 
-                    {projetos.slice(0, 4).map((p, idx) => {
+                    {[...projetos]
+                      .sort(
+                        (a, b) =>
+                          Number(Boolean(b.ehCore || vivoPorSlug.get(b.slug)?.ehCore)) -
+                          Number(Boolean(a.ehCore || vivoPorSlug.get(a.slug)?.ehCore)),
+                      )
+                      .slice(0, 4)
+                      .map((p, idx) => {
                       const vivo = vivoPorSlug.get(p.slug);
+                      const ehCore = Boolean(p.ehCore || vivo?.ehCore);
                       const isAtivo = p.slug === snapshot?.projetoAtivo && !(visao === 'torre' && verTodosProjetos);
                       const running = vivo?.runningCount ?? 0;
                       const apr = vivo?.pendentesApr ?? 0;
@@ -678,7 +686,7 @@ export function App() {
                         <button
                           key={p.slug}
                           type="button"
-                          title={`${p.nome} (${p.repositorios.length} repo · Alt+${idx + 1})`}
+                          title={`${ehCore ? '[CORE] ' : ''}${p.nome} (${p.repositorios.length} repo · Alt+${idx + 1})`}
                           onClick={() => {
                             if (p.slug === snapshot?.projetoAtivo) {
                               setVerTodosProjetos(false);
@@ -689,7 +697,9 @@ export function App() {
                           }}
                           className={`vitral-focus inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs transition-colors max-w-[155px] ${
                             isAtivo
-                              ? 'bg-v-elev text-v-ivory border border-v-accent-dim/70 font-medium'
+                              ? ehCore
+                                ? 'bg-v-elev text-v-accent border border-v-accent font-medium'
+                                : 'bg-v-elev text-v-ivory border border-v-accent-dim/70 font-medium'
                               : 'border border-transparent text-v-muted hover:text-v-ivory hover:bg-v-surface/70'
                           }`}
                         >
@@ -699,11 +709,12 @@ export function App() {
                                 ? 'bg-v-ok v-pulse-dot'
                                 : apr > 0
                                   ? 'bg-v-err'
-                                  : isAtivo
+                                  : isAtivo || ehCore
                                     ? 'bg-v-accent'
                                     : 'bg-v-dim'
                             }`}
                           />
+                          {ehCore && <span className="text-[10px] text-v-accent shrink-0">◆</span>}
                           <span className="truncate">{p.nome}</span>
                           {running > 0 && (
                             <span className="font-mono-vitral text-[10px] px-1 rounded bg-v-ok/15 text-v-ok shrink-0">

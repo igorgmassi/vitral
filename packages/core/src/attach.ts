@@ -44,6 +44,7 @@ export interface OpcoesAnexacao {
   nucleosAtivos?: string[];
   origemBoard?: string;
   integrarSwarmNativo?: boolean;
+  ehCore?: boolean;
 }
 
 export const NUCLEOS_PADRAO = [
@@ -261,7 +262,12 @@ export function anexarProjeto(opcoes: OpcoesAnexacao): { entrada: EntradaIndiceP
 
   const manifesto: ProjetoManifesto = {
     schema: 'vitral.projeto/v1',
-    projeto: { nome, slug, stacks },
+    projeto: {
+      nome,
+      slug,
+      stacks,
+      ...(opcoes.ehCore ? { ehCore: true } : {}),
+    },
     repositorios,
     equipe: {
       orquestrador: true,
@@ -339,6 +345,7 @@ export function anexarProjeto(opcoes: OpcoesAnexacao): { entrada: EntradaIndiceP
     adaptador,
     autonomia,
     repositorios: repositorios.map(r => r.nome),
+    ...(opcoes.ehCore ? { ehCore: true } : {}),
     anexadoEm: agora,
     atualizadoEm: agora,
   };
@@ -350,6 +357,7 @@ export function anexarProjeto(opcoes: OpcoesAnexacao): { entrada: EntradaIndiceP
   } else {
     indice.projetos.push(entrada);
   }
+  indice.projetos.sort((a, b) => Number(Boolean(b.ehCore)) - Number(Boolean(a.ehCore)));
   indice.projetoAtivo = slug;
   gravarJson(obterArquivoIndiceProjetos(), indice);
 

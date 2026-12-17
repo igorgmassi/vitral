@@ -58,6 +58,7 @@ export interface ProjetoManifesto {
     nome: string;
     slug: string;
     stacks: string[];
+    ehCore?: boolean;
   };
   repositorios: RepositorioManifesto[];
   equipe: {
@@ -88,6 +89,7 @@ export interface EntradaIndiceProjeto {
   adaptador: TipoAdaptadorBoard;
   autonomia: PoliticaAutonomia;
   repositorios: string[];
+  ehCore?: boolean;
   anexadoEm: string;
   atualizadoEm: string;
 }

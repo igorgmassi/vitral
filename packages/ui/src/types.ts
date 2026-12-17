@@ -66,6 +66,7 @@ export interface EntradaIndiceProjeto {
   adaptador: string;
   autonomia: string;
   repositorios: string[];
+  ehCore?: boolean;
 }
 
 export interface NoEquipe {
@@ -421,7 +422,7 @@ export interface MetricasFluxo {
 
 export interface EstadoProjetoCompleto {
   manifesto: {
-    projeto: { nome: string; slug: string; stacks: string[] };
+    projeto: { nome: string; slug: string; stacks: string[]; ehCore?: boolean };
     repositorios: Array<{ nome: string; caminho: string; branchBase: string }>;
     board: { adaptador: string; origem?: string };
     politica: { autonomia: string };
@@ -447,6 +448,7 @@ export interface EstadoProjetoCompleto {
 export interface ProjetoTorreVivo {
   slug: string;
   nome: string;
+  ehCore?: boolean;
   stacks: string[];
   adaptador: string;
   autonomia: string;
