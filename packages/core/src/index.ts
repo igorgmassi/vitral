@@ -7,3 +7,4 @@ export * from './live-state.js';
 export * from './documentos.js';
 export * from './git-radar.js';
 export * from './transporte.js';
+export * from './obsidian-sync.js';

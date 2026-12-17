@@ -219,6 +219,16 @@ export function alternarOrdemRevisadaApi(
   });
 }
 
+export function sincronizarObsidianApi(
+  projeto?: string,
+  todos = false,
+): Promise<{ ok: boolean; resultados: Array<{ sincronizado: boolean; slug: string; caminho?: string; motivo?: string }> }> {
+  return requisitarJson(resolverCaminhoApi('api/obsidian/sincronizar'), {
+    method: 'POST',
+    body: JSON.stringify({ ...(projeto ? { projeto } : {}), ...(todos ? { todos: true } : {}) }),
+  });
+}
+
 export interface FamiliaModeloInfo {
   id: 'Hydrogen' | 'Carbon' | 'Neon';
   label: string;

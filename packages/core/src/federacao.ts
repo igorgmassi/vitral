@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { extname, join, resolve, sep } from 'node:path';
 import { lerConfiguracaoGlobal, lerIndiceProjetos } from './attach.js';
+import { sincronizarObsidianSilencioso } from './obsidian-sync.js';
 import { obterCaminhosProjeto } from './paths.js';
 import {
   agoraIso,
@@ -787,6 +788,7 @@ export function registrarNo(
     });
   }
   gravarJson(caminhos.registroTimes, reg);
+  sincronizarObsidianSilencioso(slug, 'registrar-no');
   return reg.nos.find(n => n.id === dados.id)!;
 }
 
@@ -807,6 +809,7 @@ export function calibrarModeloNo(slug: string, noId: string, modelo: string): No
     no.modelo = modeloLimpo;
     no.ultimaAtividade = ts;
     gravarJson(fed.registroTimes, raw);
+    sincronizarObsidianSilencioso(slug, 'calibrar-modelo');
     return no;
   }
 
@@ -842,6 +845,7 @@ export function calibrarModeloNo(slug: string, noId: string, modelo: string): No
   gravarJson(fed.registroTimes, raw);
   const normalizado = normalizarRegistroTimes(raw).nos.find(n => n.id === noId);
   if (!normalizado) throw new Error(`Nó não encontrado após gravação: ${noId}`);
+  sincronizarObsidianSilencioso(slug, 'calibrar-modelo');
   return normalizado;
 }
 
@@ -957,6 +961,7 @@ export function calibrarEsforcoEmLote(
     mensagemMuralId = msg.id;
   }
 
+  sincronizarObsidianSilencioso(slug, 'calibrar-esforco-lote');
   return { atualizados, preferencias: prefs, ...(mensagemMuralId ? { mensagemMuralId } : {}) };
 }
 
@@ -1066,6 +1071,7 @@ export function despacharOrdem(slug: string, dados: DadosDespachoOrdem): Ordem {
     gravarJson(caminhos.registroTimes, reg);
   }
 
+  sincronizarObsidianSilencioso(slug, `despachar-ordem:${oid}`);
   return ordem;
 }
 
@@ -1128,6 +1134,7 @@ export function atualizarOrdem(
     gravarJson(caminhos.registroTimes, reg);
   }
 
+  sincronizarObsidianSilencioso(slug, `atualizar-ordem:${ordem.id}`);
   return ordem;
 }
 
@@ -1165,6 +1172,7 @@ export function pedirAprovacao(
 
   aprIdx.aprovacoes.push(item);
   gravarJson(caminhos.aprovacoes, aprIdx);
+  sincronizarObsidianSilencioso(slug, `pedir-aprovacao:${item.id}`);
   return item;
 }
 
@@ -1193,6 +1201,7 @@ export function responderAprovacao(
     corpo: `Decisão registrada para ${alvo.titulo}.`,
   });
 
+  sincronizarObsidianSilencioso(slug, `responder-aprovacao:${alvo.id}`);
   return alvo;
 }
 
@@ -1243,7 +1252,7 @@ export function enviarMensagemMural(
     `| ${mid} | ${ts} | ${dados.de} | ${para} | ${tipo} | ${assunto} | ${arquivoRel} |`,
   );
 
-  return {
+  const msg: MensagemMural = {
     id: mid,
     hora: horaCurta(ts),
     criadaEm: ts,
@@ -1254,6 +1263,8 @@ export function enviarMensagemMural(
     corpo: corpo || assunto,
     arquivo: arquivoRel,
   };
+  sincronizarObsidianSilencioso(slug, `mural:${mid}`);
+  return msg;
 }
 
 export function publicarRegra(
@@ -1314,6 +1325,7 @@ export function publicarRegra(
     corpo: resumoLimpo,
   });
 
+  sincronizarObsidianSilencioso(slug, `publicar-regra:${proximaVersao}`);
   return {
     versao: proximaVersao,
     entrada: {
@@ -1385,6 +1397,7 @@ export function confirmarSyncRegraDetalhado(slug: string, noIdOuTodos = 'todos')
     throw new Error(`Nó não encontrado para sync: ${noIdOuTodos}`);
   }
   gravarJson(fed.registroTimes, raw);
+  sincronizarObsidianSilencioso(slug, `confirmar-sync:${versaoVigente}`);
   return {
     versao: versaoVigente,
     atualizados,

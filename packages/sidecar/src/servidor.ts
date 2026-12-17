@@ -29,13 +29,16 @@ import {
   listarProjetosAnexados,
   publicarRegra,
   responderAprovacao,
+  sincronizarNotaVivaObsidian,
   vincularFontesExternas,
+  type DocumentoItem,
+  type FavoritoProjeto,
   type ModoManifesto,
   type NoEquipe,
+  type NoGrafoConhecimento,
   type PoliticaAutonomia,
   type PreferenciasOperador,
   type RadarGitProjeto,
-  type FavoritoProjeto,
   type StatusAprovacao,
   type SwarmEnxame,
   type TipoAdaptadorBoard,
@@ -227,6 +230,37 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
   let cacheSnapshot: { chave: string; valor: SnapshotGerado; criadoEmMs: number } | null = null;
   const promessasEmVoo = new Map<string, Promise<SnapshotGerado>>();
   const cacheGit = new Map<string, { valor: RadarGitProjeto; criadoEmMs: number }>();
+  const cacheGrafoDocs = new Map<string, { valor: NoGrafoConhecimento[]; criadoEmMs: number }>();
+
+  function obterGrafoConhecimentoLeve(slugAlvo: string): NoGrafoConhecimento[] {
+    const agora = Date.now();
+    const cached = cacheGrafoDocs.get(slugAlvo);
+    if (cached && agora - cached.criadoEmMs < 5000) {
+      return cached.valor;
+    }
+    try {
+      const todos = listarDocumentosProjeto(slugAlvo).filter((d: DocumentoItem) => d.extensao === '.md');
+      const ordenados = [...todos].sort((a, b) => {
+        const score = (x: DocumentoItem) =>
+          (x.linksInternos?.length ?? 0) * 10 +
+          (/^(home|readme|estado-vivo)/i.test(x.nome) ? 25 : 0);
+        return score(b) - score(a);
+      });
+      const selecionados: NoGrafoConhecimento[] = ordenados.slice(0, 120).map(d => ({
+        id: d.id,
+        origemIdx: d.origemIdx,
+        caminhoRelativo: d.caminhoRelativo,
+        titulo: d.titulo,
+        categoria: d.categoria,
+        linksInternos: d.linksInternos ?? [],
+        tags: d.tags ?? [],
+      }));
+      cacheGrafoDocs.set(slugAlvo, { valor: selecionados, criadoEmMs: agora });
+      return selecionados;
+    } catch {
+      return [];
+    }
+  }
 
   type InfoConversa = {
     live: Awaited<ReturnType<typeof consultarDetalhesConversaViva>>;
@@ -477,15 +511,25 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
         ordensAtivas: est.ordens.filter(o => o.status !== 'concluida' && o.status !== 'cancelada').length,
         pendentesApr: est.aprovacoes.filter(a => a.status === 'pendente').length,
         alertas: est.alertas,
+        grafoConhecimento: obterGrafoConhecimentoLeve(est.manifesto.projeto.slug),
       };
     });
+
+    const estadoComGrafo =
+      estado && slug
+        ? {
+            ...estado,
+            grafoConhecimento:
+              projetosVivos.find(p => p.slug === slug)?.grafoConhecimento ?? obterGrafoConhecimentoLeve(slug),
+          }
+        : estado;
 
     return {
       versao: '2.0.0',
       projetoAtivo: slug,
       projetos: indice.projetos,
       projetosVivos,
-      estado,
+      estado: estadoComGrafo,
       swarms,
       swarmsTodos,
       atualizadoEm: new Date().toISOString(),
@@ -516,6 +560,7 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
 
   function invalidarCacheSnapshot() {
     cacheSnapshot = null;
+    cacheGrafoDocs.clear();
   }
 
   async function transmitirSse(snapshotPronto?: SnapshotGerado): Promise<void> {
@@ -916,6 +961,25 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
           invalidarCacheSnapshot();
           await transmitirSse();
           responderJson(res, 200, { ok: true, preferencias });
+          return;
+        }
+
+        if (caminho === '/api/obsidian/sincronizar') {
+          const body = await lerCorpoJson<{ projeto?: string; todos?: boolean }>(req);
+          const indiceAtual = listarProjetosAnexados();
+          const slugs = body.todos
+            ? indiceAtual.projetos.map(p => p.slug)
+            : [
+                body.projeto?.trim() ||
+                  projetoSelecionadoSse ||
+                  indiceAtual.projetoAtivo ||
+                  indiceAtual.projetos[0]?.slug ||
+                  '',
+              ].filter(Boolean);
+          const resultados = slugs.map(s => sincronizarNotaVivaObsidian(s, 'manual-ui'));
+          invalidarCacheSnapshot();
+          await transmitirSse();
+          responderJson(res, 200, { ok: true, resultados });
           return;
         }
 

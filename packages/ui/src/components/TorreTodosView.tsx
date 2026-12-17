@@ -7,19 +7,33 @@ import {
   type PointerEvent as ReactPointerEvent,
   type WheelEvent as ReactWheelEvent,
 } from 'react';
-import type { ConfigCustomizacao } from '../customizacao';
+import { sincronizarObsidianApi } from '../api';
+import type { ConfigCustomizacao, EstiloGrafoTorre } from '../customizacao';
 import { CARD_W, HUB_W, calcularGeometriaTorre, type ResultadoGeometriaTorre } from '../layout-torre';
 import { formatarTokensCurtos } from '../notificacoes';
-import type { NoEquipe, ProjetoTorreVivo, SwarmEnxame, SwarmWorker } from '../types';
+import type { NoEquipe, NoGrafoConhecimento, ProjetoTorreVivo, SwarmEnxame, SwarmWorker } from '../types';
+import { GrafoFundoTorre } from './GrafoFundoTorre';
 
 interface Props {
   projetosVivos: ProjetoTorreVivo[];
   projetoAtivoSlug: string | null;
   swarms: SwarmEnxame[];
   customizacao: ConfigCustomizacao;
+  aoAlterarCustomizacao?: (parcial: Partial<ConfigCustomizacao>) => void;
+  aoAbrirDocumento?: (slug: string, doc: NoGrafoConhecimento) => void;
+  aoNotificar?: (msg: string) => void;
+  aoAtualizar?: () => void;
   aoAbrirProjeto: (slug: string, focarNoId?: string) => void;
   aoVoltarTorreIndividual: () => void;
 }
+
+const ESTILOS_GRAFO_TODOS: Array<{ id: EstiloGrafoTorre; label: string }> = [
+  { id: 'constelacao', label: 'Constelação' },
+  { id: 'nebulosa', label: 'Nebulosa' },
+  { id: 'blueprint', label: 'Blueprint' },
+  { id: 'orbital', label: 'Orbital' },
+  { id: 'oculto', label: 'Oculto' },
+];
 
 type FiltroTodos = 'todos' | 'running' | 'alertas';
 type LayoutTodos = 'lado-a-lado' | 'empilhado';
@@ -88,6 +102,10 @@ export function TorreTodosView({
   projetoAtivoSlug,
   swarms,
   customizacao,
+  aoAlterarCustomizacao,
+  aoAbrirDocumento,
+  aoNotificar,
+  aoAtualizar,
   aoAbrirProjeto,
   aoVoltarTorreIndividual,
 }: Props) {
@@ -95,6 +113,7 @@ export function TorreTodosView({
   const [layout, setLayout] = useState<LayoutTodos>('lado-a-lado');
   const [menuFiltroAberto, setMenuFiltroAberto] = useState(false);
   const [menuLayoutAberto, setMenuLayoutAberto] = useState(false);
+  const [menuGrafoAberto, setMenuGrafoAberto] = useState(false);
   const [inspetorAberto, setInspetorAberto] = useState(false);
   const [selecionado, setSelecionado] = useState<{ slug: string; noId: string } | null>(null);
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
@@ -445,6 +464,7 @@ export function TorreTodosView({
       if (e.key === 'Escape') {
         setMenuFiltroAberto(false);
         setMenuLayoutAberto(false);
+        setMenuGrafoAberto(false);
         return;
       }
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -457,6 +477,7 @@ export function TorreTodosView({
       if (!(e.target as HTMLElement | null)?.closest('[data-torre-popover="true"]')) {
         setMenuFiltroAberto(false);
         setMenuLayoutAberto(false);
+        setMenuGrafoAberto(false);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -601,6 +622,7 @@ export function TorreTodosView({
                 onClick={() => {
                   setMenuFiltroAberto(v => !v);
                   setMenuLayoutAberto(false);
+                  setMenuGrafoAberto(false);
                 }}
                 className={`vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border backdrop-blur text-[11px] shadow-lg ${
                   filtro !== 'todos'
@@ -645,8 +667,71 @@ export function TorreTodosView({
               <button
                 type="button"
                 onClick={() => {
+                  setMenuGrafoAberto(v => !v);
+                  setMenuFiltroAberto(false);
+                  setMenuLayoutAberto(false);
+                }}
+                className={`vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border backdrop-blur text-[11px] shadow-lg ${
+                  customizacao.estiloGrafoTorre !== 'oculto'
+                    ? 'border-v-accent-dim bg-v-elev text-v-accent'
+                    : 'border-v-subtle bg-v-surface/88 text-v-muted hover:text-v-ivory'
+                }`}
+              >
+                <span>
+                  Grafo: {ESTILOS_GRAFO_TODOS.find(x => x.id === customizacao.estiloGrafoTorre)?.label ?? 'Constelação'}
+                </span>
+                <span className="text-[9px] text-v-dim">▾</span>
+              </button>
+              {menuGrafoAberto && (
+                <div className="v-fade-slide absolute right-0 mt-1.5 w-48 rounded-lg border border-v-accent-dim bg-v-surface/98 shadow-2xl p-1.5 z-30 text-xs space-y-1">
+                  {ESTILOS_GRAFO_TODOS.map(op => (
+                    <button
+                      key={op.id}
+                      type="button"
+                      onClick={() => {
+                        aoAlterarCustomizacao?.({ estiloGrafoTorre: op.id });
+                        setMenuGrafoAberto(false);
+                      }}
+                      className={`vitral-focus w-full text-left px-2.5 py-1.5 rounded flex items-center justify-between ${
+                        customizacao.estiloGrafoTorre === op.id
+                          ? 'bg-v-elev text-v-accent font-medium'
+                          : 'text-v-muted hover:bg-v-card'
+                      }`}
+                    >
+                      <span>{op.label}</span>
+                      {customizacao.estiloGrafoTorre === op.id && <span className="text-[10px]">●</span>}
+                    </button>
+                  ))}
+                  <div className="pt-1 border-t border-v-subtle">
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        setMenuGrafoAberto(false);
+                        try {
+                          const res = await sincronizarObsidianApi(undefined, true);
+                          const qtd = res.resultados?.filter(r => r.sincronizado).length ?? 0;
+                          aoNotificar?.(`Obsidian sincronizado em ${qtd} projeto(s)`);
+                          aoAtualizar?.();
+                        } catch (e) {
+                          aoNotificar?.(`Erro ao sincronizar Obsidian: ${e instanceof Error ? e.message : String(e)}`);
+                        }
+                      }}
+                      className="vitral-focus w-full text-left px-2.5 py-1.5 rounded text-v-accent hover:bg-v-card font-medium"
+                    >
+                      ↻ Sync Todos no Obsidian
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => {
                   setMenuLayoutAberto(v => !v);
                   setMenuFiltroAberto(false);
+                  setMenuGrafoAberto(false);
                 }}
                 className="vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-v-subtle bg-v-surface/88 text-v-muted hover:text-v-ivory backdrop-blur text-[11px] shadow-lg"
               >
@@ -699,6 +784,35 @@ export function TorreTodosView({
           }}
           className="absolute top-0 left-0 will-change-transform"
         >
+          {setores.length > 1 && customizacao.estiloGrafoTorre !== 'oculto' && (
+            <svg
+              width={mundoW}
+              height={mundoH}
+              viewBox={`0 0 ${mundoW} ${mundoH}`}
+              className="absolute inset-0 pointer-events-none"
+            >
+              {setores.slice(0, -1).map((a, idx) => {
+                const b = setores[idx + 1];
+                const x1 = a.x + a.w / 2;
+                const y1 = a.y + a.h / 2;
+                const x2 = b.x + b.w / 2;
+                const y2 = b.y + b.h / 2;
+                return (
+                  <g key={`inter-const-${a.projeto.slug}-${b.projeto.slug}`} opacity={0.28}>
+                    <line
+                      x1={x1}
+                      y1={y1}
+                      x2={x2}
+                      y2={y2}
+                      stroke={customizacao.estiloGrafoTorre === 'blueprint' ? 'var(--v-temp)' : 'var(--v-gold)'}
+                      strokeWidth={1.2}
+                      strokeDasharray={customizacao.estiloGrafoTorre === 'blueprint' ? '5 4' : '2 6'}
+                    />
+                  </g>
+                );
+              })}
+            </svg>
+          )}
           {setores.length === 0 ? (
             <div className="absolute inset-0 flex items-center justify-center">
               <div className="px-6 py-4 rounded-xl border border-v-subtle bg-v-surface/90 text-xs text-v-muted">
@@ -799,6 +913,18 @@ export function TorreTodosView({
                   </div>
 
                   <div className="relative" style={{ width: `${geo.mundoW}px`, height: `${geo.mundoH}px` }}>
+                    <GrafoFundoTorre
+                      compacto
+                      documentos={projeto.grafoConhecimento ?? []}
+                      largura={geo.mundoW}
+                      altura={geo.mundoH}
+                      centroX={geo.hubPos.x}
+                      centroY={geo.hubPos.y}
+                      estilo={customizacao.estiloGrafoTorre}
+                      opacidade={customizacao.opacidadeGrafoTorre}
+                      interativo={customizacao.grafoTorreInterativo}
+                      aoAbrirDocumento={doc => aoAbrirDocumento?.(projeto.slug, doc)}
+                    />
                     <svg
                       width={geo.mundoW}
                       height={geo.mundoH}

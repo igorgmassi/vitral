@@ -15,8 +15,10 @@ import {
   confirmarSyncApi,
   montarNomeModelo,
   parsearModeloEsforco,
+  sincronizarObsidianApi,
 } from '../api';
-import type { ConfigCustomizacao, EspacamentoHub, ModoSwarmTorre } from '../customizacao';
+import type { ConfigCustomizacao, EspacamentoHub, EstiloGrafoTorre, ModoSwarmTorre } from '../customizacao';
+import { GrafoFundoTorre } from './GrafoFundoTorre';
 import {
   ARVORE_W,
   CARD_W,
@@ -26,7 +28,7 @@ import {
   calcularGeometriaTorre,
 } from '../layout-torre';
 import { formatarTokensCurtos } from '../notificacoes';
-import type { EstadoProjetoCompleto, NoEquipe, SwarmEnxame, SwarmWorker, VisaoAtiva } from '../types';
+import type { EstadoProjetoCompleto, NoEquipe, NoGrafoConhecimento, SwarmEnxame, SwarmWorker, VisaoAtiva } from '../types';
 
 interface Props {
   estado: EstadoProjetoCompleto;
@@ -34,6 +36,7 @@ interface Props {
   customizacao: ConfigCustomizacao;
   aoAlterarCustomizacao: (parcial: Partial<ConfigCustomizacao>) => void;
   aoAbrirPerfisEsforco: () => void;
+  aoAbrirDocumento?: (doc: NoGrafoConhecimento) => void;
   totalProjetos?: number;
   aoVerTodosProjetos?: () => void;
   focarNoId?: string | null;
@@ -62,6 +65,14 @@ const ESPACAMENTOS_OPCOES: Array<{ id: EspacamentoHub; label: string }> = [
   { id: 'compacto', label: 'Compacto' },
   { id: 'normal', label: 'Normal' },
   { id: 'amplo', label: 'Amplo' },
+];
+
+const ESTILOS_GRAFO_OPCOES: Array<{ id: EstiloGrafoTorre; label: string }> = [
+  { id: 'constelacao', label: 'Constelação' },
+  { id: 'nebulosa', label: 'Nebulosa' },
+  { id: 'blueprint', label: 'Blueprint' },
+  { id: 'orbital', label: 'Orbital' },
+  { id: 'oculto', label: 'Oculto' },
 ];
 
 function montarCaminhoSvg(
@@ -181,6 +192,7 @@ export function TorreView({
   customizacao,
   aoAlterarCustomizacao,
   aoAbrirPerfisEsforco,
+  aoAbrirDocumento,
   totalProjetos = 1,
   aoVerTodosProjetos,
   focarNoId,
@@ -1109,6 +1121,48 @@ export function TorreView({
                     </div>
                   </div>
 
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] uppercase tracking-wider text-v-dim">Grafo Obsidian</span>
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            const res = await sincronizarObsidianApi(slugProjeto);
+                            const ok = res.resultados?.some(r => r.sincronizado);
+                            aoNotificar(
+                              ok
+                                ? 'Nota viva sincronizada no Obsidian'
+                                : res.resultados?.[0]?.motivo || 'Sem vault Obsidian configurado',
+                            );
+                            aoAtualizar();
+                          } catch (e) {
+                            aoNotificar(`Erro ao sincronizar Obsidian: ${e instanceof Error ? e.message : String(e)}`);
+                          }
+                        }}
+                        className="vitral-focus text-[10px] text-v-accent hover:underline"
+                      >
+                        ↻ Sync Obsidian
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-3 gap-1">
+                      {ESTILOS_GRAFO_OPCOES.map(op => (
+                        <button
+                          key={op.id}
+                          type="button"
+                          onClick={() => aoAlterarCustomizacao({ estiloGrafoTorre: op.id })}
+                          className={`vitral-focus px-1.5 py-1 rounded border text-[11px] ${
+                            customizacao.estiloGrafoTorre === op.id
+                              ? 'border-v-accent-dim bg-v-elev text-v-accent font-medium'
+                              : 'border-v-border bg-v-card text-v-muted hover:text-v-ivory'
+                          }`}
+                        >
+                          {op.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
                   <div className="pt-2 border-t border-v-subtle flex items-center justify-between">
                     <span className="text-[11px] text-v-muted">Minimapa no zoom</span>
                     <button
@@ -1138,6 +1192,17 @@ export function TorreView({
           }}
           className="absolute top-0 left-0 will-change-transform"
         >
+          <GrafoFundoTorre
+            documentos={estado.grafoConhecimento ?? []}
+            largura={mundoWReal}
+            altura={mundoHReal}
+            centroX={hubPos.x}
+            centroY={hubPos.y}
+            estilo={customizacao.estiloGrafoTorre}
+            opacidade={customizacao.opacidadeGrafoTorre}
+            interativo={customizacao.grafoTorreInterativo}
+            aoAbrirDocumento={aoAbrirDocumento}
+          />
           <svg
             width={mundoWReal}
             height={mundoHReal}

@@ -400,7 +400,14 @@ export function localizarProjetoPorCaminho(caminhoWorkspace: string): EntradaInd
 
 export function vincularFontesExternas(
   slug: string,
-  fontes: { pastaFederacao?: string; pastaEvidencias?: string; pastasDocumentos?: string[] },
+  fontes: {
+    pastaFederacao?: string;
+    pastaEvidencias?: string;
+    pastasDocumentos?: string[];
+    pastaObsidian?: string;
+    arquivoEstadoObsidian?: string;
+    linksObsidian?: string[];
+  },
 ): ProjetoManifesto {
   const norm = normalizarSlug(slug);
   const indice = lerIndiceProjetos();
@@ -467,6 +474,31 @@ export function vincularFontesExternas(
     } else {
       delete novasFontes.pastasDocumentos;
     }
+  }
+
+  if (fontes.pastaObsidian !== undefined) {
+    const pasta = fontes.pastaObsidian.trim();
+    if (!pasta) {
+      delete novasFontes.pastaObsidian;
+    } else {
+      const abs = resolve(pasta);
+      if (!existsSync(abs) || !statSync(abs).isDirectory()) {
+        throw new Error(`Pasta Obsidian não encontrada: ${abs}`);
+      }
+      novasFontes.pastaObsidian = abs;
+    }
+  }
+
+  if (fontes.arquivoEstadoObsidian !== undefined) {
+    const arq = fontes.arquivoEstadoObsidian.trim();
+    if (!arq) delete novasFontes.arquivoEstadoObsidian;
+    else novasFontes.arquivoEstadoObsidian = arq;
+  }
+
+  if (fontes.linksObsidian !== undefined) {
+    const limpos = fontes.linksObsidian.map(x => x.trim()).filter(Boolean);
+    if (limpos.length > 0) novasFontes.linksObsidian = limpos;
+    else delete novasFontes.linksObsidian;
   }
 
   if (Object.keys(novasFontes).length > 0) {

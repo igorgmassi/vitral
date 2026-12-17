@@ -207,6 +207,19 @@ export interface FontesExternasProjeto {
   pastaFederacao?: string;
   pastaEvidencias?: string;
   pastasDocumentos?: string[];
+  pastaObsidian?: string;
+  arquivoEstadoObsidian?: string;
+  linksObsidian?: string[];
+}
+
+export interface NoGrafoConhecimento {
+  id: string;
+  origemIdx: number;
+  caminhoRelativo: string;
+  titulo: string;
+  categoria: DocumentoItem['categoria'];
+  linksInternos: string[];
+  tags: string[];
 }
 
 export interface DocumentoItem {
@@ -305,6 +318,7 @@ export interface EstadoProjetoCompleto {
   timeline?: EventoTimeline[];
   metricas?: MetricasFluxo;
   preferencias?: PreferenciasOperador;
+  grafoConhecimento?: NoGrafoConhecimento[];
 }
 
 export interface ProjetoTorreVivo {
@@ -320,6 +334,7 @@ export interface ProjetoTorreVivo {
   ordensAtivas: number;
   pendentesApr: number;
   alertas: string[];
+  grafoConhecimento?: NoGrafoConhecimento[];
 }
 
 export interface SnapshotSidecar {

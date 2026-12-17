@@ -33,8 +33,10 @@ import {
   listarDocumentosProjeto,
   pedirAprovacao,
   publicarRegra,
+  resolverDestinoObsidian,
   responderAprovacao,
   sanitizarTexto,
+  sincronizarNotaVivaObsidian,
   vincularFontesExternas,
 } from '../src/index.js';
 
@@ -625,6 +627,68 @@ describe('@vitral/core', () => {
       assert.deepEqual(vitral.tags, ['vitral', 'react']);
     } finally {
       rmSync(docsTemp, { recursive: true, force: true });
+    }
+  });
+
+  it('sincroniza nota viva do Obsidian automaticamente em mutacoes e bloqueia traversal', () => {
+    const vaultTemp = mkdtempSync(join(tmpdir(), 'vitral-obsidian-sync-'));
+    try {
+      writeFileSync(join(vaultTemp, 'Home.md'), '# Home\n\n- [[Estado-Vivo-Sync]]\n', 'utf8');
+      const anexado = anexarProjeto({
+        caminhoRaiz: repoTemp,
+        nome: 'Sync Demo',
+        slug: 'sync-demo',
+        modo: 'externo',
+      });
+      vincularFontesExternas('sync-demo', {
+        pastasDocumentos: [vaultTemp],
+        pastaObsidian: vaultTemp,
+        arquivoEstadoObsidian: '10-Estado/Estado-Vivo-Sync.md',
+        linksObsidian: ['Arquitetura-Base', 'Roadmap'],
+      });
+
+      const resManual = sincronizarNotaVivaObsidian('sync-demo', 'teste-manual');
+      assert.equal(resManual.sincronizado, true);
+      assert.ok(resManual.caminho && existsSync(resManual.caminho));
+      const mdManual = readFileSync(resManual.caminho!, 'utf8');
+      assert.ok(mdManual.includes('tipo: estado-vivo'));
+      assert.ok(mdManual.includes('[[Home]]'));
+      assert.ok(mdManual.includes('[[Arquitetura-Base]]'));
+      assert.ok(mdManual.includes('[[Roadmap]]'));
+
+      const ordem = despacharOrdem('sync-demo', {
+        titulo: 'Implementar painel executivo',
+        timeId: 'time-a',
+        complexidade: 'alta',
+      });
+      const mdPosOrdem = readFileSync(resManual.caminho!, 'utf8');
+      assert.ok(mdPosOrdem.includes(ordem.id));
+      assert.ok(mdPosOrdem.includes('Implementar painel executivo'));
+
+      publicarRegra('sync-demo', 'Obrigatorio validar build antes do PR');
+      const mdPosRegra = readFileSync(resManual.caminho!, 'utf8');
+      assert.ok(mdPosRegra.includes('v2'));
+      assert.ok(mdPosRegra.includes('Obrigatorio validar build antes do PR'));
+
+      const mTraversal = {
+        ...anexado.manifesto,
+        fontesExternas: {
+          pastaObsidian: vaultTemp,
+          arquivoEstadoObsidian: '../../fora.md',
+        },
+      };
+      assert.equal(resolverDestinoObsidian(mTraversal), null);
+
+      const mAbsoluto = {
+        ...anexado.manifesto,
+        fontesExternas: {
+          pastaObsidian: vaultTemp,
+          arquivoEstadoObsidian: '/tmp/fora.md',
+        },
+      };
+      assert.equal(resolverDestinoObsidian(mAbsoluto), null);
+    } finally {
+      rmSync(vaultTemp, { recursive: true, force: true });
     }
   });
 });

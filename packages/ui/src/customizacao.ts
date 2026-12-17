@@ -13,6 +13,10 @@ export type ModoSwarmTorre = 'satelites' | 'colmeia' | 'arvore' | 'cluster' | 'f
 
 export type EspacamentoHub = 'compacto' | 'normal' | 'amplo';
 
+export type EstiloGrafoTorre = 'constelacao' | 'nebulosa' | 'blueprint' | 'orbital' | 'oculto';
+
+export type OpacidadeGrafoTorre = 'sutil' | 'equilibrado' | 'destaque';
+
 export interface ConfigCustomizacao {
   tema: TemaVitral;
   acento: AcentoVitral;
@@ -34,6 +38,9 @@ export interface ConfigCustomizacao {
   layoutHub: 'hub-lateral' | 'orbital' | 'grade';
   modoCardHub: 'hover-expand' | 'detalhado' | 'compacto';
   espacamentoHub: EspacamentoHub;
+  estiloGrafoTorre: EstiloGrafoTorre;
+  opacidadeGrafoTorre: OpacidadeGrafoTorre;
+  grafoTorreInterativo: boolean;
   dockHover: boolean;
   inspetorInicial: boolean;
   fundoEspaco: 'pontos' | 'liso' | 'grade';
@@ -63,6 +70,9 @@ export const CUSTOMIZACAO_PADRAO: ConfigCustomizacao = {
   layoutHub: 'hub-lateral',
   modoCardHub: 'hover-expand',
   espacamentoHub: 'normal',
+  estiloGrafoTorre: 'constelacao',
+  opacidadeGrafoTorre: 'equilibrado',
+  grafoTorreInterativo: true,
   dockHover: true,
   inspetorInicial: false,
   fundoEspaco: 'pontos',
@@ -101,6 +111,7 @@ export const PRESETS_UI: PresetUiItem[] = [
       inspetorInicial: true,
       mostrarMinimapa: true,
       fundoEspaco: 'grade',
+      estiloGrafoTorre: 'orbital',
     },
   },
   {
@@ -117,6 +128,7 @@ export const PRESETS_UI: PresetUiItem[] = [
       posicaoFavoritos: 'hover-topo',
       fundoEspaco: 'liso',
       estiloConexao: 'hover',
+      estiloGrafoTorre: 'blueprint',
     },
   },
   {
@@ -159,6 +171,16 @@ const MODO_SWARM_VALIDO = new Set<ModoSwarmTorre>([
   'oculto',
 ]);
 
+const ESTILO_GRAFO_VALIDO = new Set<EstiloGrafoTorre>([
+  'constelacao',
+  'nebulosa',
+  'blueprint',
+  'orbital',
+  'oculto',
+]);
+
+const OPACIDADE_GRAFO_VALIDA = new Set<OpacidadeGrafoTorre>(['sutil', 'equilibrado', 'destaque']);
+
 function normalizarConfig(parsed: Partial<ConfigCustomizacao> | null | undefined): ConfigCustomizacao {
   if (!parsed || typeof parsed !== 'object') {
     return { ...CUSTOMIZACAO_PADRAO };
@@ -178,6 +200,15 @@ function normalizarConfig(parsed: Partial<ConfigCustomizacao> | null | undefined
     typeof parsed.modoSwarmTorre === 'string' && MODO_SWARM_VALIDO.has(parsed.modoSwarmTorre as ModoSwarmTorre)
       ? (parsed.modoSwarmTorre as ModoSwarmTorre)
       : CUSTOMIZACAO_PADRAO.modoSwarmTorre;
+  const estiloGrafoTorre =
+    typeof parsed.estiloGrafoTorre === 'string' && ESTILO_GRAFO_VALIDO.has(parsed.estiloGrafoTorre as EstiloGrafoTorre)
+      ? (parsed.estiloGrafoTorre as EstiloGrafoTorre)
+      : CUSTOMIZACAO_PADRAO.estiloGrafoTorre;
+  const opacidadeGrafoTorre =
+    typeof parsed.opacidadeGrafoTorre === 'string' &&
+    OPACIDADE_GRAFO_VALIDA.has(parsed.opacidadeGrafoTorre as OpacidadeGrafoTorre)
+      ? (parsed.opacidadeGrafoTorre as OpacidadeGrafoTorre)
+      : CUSTOMIZACAO_PADRAO.opacidadeGrafoTorre;
 
   return {
     ...CUSTOMIZACAO_PADRAO,
@@ -186,6 +217,8 @@ function normalizarConfig(parsed: Partial<ConfigCustomizacao> | null | undefined
     abaInicial,
     acentoCustomHex,
     modoSwarmTorre,
+    estiloGrafoTorre,
+    opacidadeGrafoTorre,
   };
 }
 

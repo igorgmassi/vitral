@@ -625,6 +625,40 @@ export function CustomizacaoDrawer({
                   aoAlternar={v => aoAlterar({ inspetorInicial: v })}
                 />
               </section>
+
+              <section className="space-y-3 p-3.5 rounded-lg border border-v-subtle bg-v-surface">
+                <h3 className="font-serif-vitral text-xs text-v-accent uppercase tracking-wider">
+                  Grafo de Conhecimento (Obsidian)
+                </h3>
+                <GrupoOpcoes
+                  titulo="Estilo do Grafo Flutuante"
+                  valor={config.estiloGrafoTorre}
+                  opcoes={[
+                    { id: 'constelacao', label: 'Constelação' },
+                    { id: 'nebulosa', label: 'Nebulosa' },
+                    { id: 'blueprint', label: 'Blueprint' },
+                    { id: 'orbital', label: 'Orbital' },
+                    { id: 'oculto', label: 'Oculto' },
+                  ]}
+                  aoSelecionar={v => aoAlterar({ estiloGrafoTorre: v })}
+                />
+                <GrupoOpcoes
+                  titulo="Intensidade na Torre"
+                  valor={config.opacidadeGrafoTorre}
+                  opcoes={[
+                    { id: 'sutil', label: 'Sutil' },
+                    { id: 'equilibrado', label: 'Equilibrado' },
+                    { id: 'destaque', label: 'Destaque' },
+                  ]}
+                  aoSelecionar={v => aoAlterar({ opacidadeGrafoTorre: v })}
+                />
+                <ToggleOpcao
+                  titulo="Nós do grafo clicáveis"
+                  descricao="Permite clicar nas notas flutuantes atrás dos projetos para abrir direto em pop-up."
+                  ativo={config.grafoTorreInterativo}
+                  aoAlternar={v => aoAlterar({ grafoTorreInterativo: v })}
+                />
+              </section>
             </>
           )}
 

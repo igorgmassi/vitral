@@ -23,6 +23,7 @@ import {
   publicarRegra,
   registrarNo,
   responderAprovacao,
+  sincronizarNotaVivaObsidian,
   vincularFontesExternas,
   type Complexidade,
   type EstadoOrdem,
@@ -66,6 +67,7 @@ function textoAjuda(): string {
     '  vitral watchdog [--projeto <slug>]',
     '  vitral metricas [--projeto <slug>]',
     '  vitral gc [--projeto <slug>] [--executar]',
+    '  vitral obsidian-sync [--projeto <slug>] [--todos]',
     '  vitral serve [--porta 5200] [--abrir]',
   ].join('\n');
 }
@@ -367,6 +369,21 @@ async function main(): Promise<void> {
       console.log(
         `- [${it.classificacao}] ${it.worktree} (${it.repositorio}) frente=${it.commitsAFrente} sujo=${it.sujo}${it.removido ? ' [REMOVIDO]' : ''}`,
       );
+    }
+    return;
+  }
+
+  if (cmd === 'obsidian-sync') {
+    const alvos = values.todos
+      ? listarProjetosAnexados().projetos.map(p => p.slug)
+      : [resolverProjetoAlvo(values.projeto ? String(values.projeto) : undefined)];
+    for (const slug of alvos) {
+      const res = sincronizarNotaVivaObsidian(slug, 'cli');
+      if (res.sincronizado) {
+        console.log(`[OK] ${slug} -> ${res.caminho}`);
+      } else {
+        console.log(`[IGNORADO] ${slug} -> ${res.motivo}`);
+      }
     }
     return;
   }

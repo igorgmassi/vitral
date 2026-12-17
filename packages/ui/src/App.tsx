@@ -25,7 +25,7 @@ import {
   type ConfigCustomizacao,
 } from './customizacao';
 import { notificarNavegador, tocarSinoDiscreto } from './notificacoes';
-import type { FavoritoProjeto, SnapshotSidecar, VisaoAtiva } from './types';
+import type { FavoritoProjeto, NoGrafoConhecimento, SnapshotSidecar, VisaoAtiva } from './types';
 
 interface AlertaSessao {
   id: string;
@@ -146,7 +146,7 @@ export function App() {
   const [fontesAberto, setFontesAberto] = useState(false);
   const [perfisEsforcoAberto, setPerfisEsforcoAberto] = useState(false);
   const [customizacaoAberta, setCustomizacaoAberta] = useState(false);
-  const [docPopupFav, setDocPopupFav] = useState<FavoritoProjeto | null>(null);
+  const [docPopupAlvo, setDocPopupAlvo] = useState<{ slugProjeto: string; favorito: FavoritoProjeto } | null>(null);
   const [sinoAberto, setSinoAberto] = useState(false);
   const [docInicialId, setDocInicialId] = useState<string | null>(null);
   const [ordemInicialId, setOrdemInicialId] = useState<string | null>(null);
@@ -253,7 +253,7 @@ export function App() {
         setPerfisEsforcoAberto(false);
         setSinoAberto(false);
         setCustomizacaoAberta(false);
-        setDocPopupFav(null);
+        setDocPopupAlvo(null);
         return;
       }
       const tag = (e.target as HTMLElement | null)?.tagName;
@@ -413,7 +413,9 @@ export function App() {
 
   function abrirFavorito(fav: FavoritoProjeto) {
     if (fav.tipo === 'documento') {
-      setDocPopupFav(fav);
+      if (estado) {
+        setDocPopupAlvo({ slugProjeto: estado.manifesto.projeto.slug, favorito: fav });
+      }
     } else if (fav.tipo === 'ordem') {
       setOrdemInicialId(fav.alvo);
       setVisao('ordens');
@@ -421,6 +423,23 @@ export function App() {
       setRepoInicialNome(fav.alvo);
       setVisao('git');
     }
+  }
+
+  function abrirDocumentoGrafo(doc: NoGrafoConhecimento, slugAlvo?: string) {
+    const slugResolvido = slugAlvo || estado?.manifesto.projeto.slug;
+    if (!slugResolvido) return;
+    setDocPopupAlvo({
+      slugProjeto: slugResolvido,
+      favorito: {
+        id: doc.id,
+        tipo: 'documento',
+        titulo: doc.titulo,
+        subtitulo: doc.caminhoRelativo,
+        alvo: doc.id,
+        origemIdx: doc.origemIdx,
+        criadoEm: new Date().toISOString(),
+      },
+    });
   }
 
   function atualizarCustomizacao(parcial: Partial<ConfigCustomizacao>) {
@@ -1187,6 +1206,10 @@ export function App() {
             projetoAtivoSlug={snapshot?.projetoAtivo ?? null}
             swarms={snapshot?.swarmsTodos ?? swarms}
             customizacao={customizacao}
+            aoAlterarCustomizacao={atualizarCustomizacao}
+            aoAbrirDocumento={(slug, doc) => abrirDocumentoGrafo(doc, slug)}
+            aoNotificar={notificar}
+            aoAtualizar={() => carregar()}
             aoAbrirProjeto={(slug, focarNo) => {
               if (slug !== snapshot?.projetoAtivo) {
                 trocarProjeto(slug, { focarNo });
@@ -1204,6 +1227,7 @@ export function App() {
             customizacao={customizacao}
             aoAlterarCustomizacao={atualizarCustomizacao}
             aoAbrirPerfisEsforco={() => setPerfisEsforcoAberto(true)}
+            aoAbrirDocumento={doc => abrirDocumentoGrafo(doc, estado.manifesto.projeto.slug)}
             totalProjetos={projetos.length}
             aoVerTodosProjetos={() => setVerTodosProjetos(true)}
             focarNoId={focarNoId}
@@ -1357,12 +1381,16 @@ export function App() {
 
       {estado && (
         <DocumentoPopupModal
-          slugProjeto={estado.manifesto.projeto.slug}
-          favorito={docPopupFav}
-          aoFechar={() => setDocPopupFav(null)}
+          slugProjeto={docPopupAlvo?.slugProjeto ?? estado.manifesto.projeto.slug}
+          favorito={docPopupAlvo?.favorito ?? null}
+          aoFechar={() => setDocPopupAlvo(null)}
           aoAbrirNaBiblioteca={docId => {
+            const slugAlvo = docPopupAlvo?.slugProjeto;
             setDocInicialId(docId);
             setVisao('biblioteca');
+            if (slugAlvo && slugAlvo !== estado.manifesto.projeto.slug) {
+              trocarProjeto(slugAlvo);
+            }
           }}
         />
       )}

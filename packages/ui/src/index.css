@@ -410,6 +410,23 @@ body {
   animation-duration: 1.4s;
 }
 
+@keyframes v-grafo-pulse {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.18);
+  }
+}
+
+.v-grafo-hub-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: v-grafo-pulse 4.4s ease-in-out infinite;
+}
+
 .v-anim-paused,
 .v-anim-paused * {
   animation-play-state: paused !important;
@@ -491,6 +508,7 @@ body {
 .vitral-reduced-motion .v-edge-stream-subtle,
 .vitral-reduced-motion .v-edge-orb,
 .vitral-reduced-motion .v-edge-orb-worker,
+.vitral-reduced-motion .v-grafo-hub-pulse,
 .vitral-reduced-motion .v-fade-slide,
 .vitral-reduced-motion .v-drawer-in,
 .vitral-reduced-motion .v-dock-up,
