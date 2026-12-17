@@ -4,8 +4,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, it } from 'node:test';
-import { anexarProjeto, calibrarModeloNo, despacharOrdem, pedirAprovacao, registrarNo } from '@vitral/core';
-import { iniciarServidorSidecar, type InstanciaSidecar } from '../src/index.js';
+import { anexarProjeto, calibrarModeloNo, despacharOrdem, pedirAprovacao, registrarNo, vincularFontesExternas } from '@vitral/core';
+import { iniciarServidorSidecar, obterOuCriarTokenDispositivo, type InstanciaSidecar } from '../src/index.js';
 
 describe('@vitral/sidecar', () => {
   let homeTemp = '';
@@ -454,5 +454,85 @@ describe('@vitral/sidecar', () => {
     assert.ok(vivoBeta);
     assert.equal(vivoBeta.nos.filter(n => n.tipo === 'temporario').length, 1);
     assert.equal(vivoBeta.runningCount, 1);
+  });
+
+  it('expoe rotas de memoria FTS5/Context Pack e protege mutacoes remotas via Tailscale com token de dispositivo', async () => {
+    const docsDir = join(repoTemp, 'docs-remoto');
+    mkdirSync(docsDir, { recursive: true });
+    writeFileSync(
+      join(docsDir, 'Contrato-Gateway.md'),
+      '---\ntags: [gateway, contrato]\n---\n# Contrato Gateway\n\nAutenticacao com token rotativo.\n',
+      'utf8',
+    );
+    anexarProjeto({ caminhoRaiz: repoTemp, nome: 'Remoto Demo', slug: 'remoto-demo', modo: 'externo' });
+    vincularFontesExternas('remoto-demo', { pastasDocumentos: [docsDir] });
+    const ord = despacharOrdem('remoto-demo', { titulo: 'Ajustar gateway remoto', timeId: 'time-a' });
+
+    const authPath = join(homeTemp, 'auth.json');
+    const pushPath = join(homeTemp, 'notificacoes.json');
+    const tokenDisp = obterOuCriarTokenDispositivo(authPath).tokenDispositivo;
+    delete process.env.ANTIGRAVITY_SIDECAR_UI_TOKEN;
+    srv = await iniciarServidorSidecar({ porta: 0, brainDirs: [brainTemp], authPath, notificacoesPath: pushPath });
+
+    const respReindex = await fetch(`${srv.endereco}/api/memoria/reindexar`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ projeto: 'remoto-demo' }),
+    });
+    assert.equal(respReindex.status, 200);
+    const bodyReindex = (await respReindex.json()) as { ok: boolean; resumo: { totalDocumentos: number } };
+    assert.equal(bodyReindex.ok, true);
+    assert.equal(bodyReindex.resumo.totalDocumentos, 1);
+
+    const respBusca = await fetch(
+      `${srv.endereco}/api/memoria/buscar?projeto=remoto-demo&q=${encodeURIComponent('token rotativo')}`,
+    );
+    assert.equal(respBusca.status, 200);
+    const bodyBusca = (await respBusca.json()) as { resultados: Array<{ titulo: string }> };
+    assert.equal(bodyBusca.resultados.length, 1);
+
+    const respPack = await fetch(`${srv.endereco}/api/memoria/context-pack?projeto=remoto-demo&ordem=${ord.id}`);
+    assert.equal(respPack.status, 200);
+    const bodyPack = (await respPack.json()) as { ordemId: string; resumoTexto: string };
+    assert.equal(bodyPack.ordemId, ord.id);
+    assert.ok(bodyPack.resumoTexto.includes('Contrato Gateway'));
+
+    const origemTailscale = 'https://mac-mini.tailnet.ts.net';
+    const respBloqueada = await fetch(`${srv.endereco}/api/mural`, {
+      method: 'POST',
+      headers: { origin: origemTailscale, 'content-type': 'application/json' },
+      body: JSON.stringify({ projeto: 'remoto-demo', assunto: 'Sem token deve falhar' }),
+    });
+    assert.equal(respBloqueada.status, 401);
+
+    const respAutorizada = await fetch(`${srv.endereco}/api/mural`, {
+      method: 'POST',
+      headers: {
+        origin: origemTailscale,
+        'content-type': 'application/json',
+        'x-vitral-device-token': tokenDisp,
+      },
+      body: JSON.stringify({ projeto: 'remoto-demo', assunto: 'Autorizada via Tailscale' }),
+    });
+    assert.equal(respAutorizada.status, 200);
+
+    const respPush = await fetch(`${srv.endereco}/api/push/config`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        habilitado: true,
+        webhookNtfyUrl: 'https://ntfy.exemplo.local/vitral-teste',
+        telegramBotToken: '123456:secreto-tg',
+        telegramChatId: '99999',
+      }),
+    });
+    assert.equal(respPush.status, 200);
+    const bodyPush = (await respPush.json()) as {
+      config: { ntfyConfigurado: boolean; telegramConfigurado: boolean; vapidPublicKey: string };
+    };
+    assert.equal(bodyPush.config.ntfyConfigurado, true);
+    assert.equal(bodyPush.config.telegramConfigurado, true);
+    assert.ok(bodyPush.config.vapidPublicKey.length > 20);
+    assert.equal(JSON.stringify(bodyPush).includes('secreto-tg'), false);
   });
 });

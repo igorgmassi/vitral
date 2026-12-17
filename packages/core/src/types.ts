@@ -373,6 +373,50 @@ export interface NoGrafoConhecimento {
   tags: string[];
 }
 
+export interface ResultadoBuscaMemoria {
+  id: string;
+  origemIdx: number;
+  caminhoRelativo: string;
+  titulo: string;
+  categoria: string;
+  tags: string[];
+  linksInternos: string[];
+  trecho: string;
+  score: number;
+  pesoTemporal: number;
+  atualizadoEm: string;
+}
+
+export interface SugestaoConexaoMemoria {
+  origemId: string;
+  origemTitulo: string;
+  destinoId: string;
+  destinoTitulo: string;
+  termosComuns: string[];
+  afinidade: number;
+}
+
+export interface ContextPackResultado {
+  projeto: string;
+  ordemId: string | null;
+  consulta: string;
+  tokensEstimados: number;
+  documentos: ResultadoBuscaMemoria[];
+  conexoesSugeridas: SugestaoConexaoMemoria[];
+  regrasVigente: string;
+  resumoTexto: string;
+}
+
+export interface ResumoIndiceMemoria {
+  projeto: string;
+  caminhoDb: string;
+  totalDocumentos: number;
+  reindexados: number;
+  removidos: number;
+  comVetores: number;
+  ultimaIndexacao: string;
+}
+
 export interface CommitGitResumo {
   hash: string;
   autor: string;

@@ -8,3 +8,5 @@ export * from './documentos.js';
 export * from './git-radar.js';
 export * from './transporte.js';
 export * from './obsidian-sync.js';
+export * from './memoria-db.js';
+export * from './auth-dispositivo.js';

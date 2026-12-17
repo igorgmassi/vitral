@@ -1,11 +1,35 @@
 import type {
+  ConfigPushPublica,
+  ContextPackResultado,
   DetalheOrdem,
   DocumentoItem,
   FavoritoProjeto,
   PreferenciasOperador,
   RadarGitProjeto,
+  ResultadoBuscaMemoria,
+  ResumoIndiceMemoria,
   SnapshotSidecar,
+  SugestaoConexaoMemoria,
 } from './types';
+
+const CHAVE_TOKEN_DISPOSITIVO = 'vitral.device.token';
+
+export function obterTokenDispositivoLocal(): string {
+  try {
+    return localStorage.getItem(CHAVE_TOKEN_DISPOSITIVO) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function salvarTokenDispositivoLocal(token: string): void {
+  try {
+    const limpo = token.trim();
+    if (limpo) localStorage.setItem(CHAVE_TOKEN_DISPOSITIVO, limpo);
+    else localStorage.removeItem(CHAVE_TOKEN_DISPOSITIVO);
+  } catch {
+  }
+}
 
 interface WindowSidecarCompat {
   sidecar?: {
@@ -39,6 +63,10 @@ async function requisitarJson<T>(url: string, init?: RequestInit): Promise<T> {
   }
   if (token) {
     headers.set('x-sidecar-token', token);
+  }
+  const deviceToken = obterTokenDispositivoLocal();
+  if (deviceToken) {
+    headers.set('x-vitral-device-token', deviceToken);
   }
   const fetcher = typeof win.sidecar?.fetch === 'function' ? win.sidecar.fetch : fetch;
   const resp = await fetcher(url, { ...init, headers });
@@ -226,6 +254,94 @@ export function sincronizarObsidianApi(
   return requisitarJson(resolverCaminhoApi('api/obsidian/sincronizar'), {
     method: 'POST',
     body: JSON.stringify({ ...(projeto ? { projeto } : {}), ...(todos ? { todos: true } : {}) }),
+  });
+}
+
+export function buscarMemoriaApi(
+  projeto: string,
+  q: string,
+  limite = 10,
+): Promise<{ projeto: string; consulta: string; resultados: ResultadoBuscaMemoria[] }> {
+  return requisitarJson(
+    resolverCaminhoApi(
+      `api/memoria/buscar?projeto=${encodeURIComponent(projeto)}&q=${encodeURIComponent(q)}&limite=${limite}`,
+    ),
+  );
+}
+
+export function obterContextPackApi(
+  projeto: string,
+  opcoes?: { ordem?: string; q?: string; tokens?: number },
+): Promise<ContextPackResultado> {
+  const params = new URLSearchParams({ projeto });
+  if (opcoes?.ordem) params.set('ordem', opcoes.ordem);
+  if (opcoes?.q) params.set('q', opcoes.q);
+  if (opcoes?.tokens) params.set('tokens', String(opcoes.tokens));
+  return requisitarJson(resolverCaminhoApi(`api/memoria/context-pack?${params.toString()}`));
+}
+
+export function buscarSugestoesMemoriaApi(
+  projeto: string,
+): Promise<{ projeto: string; sugestoes: SugestaoConexaoMemoria[] }> {
+  return requisitarJson(resolverCaminhoApi(`api/memoria/sugestoes?projeto=${encodeURIComponent(projeto)}`));
+}
+
+export function reindexarMemoriaApi(projeto: string): Promise<{ ok: boolean; resumo: ResumoIndiceMemoria }> {
+  return requisitarJson(resolverCaminhoApi('api/memoria/reindexar'), {
+    method: 'POST',
+    body: JSON.stringify({ projeto }),
+  });
+}
+
+export function buscarStatusAuthApi(): Promise<{
+  remoto: boolean;
+  autenticado: boolean;
+  tailscaleServeCmd: string;
+}> {
+  return requisitarJson(resolverCaminhoApi('api/auth/status'));
+}
+
+export function verificarTokenDispositivoApi(): Promise<{
+  ok: boolean;
+  remoto: boolean;
+  autenticado: boolean;
+}> {
+  return requisitarJson(resolverCaminhoApi('api/auth/verificar'), {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
+}
+
+export function buscarConfigPushApi(): Promise<ConfigPushPublica> {
+  return requisitarJson(resolverCaminhoApi('api/push/config'));
+}
+
+export function salvarConfigPushApi(dados: {
+  habilitado?: boolean;
+  webhookNtfyUrl?: string;
+  telegramBotToken?: string;
+  telegramChatId?: string;
+}): Promise<{ ok: boolean; config: ConfigPushPublica }> {
+  return requisitarJson(resolverCaminhoApi('api/push/config'), {
+    method: 'POST',
+    body: JSON.stringify(dados),
+  });
+}
+
+export function registrarSubscricaoPushApi(sub: {
+  endpoint: string;
+  keys?: Record<string, string>;
+}): Promise<{ ok: boolean; config: ConfigPushPublica }> {
+  return requisitarJson(resolverCaminhoApi('api/push/subscrever'), {
+    method: 'POST',
+    body: JSON.stringify(sub),
+  });
+}
+
+export function testarPushApi(): Promise<{ ok: boolean; enviados: string[] }> {
+  return requisitarJson(resolverCaminhoApi('api/push/testar'), {
+    method: 'POST',
+    body: JSON.stringify({}),
   });
 }
 

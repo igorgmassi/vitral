@@ -1,17 +1,17 @@
 import type { Readable, Writable } from 'node:stream';
 import {
   atualizarOrdem,
+  buscarMemoriaProjeto,
   carregarEstadoProjeto,
   despacharOrdem,
   enviarMensagemMural,
   lerDocumentoSeguro,
   listarDocumentosProjeto,
   listarProjetosAnexados,
+  montarContextPack,
   pedirAprovacao,
-  sanitizarTexto,
   sincronizarNotaVivaObsidian,
   type Complexidade,
-  type DocumentoItem,
   type EstadoOrdem,
   type TipoAprovacao,
   type TipoMensagemMural,
@@ -152,7 +152,7 @@ export const TOOLS_MCP: DefinicaoToolMcp[] = [
   },
   {
     name: 'vitral_buscar_conhecimento',
-    description: 'Busca notas Markdown conectadas ao projeto (título, caminho, tags, wikilinks e conteúdo sanitizado).',
+    description: 'Busca notas Markdown via índice SQLite FTS5 isolado por projeto com ranking BM25 e decaimento temporal.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -161,6 +161,19 @@ export const TOOLS_MCP: DefinicaoToolMcp[] = [
         limite: { type: 'number', description: 'Quantidade máxima de notas (padrão 8, máximo 20).' },
       },
       required: ['consulta'],
+    },
+  },
+  {
+    name: 'vitral_context_pack',
+    description: 'Monta pacote cirúrgico de contexto em Markdown (regras, notas relevantes FTS5 e conexões) para uma ORD ou consulta.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projeto: { type: 'string', description: 'Slug do projeto (opcional).' },
+        ordemId: { type: 'string', description: 'ID da ordem ORD para focar contexto.' },
+        consulta: { type: 'string', description: 'Termo complementar de foco.' },
+        limiteTokens: { type: 'number', description: 'Orçamento aproximado de tokens (padrão 2000).' },
+      },
     },
   },
   {
@@ -186,80 +199,14 @@ function resolverProjetoSlug(slugExplicito?: unknown): string {
   throw new Error('Nenhum projeto anexado ao Vitral.');
 }
 
-function normalizarTextoBusca(texto: string): string {
-  return texto
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .trim();
-}
-
 function buscarConhecimentoProjeto(slug: string, consulta: string, limiteBruto?: unknown) {
   const limite = Math.max(1, Math.min(20, typeof limiteBruto === 'number' && Number.isFinite(limiteBruto) ? limiteBruto : 8));
-  const termos = normalizarTextoBusca(consulta)
-    .split(/\s+/)
-    .filter(t => t.length >= 2);
-  const docs = listarDocumentosProjeto(slug).filter((d: DocumentoItem) => d.extensao === '.md');
-
-  const ranqueados: Array<{
-    doc: DocumentoItem;
-    score: number;
-    trecho: string;
-  }> = [];
-
-  for (const doc of docs) {
-    const baseTexto = normalizarTextoBusca(
-      [doc.titulo, doc.caminhoRelativo, ...(doc.tags ?? []), ...(doc.linksInternos ?? [])].join(' '),
-    );
-    let score = 0;
-    for (const termo of termos) {
-      if (normalizarTextoBusca(doc.titulo).includes(termo)) score += 6;
-      else if (baseTexto.includes(termo)) score += 3;
-    }
-
-    let trecho = '';
-    if (score > 0 || docs.length <= 35) {
-      try {
-        const lido = lerDocumentoSeguro(slug, doc.origemIdx, doc.caminhoRelativo);
-        const raw = lido.conteudoTexto ?? '';
-        const normConteudo = normalizarTextoBusca(raw);
-        let matchConteudo = 0;
-        let primeiraPos = -1;
-        for (const termo of termos) {
-          const idx = normConteudo.indexOf(termo);
-          if (idx >= 0) {
-            matchConteudo += 2;
-            if (primeiraPos < 0 || idx < primeiraPos) primeiraPos = idx;
-          }
-        }
-        score += matchConteudo;
-        if (score > 0) {
-          const inicio = primeiraPos > 60 ? primeiraPos - 60 : 0;
-          trecho = sanitizarTexto(raw.slice(inicio, inicio + 360).replace(/\s+/g, ' ').trim(), 360);
-        }
-      } catch {
-      }
-    }
-
-    if (score > 0) {
-      ranqueados.push({ doc, score, trecho });
-    }
-  }
-
-  ranqueados.sort((a, b) => b.score - a.score || b.doc.atualizadoEm.localeCompare(a.doc.atualizadoEm));
+  const resultados = buscarMemoriaProjeto(slug, consulta, { limite, reindexar: true });
   return {
     projeto: slug,
     consulta,
-    totalEncontrados: ranqueados.length,
-    resultados: ranqueados.slice(0, limite).map(item => ({
-      id: item.doc.id,
-      titulo: item.doc.titulo,
-      caminhoRelativo: item.doc.caminhoRelativo,
-      categoria: item.doc.categoria,
-      tags: item.doc.tags ?? [],
-      linksInternos: item.doc.linksInternos ?? [],
-      trecho: item.trecho,
-    })),
+    totalEncontrados: resultados.length,
+    resultados,
   };
 }
 
@@ -366,6 +313,15 @@ function executarFerramentaMcp(nome: string, args: Record<string, unknown>): unk
     const consulta = typeof args.consulta === 'string' ? args.consulta.trim() : '';
     if (!consulta) throw new Error('Informe consulta para buscar conhecimento.');
     return buscarConhecimentoProjeto(slug, consulta, args.limite);
+  }
+
+  if (nome === 'vitral_context_pack') {
+    const slug = resolverProjetoSlug(args.projeto);
+    return montarContextPack(slug, {
+      ordemId: typeof args.ordemId === 'string' ? args.ordemId : undefined,
+      consulta: typeof args.consulta === 'string' ? args.consulta : undefined,
+      limiteTokens: typeof args.limiteTokens === 'number' ? args.limiteTokens : undefined,
+    });
   }
 
   if (nome === 'vitral_sincronizar_obsidian') {

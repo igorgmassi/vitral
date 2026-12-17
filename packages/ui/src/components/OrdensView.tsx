@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { buscarDetalheOrdemApi, resolverCaminhoApi } from '../api';
+import { buscarDetalheOrdemApi, obterContextPackApi, resolverCaminhoApi } from '../api';
 import type { DetalheOrdem, EvidenciaItem, FavoritoProjeto, Ordem } from '../types';
 import { MarkdownViewer } from './MarkdownViewer';
 
@@ -468,21 +468,40 @@ export function OrdensView({
                 </>
               )}
             </div>
-            <div className="px-5 py-3 border-t border-v-subtle bg-v-card flex items-center justify-between gap-2">
+            <div className="px-5 py-3 border-t border-v-subtle bg-v-card flex flex-wrap items-center justify-between gap-2">
               <code className="font-mono-vitral text-xs text-v-dim">
                 vitral ordem listar --projeto {slugProjeto}
               </code>
-              <button
-                type="button"
-                onClick={() => {
-                  const cmd = `vitral ordem listar --projeto ${slugProjeto}`;
-                  navigator.clipboard?.writeText(cmd).catch(() => {});
-                  aoNotificar(`Copiado: ${cmd}`);
-                }}
-                className="vitral-focus px-3 py-1.5 rounded border border-v-accent-dim bg-v-elev text-xs text-v-accent"
-              >
-                Copiar CLI
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    try {
+                      const pack = await obterContextPackApi(slugProjeto, { ordem: ordemDrawer.id });
+                      await navigator.clipboard?.writeText(pack.resumoTexto).catch(() => {});
+                      aoNotificar(
+                        `Context Pack copiado (~${pack.tokensEstimados} tokens · ${pack.documentos.length} docs)`,
+                      );
+                    } catch (e) {
+                      aoNotificar(`Erro ao montar Context Pack: ${e instanceof Error ? e.message : String(e)}`);
+                    }
+                  }}
+                  className="vitral-focus px-3 py-1.5 rounded border border-v-accent-dim bg-v-crimson/80 hover:bg-v-crimson text-xs text-v-ivory font-medium"
+                >
+                  ⚡ Context Pack
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const cmd = `vitral ordem listar --projeto ${slugProjeto}`;
+                    navigator.clipboard?.writeText(cmd).catch(() => {});
+                    aoNotificar(`Copiado: ${cmd}`);
+                  }}
+                  className="vitral-focus px-3 py-1.5 rounded border border-v-accent-dim bg-v-elev text-xs text-v-accent"
+                >
+                  Copiar CLI
+                </button>
+              </div>
             </div>
           </aside>
         </>

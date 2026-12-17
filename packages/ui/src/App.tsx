@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactElement } from 'react';
 import { alternarFavoritoApi, buscarEstado, resolverCaminhoApi, selecionarProjetoApi } from './api';
+import { AcessoRemotoModal } from './components/AcessoRemotoModal';
 import { AprovacoesView } from './components/AprovacoesView';
 import { AttachModal } from './components/AttachModal';
 import { BibliotecaView } from './components/BibliotecaView';
@@ -145,6 +146,7 @@ export function App() {
   const [attachAberto, setAttachAberto] = useState(false);
   const [fontesAberto, setFontesAberto] = useState(false);
   const [perfisEsforcoAberto, setPerfisEsforcoAberto] = useState(false);
+  const [remotoAberto, setRemotoAberto] = useState(false);
   const [customizacaoAberta, setCustomizacaoAberta] = useState(false);
   const [docPopupAlvo, setDocPopupAlvo] = useState<{ slugProjeto: string; favorito: FavoritoProjeto } | null>(null);
   const [sinoAberto, setSinoAberto] = useState(false);
@@ -251,6 +253,7 @@ export function App() {
         setAttachAberto(false);
         setFontesAberto(false);
         setPerfisEsforcoAberto(false);
+        setRemotoAberto(false);
         setSinoAberto(false);
         setCustomizacaoAberta(false);
         setDocPopupAlvo(null);
@@ -928,6 +931,17 @@ export function App() {
                         {somAtivo ? 'Ativo' : 'Mudo'}
                       </span>
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSinoAberto(false);
+                        setRemotoAberto(true);
+                      }}
+                      className="vitral-focus flex items-center justify-between text-left pt-1 border-t border-v-subtle"
+                    >
+                      <span className="text-v-accent">Acesso Remoto &amp; Push (PWA)</span>
+                      <span className="font-mono-vitral text-v-dim">→</span>
+                    </button>
                   </div>
                   <div className="max-h-60 overflow-y-auto vitral-scroll p-2 space-y-1.5">
                     {alertasSessao.length === 0 ? (
@@ -972,6 +986,16 @@ export function App() {
             >
               {pendentesApr > 0 && <span className="w-1.5 h-1.5 rounded-full bg-v-err v-pulse-dot" />}
               <span>{pendentesApr} APR</span>
+            </button>
+
+            <button
+              type="button"
+              title="Acesso Remoto & Push Mobile (PWA)"
+              aria-label="Acesso Remoto e PWA"
+              onClick={() => setRemotoAberto(true)}
+              className="vitral-focus hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-v-subtle hover:border-v-accent-dim bg-v-card/75 font-mono-vitral text-[11px] text-v-muted hover:text-v-ivory"
+            >
+              <span>PWA</span>
             </button>
 
             <button
@@ -1347,6 +1371,12 @@ export function App() {
         aoFechar={() => setAttachAberto(false)}
         aoNotificar={notificar}
         aoAtualizar={() => carregar()}
+      />
+
+      <AcessoRemotoModal
+        aberto={remotoAberto}
+        aoFechar={() => setRemotoAberto(false)}
+        aoNotificar={notificar}
       />
 
       {estado && (

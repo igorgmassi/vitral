@@ -10,6 +10,7 @@ import {
   anexarProjeto,
   atualizarOrdem,
   avaliarGcWorktrees,
+  buscarMemoriaProjeto,
   calcularTelemetriaOrdens,
   calibrarEsforcoEmLote,
   calibrarModeloNo,
@@ -31,12 +32,16 @@ import {
   lerMarkdownOrdem,
   lerTelemetriaTranscriptConversa,
   listarDocumentosProjeto,
+  montarContextPack,
+  obterCaminhosProjeto,
   pedirAprovacao,
   publicarRegra,
   resolverDestinoObsidian,
   responderAprovacao,
   sanitizarTexto,
+  sincronizarIndiceMemoriaProjeto,
   sincronizarNotaVivaObsidian,
+  sugerirConexoesMemoria,
   vincularFontesExternas,
 } from '../src/index.js';
 
@@ -689,6 +694,68 @@ describe('@vitral/core', () => {
       assert.equal(resolverDestinoObsidian(mAbsoluto), null);
     } finally {
       rmSync(vaultTemp, { recursive: true, force: true });
+    }
+  });
+
+  it('indexa memoria SQLite FTS5 isolada por projeto, sugere conexoes e monta Context Pack', () => {
+    const docsA = mkdtempSync(join(tmpdir(), 'vitral-mem-a-'));
+    const docsB = mkdtempSync(join(tmpdir(), 'vitral-mem-b-'));
+    try {
+      writeFileSync(
+        join(docsA, 'Arquitetura-Pagamentos.md'),
+        '---\ntags: [pagamentos, gateway, pix]\n---\n# Arquitetura de Pagamentos\n\nIntegracao com conciliacao bancaria via Pix e webhook seguro.\n',
+        'utf8',
+      );
+      writeFileSync(
+        join(docsA, 'Contrato-Conciliacao-Pix.md'),
+        '---\ntags: [pagamentos, pix, webhook]\n---\n# Contrato Conciliacao Pix\n\nPayload de liquidacao instantanea e idempotencia.\n',
+        'utf8',
+      );
+      writeFileSync(
+        join(docsB, 'Segredo-Exclusivo-Beta.md'),
+        '# Beta Isolado\n\nConteudo exclusivo do projeto beta sobre telemetria.\n',
+        'utf8',
+      );
+
+      anexarProjeto({ caminhoRaiz: repoTemp, nome: 'Mem Alfa', slug: 'mem-alfa', modo: 'externo' });
+      anexarProjeto({ caminhoRaiz: repoTemp, nome: 'Mem Beta', slug: 'mem-beta', modo: 'externo' });
+      vincularFontesExternas('mem-alfa', { pastasDocumentos: [docsA] });
+      vincularFontesExternas('mem-beta', { pastasDocumentos: [docsB] });
+
+      const idxA = sincronizarIndiceMemoriaProjeto('mem-alfa');
+      assert.equal(idxA.totalDocumentos, 2);
+      assert.equal(idxA.reindexados, 2);
+      assert.equal(existsSync(obterCaminhosProjeto('mem-alfa').memoriaDb), true);
+
+      const buscaAcentos = buscarMemoriaProjeto('mem-alfa', 'conciliacao bancaria');
+      assert.equal(buscaAcentos.length, 2);
+      assert.ok(buscaAcentos[0].score > 0);
+
+      const buscaSimbolos = buscarMemoriaProjeto('mem-alfa', 'pix/webhook:idempotencia [teste]');
+      assert.ok(buscaSimbolos.length >= 1);
+
+      const buscaBeta = buscarMemoriaProjeto('mem-beta', 'conciliacao bancaria');
+      assert.equal(buscaBeta.length, 0);
+      assert.equal(existsSync(obterCaminhosProjeto('mem-beta').memoriaDb), true);
+
+      const sugestoes = sugerirConexoesMemoria('mem-alfa');
+      assert.equal(sugestoes.length, 1);
+      assert.ok(sugestoes[0].termosComuns.includes('pagamentos'));
+
+      const ordem = despacharOrdem('mem-alfa', {
+        titulo: 'Implementar webhook Pix de conciliacao',
+        timeId: 'time-a',
+        repositorios: ['pagamentos-api'],
+        escopo: 'Garantir idempotencia na liquidacao Pix',
+      });
+      const pack = montarContextPack('mem-alfa', { ordemId: ordem.id });
+      assert.equal(pack.ordemId, ordem.id);
+      assert.ok(pack.resumoTexto.includes(ordem.id));
+      assert.ok(pack.resumoTexto.includes('Contrato Conciliacao Pix'));
+      assert.ok(pack.tokensEstimados > 0);
+    } finally {
+      rmSync(docsA, { recursive: true, force: true });
+      rmSync(docsB, { recursive: true, force: true });
     }
   });
 });

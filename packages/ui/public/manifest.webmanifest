@@ -1,0 +1,19 @@
+{
+  "name": "Vitral 3.0",
+  "short_name": "Vitral",
+  "description": "Centro de Comando local-first multi-times com aprovação rápida e observabilidade.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#080607",
+  "theme_color": "#080607",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "./icon-vitral.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

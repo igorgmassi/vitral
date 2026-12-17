@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { extname, join, resolve, sep } from 'node:path';
 import { lerConfiguracaoGlobal, lerIndiceProjetos } from './attach.js';
+import { registrarEventoReplaySilencioso } from './memoria-db.js';
 import { sincronizarObsidianSilencioso } from './obsidian-sync.js';
 import { obterCaminhosProjeto } from './paths.js';
 import {
@@ -1072,6 +1073,12 @@ export function despacharOrdem(slug: string, dados: DadosDespachoOrdem): Ordem {
   }
 
   sincronizarObsidianSilencioso(slug, `despachar-ordem:${oid}`);
+  registrarEventoReplaySilencioso(slug, {
+    tipo: 'ordem',
+    alvo: oid,
+    resumo: `Ordem ${oid} despachada para ${timeId}: ${ordem.titulo}`,
+    payload: { timeId, status, complexidade, repositorios: repos },
+  });
   return ordem;
 }
 
@@ -1135,6 +1142,12 @@ export function atualizarOrdem(
   }
 
   sincronizarObsidianSilencioso(slug, `atualizar-ordem:${ordem.id}`);
+  registrarEventoReplaySilencioso(slug, {
+    tipo: 'ordem',
+    alvo: ordem.id,
+    resumo: `${ordem.id} -> ${ordem.status} (${detalhe})`,
+    payload: { status: ordem.status, etapa: ordem.etapa, pr: ordem.pr },
+  });
   return ordem;
 }
 
@@ -1173,6 +1186,12 @@ export function pedirAprovacao(
   aprIdx.aprovacoes.push(item);
   gravarJson(caminhos.aprovacoes, aprIdx);
   sincronizarObsidianSilencioso(slug, `pedir-aprovacao:${item.id}`);
+  registrarEventoReplaySilencioso(slug, {
+    tipo: 'aprovacao',
+    alvo: item.id,
+    resumo: `APR ${item.id} (${item.tipo}) de ${item.timeId}: ${item.titulo}`,
+    payload: { tipo: item.tipo, timeId: item.timeId, ordemId: item.ordemId },
+  });
   return item;
 }
 
@@ -1202,6 +1221,12 @@ export function responderAprovacao(
   });
 
   sincronizarObsidianSilencioso(slug, `responder-aprovacao:${alvo.id}`);
+  registrarEventoReplaySilencioso(slug, {
+    tipo: 'aprovacao',
+    alvo: alvo.id,
+    resumo: `APR ${alvo.id} marcada como ${decisao}`,
+    payload: { decisao, timeId: alvo.timeId },
+  });
   return alvo;
 }
 
@@ -1264,6 +1289,12 @@ export function enviarMensagemMural(
     arquivo: arquivoRel,
   };
   sincronizarObsidianSilencioso(slug, `mural:${mid}`);
+  registrarEventoReplaySilencioso(slug, {
+    tipo: 'mural',
+    alvo: mid,
+    resumo: `${dados.de} -> ${para}: ${assunto}`,
+    payload: { tipo, de: dados.de, para },
+  });
   return msg;
 }
 
@@ -1326,6 +1357,12 @@ export function publicarRegra(
   });
 
   sincronizarObsidianSilencioso(slug, `publicar-regra:${proximaVersao}`);
+  registrarEventoReplaySilencioso(slug, {
+    tipo: 'regra',
+    alvo: proximaVersao,
+    resumo: `Regra ${proximaVersao}: ${resumoLimpo}`,
+    payload: { autor },
+  });
   return {
     versao: proximaVersao,
     entrada: {

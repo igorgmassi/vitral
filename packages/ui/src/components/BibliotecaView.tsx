@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { buscarConteudoDocumentoApi, buscarDocumentosApi, resolverCaminhoApi } from '../api';
-import type { DocumentoItem, FavoritoProjeto } from '../types';
+import {
+  buscarConteudoDocumentoApi,
+  buscarDocumentosApi,
+  buscarMemoriaApi,
+  buscarSugestoesMemoriaApi,
+  reindexarMemoriaApi,
+  resolverCaminhoApi,
+} from '../api';
+import type { DocumentoItem, FavoritoProjeto, ResultadoBuscaMemoria, SugestaoConexaoMemoria } from '../types';
 import { MarkdownViewer } from './MarkdownViewer';
 
 function normalizarChaveDoc(raw: string): string {
@@ -69,6 +76,11 @@ export function BibliotecaView({
   const [modoVisualizacao, setModoVisualizacao] = useState<'lista' | 'grafo'>('lista');
   const [soConectadosGrafo, setSoConectadosGrafo] = useState(true);
   const [noHoverGrafo, setNoHoverGrafo] = useState<string | null>(null);
+  const [resultadosFts, setResultadosFts] = useState<ResultadoBuscaMemoria[] | null>(null);
+  const [buscandoFts, setBuscandoFts] = useState(false);
+  const [reindexandoDb, setReindexandoDb] = useState(false);
+  const [sugestoesAbertas, setSugestoesAbertas] = useState(false);
+  const [sugestoesConexao, setSugestoesConexao] = useState<SugestaoConexaoMemoria[]>([]);
 
   const carregarLista = useCallback(async () => {
     setCarregandoLista(true);
@@ -88,6 +100,54 @@ export function BibliotecaView({
       setCarregandoLista(false);
     }
   }, [slugProjeto, aoNotificar]);
+
+  async function executarBuscaFts() {
+    const q = busca.trim();
+    if (!q) {
+      setResultadosFts(null);
+      return;
+    }
+    setBuscandoFts(true);
+    try {
+      const res = await buscarMemoriaApi(slugProjeto, q, 12);
+      setResultadosFts(res.resultados);
+    } catch (err) {
+      aoNotificar(`Erro na busca FTS5: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setBuscandoFts(false);
+    }
+  }
+
+  async function executarReindexacaoMemoria() {
+    setReindexandoDb(true);
+    try {
+      const res = await reindexarMemoriaApi(slugProjeto);
+      aoNotificar(
+        `SQLite ${res.resumo.totalDocumentos} docs (${res.resumo.reindexados} atualizados)`,
+      );
+      if (sugestoesAbertas) {
+        const s = await buscarSugestoesMemoriaApi(slugProjeto);
+        setSugestoesConexao(s.sugestoes);
+      }
+    } catch (err) {
+      aoNotificar(`Erro ao reindexar: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      setReindexandoDb(false);
+    }
+  }
+
+  async function alternarSugestoes() {
+    const prox = !sugestoesAbertas;
+    setSugestoesAbertas(prox);
+    if (prox) {
+      try {
+        const res = await buscarSugestoesMemoriaApi(slugProjeto);
+        setSugestoesConexao(res.sugestoes);
+      } catch (err) {
+        aoNotificar(`Erro ao sugerir conexões: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+  }
 
   useEffect(() => {
     carregarLista();
@@ -289,10 +349,46 @@ export function BibliotecaView({
           <input
             type="search"
             value={busca}
-            onChange={e => setBusca(e.target.value)}
+            onChange={e => {
+              const v = e.target.value;
+              setBusca(v);
+              if (!v.trim()) setResultadosFts(null);
+            }}
+            onKeyDown={e => {
+              if (e.key === 'Enter') executarBuscaFts();
+            }}
             placeholder="Buscar contrato, mapa, pendência..."
             className="vitral-focus flex-1 sm:w-64 bg-v-card border border-v-border rounded px-3 py-1.5 text-xs text-v-ivory"
           />
+          <button
+            type="button"
+            disabled={buscandoFts || !busca.trim()}
+            onClick={executarBuscaFts}
+            title="Buscar dentro do conteúdo completo via SQLite FTS5"
+            className="vitral-focus px-2.5 py-1.5 rounded border border-v-accent-dim bg-v-elev text-v-accent shrink-0 disabled:opacity-50"
+          >
+            {buscandoFts ? '...' : '⚡ FTS5'}
+          </button>
+          <button
+            type="button"
+            disabled={reindexandoDb}
+            onClick={executarReindexacaoMemoria}
+            title="Atualizar índice SQLite FTS5 deste projeto"
+            className="vitral-focus px-2.5 py-1.5 rounded border border-v-border bg-v-card text-v-muted hover:text-v-ivory shrink-0"
+          >
+            {reindexandoDb ? '...' : '↻ SQLite'}
+          </button>
+          <button
+            type="button"
+            onClick={alternarSugestoes}
+            className={`vitral-focus px-2.5 py-1.5 rounded border shrink-0 ${
+              sugestoesAbertas
+                ? 'border-v-accent-dim bg-v-elev text-v-accent'
+                : 'border-v-border bg-v-card text-v-muted hover:text-v-ivory'
+            }`}
+          >
+            Sugestões
+          </button>
           <button
             type="button"
             onClick={aoAbrirFontes}
@@ -310,6 +406,101 @@ export function BibliotecaView({
           </button>
         </div>
       </div>
+
+      {sugestoesAbertas && (
+        <div className="bg-v-surface border border-v-accent-dim/70 rounded-lg p-3 space-y-2 text-xs">
+          <div className="flex items-center justify-between">
+            <span className="font-serif-vitral text-v-accent">
+              Conexões Semânticas Sugeridas ({sugestoesConexao.length})
+            </span>
+            <button
+              type="button"
+              onClick={() => setSugestoesAbertas(false)}
+              className="vitral-focus text-v-dim hover:text-v-ivory"
+            >
+              Fechar
+            </button>
+          </div>
+          {sugestoesConexao.length === 0 ? (
+            <div className="text-v-dim">Nenhuma sugestão pendente — todas as notas com termos comuns já estão ligadas.</div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+              {sugestoesConexao.map((s, idx) => (
+                <div
+                  key={`${s.origemId}-${s.destinoId}-${idx}`}
+                  className="p-2 rounded border border-v-subtle bg-v-card flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <div className="text-v-ivory truncate">
+                      <button
+                        type="button"
+                        onClick={() => setSelecionadoId(s.origemId)}
+                        className="hover:text-v-accent underline-offset-2 hover:underline"
+                      >
+                        {s.origemTitulo}
+                      </button>{' '}
+                      <span className="text-v-dim">↔</span>{' '}
+                      <button
+                        type="button"
+                        onClick={() => setSelecionadoId(s.destinoId)}
+                        className="hover:text-v-accent underline-offset-2 hover:underline"
+                      >
+                        {s.destinoTitulo}
+                      </button>
+                    </div>
+                    <div className="font-mono-vitral text-[10px] text-v-dim truncate">
+                      Termos comuns: {s.termosComuns.join(', ')}
+                    </div>
+                  </div>
+                  <span className="font-mono-vitral text-[10px] px-1.5 py-0.5 rounded bg-v-elev text-v-accent shrink-0">
+                    +{s.afinidade}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {resultadosFts !== null && (
+        <div className="bg-v-surface border border-v-accent-dim/70 rounded-lg p-3 space-y-2 text-xs">
+          <div className="flex items-center justify-between">
+            <span className="font-serif-vitral text-v-accent">
+              Resultados SQLite FTS5 ({resultadosFts.length})
+            </span>
+            <button
+              type="button"
+              onClick={() => setResultadosFts(null)}
+              className="vitral-focus text-v-dim hover:text-v-ivory"
+            >
+              Limpar busca profunda
+            </button>
+          </div>
+          {resultadosFts.length === 0 ? (
+            <div className="text-v-dim">Nenhum trecho encontrado no conteúdo indexado.</div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+              {resultadosFts.map(r => (
+                <button
+                  key={`fts-${r.id}`}
+                  type="button"
+                  onClick={() => setSelecionadoId(r.id)}
+                  className="vitral-focus text-left p-2.5 rounded border border-v-subtle bg-v-card hover:border-v-accent-dim space-y-1"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-medium text-v-ivory truncate">{r.titulo}</span>
+                    <span className="font-mono-vitral text-[10px] text-v-accent shrink-0">
+                      score {r.score}
+                    </span>
+                  </div>
+                  <div className="font-mono-vitral text-[10px] text-v-dim truncate">{r.caminhoRelativo}</div>
+                  {r.trecho && <div className="text-[11px] text-v-muted line-clamp-2">{r.trecho}</div>}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {docs.length === 0 && !carregandoLista ? (
         <div className="bg-v-card border border-v-subtle rounded-lg p-8 text-center space-y-3">

@@ -8,6 +8,7 @@ import {
   alternarFavoritoProjeto,
   alternarOrdemRevisada,
   anexarProjeto,
+  buscarMemoriaProjeto,
   calibrarEsforcoEmLote,
   calibrarModeloNo,
   carregarEstadoProjeto,
@@ -27,9 +28,12 @@ import {
   lerTelemetriaTranscriptConversa,
   listarDocumentosProjeto,
   listarProjetosAnexados,
+  montarContextPack,
   publicarRegra,
   responderAprovacao,
+  sincronizarIndiceMemoriaProjeto,
   sincronizarNotaVivaObsidian,
+  sugerirConexoesMemoria,
   vincularFontesExternas,
   type DocumentoItem,
   type FavoritoProjeto,
@@ -44,8 +48,15 @@ import {
   type TipoAdaptadorBoard,
   type TipoMensagemMural,
 } from '@vitral/core';
+import { ehOrigemTailscale, validarAcessoMutacaoRemota } from './auth-dispositivo.js';
 import { resolverArquivoEvidenciaSeguro } from './evidencias.js';
 import { descobrirConversasTemporarias } from './conversas-temporarias.js';
+import {
+  enviarAlertaPush,
+  obterConfigPushPublica,
+  registrarSubscricaoPush,
+  salvarConfigPush,
+} from './notificacoes-push.js';
 import { descobrirSwarmsAtivos } from './swarm-watcher.js';
 
 export interface OpcoesServidorSidecar {
@@ -53,6 +64,8 @@ export interface OpcoesServidorSidecar {
   uiDistDir?: string;
   brainDirs?: string[];
   conversationsDbPath?: string;
+  authPath?: string;
+  notificacoesPath?: string;
   abrirNavegador?: boolean;
   permitirFallbackPorta?: boolean;
 }
@@ -71,6 +84,7 @@ const MIME_ESTATICOS: Record<string, string> = {
   '.css': 'text/css; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
   '.png': 'image/png',
 };
 
@@ -135,6 +149,7 @@ function lerCorpoJson<T>(req: IncomingMessage): Promise<T> {
 }
 
 function ehOrigemLocalPermitida(origem: string): boolean {
+  if (ehOrigemTailscale(origem)) return true;
   try {
     const u = new URL(origem);
     if (u.protocol === 'vscode-webview:' || u.protocol === 'sidecar:') {
@@ -161,7 +176,7 @@ function obterHeadersCors(req: IncomingMessage): Record<string, string> {
       'access-control-allow-origin': origem,
       vary: 'Origin',
       'access-control-allow-methods': 'GET, POST, OPTIONS',
-      'access-control-allow-headers': 'content-type, x-sidecar-token',
+      'access-control-allow-headers': 'content-type, x-sidecar-token, x-vitral-device-token, authorization',
     };
   }
   return { vary: 'Origin' };
@@ -768,6 +783,63 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
         return;
       }
 
+      if (caminho === '/api/memoria/buscar' && req.method === 'GET') {
+        const slug = urlObj.searchParams.get('projeto') ?? '';
+        const q = urlObj.searchParams.get('q') ?? '';
+        const limite = Number.parseInt(urlObj.searchParams.get('limite') ?? '10', 10) || 10;
+        if (!slug) {
+          responderJson(res, 400, { erro: 'Informe ?projeto=' });
+          return;
+        }
+        responderJson(res, 200, {
+          projeto: slug,
+          consulta: q,
+          resultados: buscarMemoriaProjeto(slug, q, { limite }),
+        });
+        return;
+      }
+
+      if (caminho === '/api/memoria/context-pack' && req.method === 'GET') {
+        const slug = urlObj.searchParams.get('projeto') ?? '';
+        const ordemId = urlObj.searchParams.get('ordem') ?? undefined;
+        const consulta = urlObj.searchParams.get('q') ?? undefined;
+        const limiteTokens = Number.parseInt(urlObj.searchParams.get('tokens') ?? '2000', 10) || 2000;
+        if (!slug) {
+          responderJson(res, 400, { erro: 'Informe ?projeto=' });
+          return;
+        }
+        responderJson(res, 200, montarContextPack(slug, { ordemId, consulta, limiteTokens }));
+        return;
+      }
+
+      if (caminho === '/api/memoria/sugestoes' && req.method === 'GET') {
+        const slug = urlObj.searchParams.get('projeto') ?? '';
+        if (!slug) {
+          responderJson(res, 400, { erro: 'Informe ?projeto=' });
+          return;
+        }
+        responderJson(res, 200, {
+          projeto: slug,
+          sugestoes: sugerirConexoesMemoria(slug, 8),
+        });
+        return;
+      }
+
+      if (caminho === '/api/auth/status' && req.method === 'GET') {
+        const acesso = validarAcessoMutacaoRemota(req, urlObj, opcoes.authPath);
+        responderJson(res, 200, {
+          remoto: acesso.remoto,
+          autenticado: acesso.autorizado,
+          tailscaleServeCmd: 'tailscale serve --bg http://127.0.0.1:5200',
+        });
+        return;
+      }
+
+      if (caminho === '/api/push/config' && req.method === 'GET') {
+        responderJson(res, 200, obterConfigPushPublica(opcoes.notificacoesPath));
+        return;
+      }
+
       if (caminho.startsWith('/api/') && req.method === 'POST') {
         if (!origemPermitida) {
           responderJson(res, 403, { erro: 'Origem não autorizada' });
@@ -775,6 +847,14 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
         }
         if (!validarTokenMutacao(req, urlObj)) {
           responderJson(res, 401, { erro: 'Token de sidecar ausente ou inválido' });
+          return;
+        }
+        const acessoRemoto = validarAcessoMutacaoRemota(req, urlObj, opcoes.authPath);
+        if (!acessoRemoto.autorizado) {
+          responderJson(res, 401, {
+            erro: 'Token de dispositivo remoto ausente ou inválido',
+            codigo: 'TOKEN_REMOTO_REQUERIDO',
+          });
           return;
         }
 
@@ -983,6 +1063,53 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
           return;
         }
 
+        if (caminho === '/api/memoria/reindexar') {
+          const body = await lerCorpoJson<{ projeto: string }>(req);
+          if (!body.projeto) {
+            responderJson(res, 400, { erro: 'Informe projeto' });
+            return;
+          }
+          const resumo = sincronizarIndiceMemoriaProjeto(body.projeto);
+          responderJson(res, 200, { ok: true, resumo });
+          return;
+        }
+
+        if (caminho === '/api/auth/verificar') {
+          const acesso = validarAcessoMutacaoRemota(req, urlObj, opcoes.authPath);
+          responderJson(res, 200, { ok: true, remoto: acesso.remoto, autenticado: acesso.autorizado });
+          return;
+        }
+
+        if (caminho === '/api/push/config') {
+          const body = await lerCorpoJson<{
+            habilitado?: boolean;
+            webhookNtfyUrl?: string;
+            telegramBotToken?: string;
+            telegramChatId?: string;
+          }>(req);
+          const config = salvarConfigPush(body, opcoes.notificacoesPath);
+          responderJson(res, 200, { ok: true, config });
+          return;
+        }
+
+        if (caminho === '/api/push/subscrever') {
+          const body = await lerCorpoJson<{ endpoint: string; keys?: Record<string, string> }>(req);
+          const config = registrarSubscricaoPush(body, opcoes.notificacoesPath);
+          responderJson(res, 200, { ok: true, config });
+          return;
+        }
+
+        if (caminho === '/api/push/testar') {
+          const resPush = await enviarAlertaPush(
+            'Teste de Alerta Vitral',
+            'Canal de notificações remotas ativo e validado.',
+            { tipo: 'teste' },
+            opcoes.notificacoesPath,
+          );
+          responderJson(res, 200, { ok: true, ...resPush });
+          return;
+        }
+
         responderJson(res, 404, { erro: 'Rota API desconhecida' });
         return;
       }
@@ -1027,6 +1154,9 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
   }, 15000);
 
   let ultimaAssinatura = '';
+  let aprsNotificadas = new Set<string>();
+  let ordensBloqueadasNotificadas = new Set<string>();
+  let watcherInicializado = false;
   let encerrado = false;
   let watcherTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -1037,6 +1167,42 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
       if (clientesSse.size > 0) {
         try {
           const snap = await montarSnapshotAsync(undefined, true);
+          const slugAtivoSnap = snap.estado?.manifesto.projeto.slug;
+          const aprsAtuais = new Set(
+            (snap.estado?.aprovacoes ?? [])
+              .filter(a => a.status === 'pendente')
+              .map(a => `${slugAtivoSnap}:${a.id}`),
+          );
+          const bloqueadasAtuais = new Set(
+            (snap.estado?.ordens ?? [])
+              .filter(o => o.status === 'bloqueada')
+              .map(o => `${slugAtivoSnap}:${o.id}`),
+          );
+          if (watcherInicializado && slugAtivoSnap) {
+            for (const apr of snap.estado?.aprovacoes ?? []) {
+              if (apr.status === 'pendente' && !aprsNotificadas.has(`${slugAtivoSnap}:${apr.id}`)) {
+                void enviarAlertaPush(
+                  `Nova APR pendente: ${apr.id}`,
+                  apr.titulo,
+                  { projeto: slugAtivoSnap, tipo: 'apr', refId: apr.id },
+                  opcoes.notificacoesPath,
+                );
+              }
+            }
+            for (const ord of snap.estado?.ordens ?? []) {
+              if (ord.status === 'bloqueada' && !ordensBloqueadasNotificadas.has(`${slugAtivoSnap}:${ord.id}`)) {
+                void enviarAlertaPush(
+                  `Ordem bloqueada: ${ord.id}`,
+                  ord.titulo,
+                  { projeto: slugAtivoSnap, tipo: 'bloqueio', refId: ord.id },
+                  opcoes.notificacoesPath,
+                );
+              }
+            }
+          }
+          aprsNotificadas = aprsAtuais;
+          ordensBloqueadasNotificadas = bloqueadasAtuais;
+          watcherInicializado = true;
           const assinatura = JSON.stringify({
             p: snap.projetoAtivo,
             r: snap.estado?.registro.ultimaVersaoRegras,

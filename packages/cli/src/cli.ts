@@ -8,6 +8,7 @@ import {
   anexarProjeto,
   atualizarOrdem,
   avaliarGcWorktrees,
+  buscarMemoriaProjeto,
   calcularTelemetriaOrdens,
   calibrarModeloNo,
   carregarEstadoProjeto,
@@ -19,11 +20,16 @@ import {
   gerarResumoPainel,
   lerConfiguracaoGlobal,
   listarProjetosAnexados,
+  montarContextPack,
+  obterOuCriarTokenDispositivo,
   pedirAprovacao,
   publicarRegra,
   registrarNo,
   responderAprovacao,
+  rotacionarTokenDispositivo,
+  sincronizarIndiceMemoriaProjeto,
   sincronizarNotaVivaObsidian,
+  sugerirConexoesMemoria,
   vincularFontesExternas,
   type Complexidade,
   type EstadoOrdem,
@@ -68,6 +74,8 @@ function textoAjuda(): string {
     '  vitral metricas [--projeto <slug>]',
     '  vitral gc [--projeto <slug>] [--executar]',
     '  vitral obsidian-sync [--projeto <slug>] [--todos]',
+    '  vitral memoria <reindexar|buscar|context-pack|sugestoes> [--projeto <slug>] [--q "..."] [--ordem ORD-0001]',
+    '  vitral auth token [--rotacionar]',
     '  vitral serve [--porta 5200] [--abrir]',
   ].join('\n');
 }
@@ -124,6 +132,10 @@ async function main(): Promise<void> {
       evidencias: { type: 'string' },
       documentos: { type: 'string' },
       executar: { type: 'boolean' },
+      q: { type: 'string' },
+      limite: { type: 'string' },
+      tokens: { type: 'string' },
+      rotacionar: { type: 'boolean' },
     },
   });
 
@@ -385,6 +397,52 @@ async function main(): Promise<void> {
         console.log(`[IGNORADO] ${slug} -> ${res.motivo}`);
       }
     }
+    return;
+  }
+
+  if (cmd === 'memoria') {
+    const slug = resolverProjetoAlvo(values.projeto ? String(values.projeto) : undefined);
+    const subM = sub || 'reindexar';
+    if (subM === 'reindexar') {
+      const r = sincronizarIndiceMemoriaProjeto(slug);
+      console.log(
+        `[OK] ${r.projeto} -> ${r.totalDocumentos} docs (${r.reindexados} reindexados, ${r.removidos} removidos) em ${r.caminhoDb}`,
+      );
+      return;
+    }
+    if (subM === 'buscar') {
+      const q = String(values.q || '').trim();
+      if (!q) throw new Error('Informe --q "..." para buscar');
+      const limite = values.limite ? Number.parseInt(String(values.limite), 10) : 8;
+      const itens = buscarMemoriaProjeto(slug, q, { limite });
+      for (const it of itens) {
+        console.log(`- [${it.score}] ${it.titulo} (${it.caminhoRelativo}) -> ${it.trecho}`);
+      }
+      return;
+    }
+    if (subM === 'context-pack') {
+      const pack = montarContextPack(slug, {
+        ordemId: values.ordem ? String(values.ordem) : undefined,
+        consulta: values.q ? String(values.q) : undefined,
+        limiteTokens: values.tokens ? Number.parseInt(String(values.tokens), 10) : undefined,
+      });
+      console.log(pack.resumoTexto);
+      return;
+    }
+    if (subM === 'sugestoes') {
+      const sugs = sugerirConexoesMemoria(slug, values.limite ? Number.parseInt(String(values.limite), 10) : 8);
+      for (const s of sugs) {
+        console.log(`- ${s.origemTitulo} <-> ${s.destinoTitulo} (${s.termosComuns.join(', ')})`);
+      }
+      return;
+    }
+  }
+
+  if (cmd === 'auth') {
+    const cfg = values.rotacionar ? rotacionarTokenDispositivo() : obterOuCriarTokenDispositivo();
+    console.log(`Token de dispositivo Vitral (${values.rotacionar ? 'rotacionado' : 'vigente'}): ${cfg.tokenDispositivo}`);
+    console.log('Para expor via Tailscale Serve HTTPS no Mac mini:');
+    console.log('  tailscale serve --bg http://127.0.0.1:5200');
     return;
   }
 

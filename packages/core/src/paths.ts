@@ -14,6 +14,7 @@ export interface CaminhosProjeto {
   evidenciasDir: string;
   boardMarkdown: string;
   preferencias: string;
+  memoriaDb: string;
 }
 
 export function obterVitralHome(): string {
@@ -28,6 +29,14 @@ export function obterArquivoIndiceProjetos(): string {
 
 export function obterArquivoConfigGlobal(): string {
   return join(obterVitralHome(), 'config.json');
+}
+
+export function obterArquivoAuthGlobal(): string {
+  return join(obterVitralHome(), 'auth.json');
+}
+
+export function obterArquivoNotificacoesGlobal(): string {
+  return join(obterVitralHome(), 'notificacoes.json');
 }
 
 export function obterPastaProjetos(): string {
@@ -59,5 +68,6 @@ export function obterCaminhosProjeto(slug: string): CaminhosProjeto {
     evidenciasDir: join(raizEstado, 'evidencias'),
     boardMarkdown: join(raizEstado, 'board.md'),
     preferencias: join(raizEstado, 'preferencias.json'),
+    memoriaDb: join(raizEstado, 'vitral.db'),
   };
 }

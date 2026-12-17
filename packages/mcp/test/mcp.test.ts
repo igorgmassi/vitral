@@ -120,6 +120,12 @@ describe('@vitral/mcp', () => {
     });
     assert.equal(busca.resultados.some((r: { titulo: string }) => r.titulo.includes('Guia Auth')), true);
 
+    const ctxPack = callTool(19, 'vitral_context_pack', {
+      ordemId: 'ORD-0001',
+    });
+    assert.equal(ctxPack.ordemId, 'ORD-0001');
+    assert.ok(ctxPack.resumoTexto.includes('ORD-0001'));
+
     const sync = callTool(16, 'vitral_sincronizar_obsidian', {});
     assert.equal(sync.sincronizado, true);
     assert.equal(existsSync(sync.caminho), true);
