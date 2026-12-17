@@ -584,4 +584,47 @@ describe('@vitral/core', () => {
       rmSync(fedTemp, { recursive: true, force: true });
     }
   });
+
+  it('extrai linksInternos (wikilinks) e tags YAML em listarDocumentosProjeto', () => {
+    const docsTemp = mkdtempSync(join(tmpdir(), 'vitral-obsidian-docs-'));
+    try {
+      mkdirSync(join(docsTemp, '10-Projetos'), { recursive: true });
+      writeFileSync(
+        join(docsTemp, 'Home.md'),
+        [
+          '---',
+          'tipo: moc',
+          'tags: [moc, vitral]',
+          '---',
+          '# Home',
+          '',
+          'Conecta com [[Vitral]] e [[ADR-0001|Decisão Inicial]].',
+          '```md',
+          '[[NaoDeveCapturarBlocoCodigo]]',
+          '```',
+        ].join('\n'),
+        'utf8',
+      );
+      writeFileSync(
+        join(docsTemp, '10-Projetos', 'Vitral.md'),
+        '---\ntipo: projeto\ntags:\n  - vitral\n  - react\n---\n# Vitral\n\nVolta para [[Home]].\n',
+        'utf8',
+      );
+
+      anexarProjeto({ caminhoRaiz: repoTemp, nome: 'Docs Rede Demo', slug: 'docs-rede-demo', modo: 'externo' });
+      vincularFontesExternas('docs-rede-demo', { pastasDocumentos: [docsTemp] });
+
+      const docs = listarDocumentosProjeto('docs-rede-demo');
+      const home = docs.find(d => d.nome === 'Home.md');
+      const vitral = docs.find(d => d.nome === 'Vitral.md');
+      assert.ok(home);
+      assert.ok(vitral);
+      assert.deepEqual(home.linksInternos, ['Vitral', 'ADR-0001']);
+      assert.deepEqual(home.tags, ['moc', 'vitral']);
+      assert.deepEqual(vitral.linksInternos, ['Home']);
+      assert.deepEqual(vitral.tags, ['vitral', 'react']);
+    } finally {
+      rmSync(docsTemp, { recursive: true, force: true });
+    }
+  });
 });

@@ -25,7 +25,67 @@ const PASTAS_IGNORADAS = new Set([
   'evidencias',
   'federacao',
   'ferramentas',
+  'kit-claude',
+  'rascunhos-us',
 ]);
+
+const MAX_BYTES_INDEXAR_MD = 262_144;
+
+function extrairMetadadosMarkdown(conteudo: string): { linksInternos: string[]; tags: string[] } {
+  const texto = conteudo.replace(/\r\n/g, '\n');
+  const tagsSet = new Set<string>();
+  const linksSet = new Set<string>();
+
+  let corpo = texto;
+  const fmMatch = /^---\n([\s\S]*?)\n---(?:\n|$)/.exec(texto);
+  if (fmMatch) {
+    const yaml = fmMatch[1];
+    corpo = texto.slice(fmMatch[0].length);
+    const linhasFm = yaml.split('\n');
+    let emListaTags = false;
+    for (const ln of linhasFm) {
+      const mInline = /^tags:\s*\[([^\]]*)\]/i.exec(ln.trim());
+      if (mInline) {
+        for (const item of mInline[1].split(',')) {
+          const t = item.trim().replace(/^['"#]+|['"]+$/g, '').toLowerCase();
+          if (t) tagsSet.add(t);
+        }
+        emListaTags = false;
+        continue;
+      }
+      if (/^tags:\s*$/i.test(ln.trim())) {
+        emListaTags = true;
+        continue;
+      }
+      if (emListaTags) {
+        const mItem = /^\s*-\s+(.+)$/.exec(ln);
+        if (mItem) {
+          const t = mItem[1].trim().replace(/^['"#]+|['"]+$/g, '').toLowerCase();
+          if (t) tagsSet.add(t);
+          continue;
+        }
+        if (/^[a-z0-9_-]+:/i.test(ln.trim())) {
+          emListaTags = false;
+        }
+      }
+    }
+  }
+
+  const semCodigo = corpo.replace(/```[\s\S]*?```/g, '').replace(/`[^`\n]+`/g, '');
+  for (const m of semCodigo.matchAll(/\[\[([^\]]+)\]\]/g)) {
+    const bruto = (m[1] ?? '').split('|')[0]?.split('#')[0]?.trim() ?? '';
+    if (bruto) linksSet.add(bruto);
+  }
+  for (const m of semCodigo.matchAll(/(?:^|[\s(])#([a-zA-Z0-9_-]{2,40})\b/g)) {
+    const tag = (m[1] ?? '').toLowerCase();
+    if (tag && !/^\d+$/.test(tag)) tagsSet.add(tag);
+  }
+
+  return {
+    linksInternos: Array.from(linksSet),
+    tags: Array.from(tagsSet),
+  };
+}
 
 const MIME_DOCUMENTOS: Record<string, string> = {
   '.md': 'text/markdown; charset=utf-8',
@@ -72,6 +132,8 @@ function coletarDocsNaPasta(
   origemIdx: number,
   profundidade: number,
   itens: DocumentoItem[],
+  caminhosVistos: Set<string>,
+  outrasRaizes: Set<string>,
 ): void {
   if (!existsSync(pastaAtual)) return;
   let entradas: string[];
@@ -83,7 +145,7 @@ function coletarDocsNaPasta(
 
   for (const nome of entradas) {
     if (nome.startsWith('.')) continue;
-    const full = join(pastaAtual, nome);
+    const full = resolve(join(pastaAtual, nome));
     let st;
     try {
       st = statSync(full);
@@ -93,15 +155,28 @@ function coletarDocsNaPasta(
 
     if (st.isDirectory()) {
       if (PASTAS_IGNORADAS.has(nome.toLowerCase())) continue;
-      if (profundidade < 1) {
-        coletarDocsNaPasta(full, pastaRaiz, origemIdx, profundidade + 1, itens);
+      if (outrasRaizes.has(full)) continue;
+      if (profundidade < 2) {
+        coletarDocsNaPasta(full, pastaRaiz, origemIdx, profundidade + 1, itens, caminhosVistos, outrasRaizes);
       }
       continue;
     }
 
-    if (!st.isFile()) continue;
+    if (!st.isFile() || caminhosVistos.has(full)) continue;
     const ext = extname(nome).toLowerCase() as DocumentoItem['extensao'];
     if (!EXTENSOES_SUPORTADAS.has(ext)) continue;
+    caminhosVistos.add(full);
+
+    let linksInternos: string[] | undefined;
+    let tags: string[] | undefined;
+    if (ext === '.md' && st.size <= MAX_BYTES_INDEXAR_MD) {
+      try {
+        const meta = extrairMetadadosMarkdown(readFileSync(full, 'utf8'));
+        if (meta.linksInternos.length > 0) linksInternos = meta.linksInternos;
+        if (meta.tags.length > 0) tags = meta.tags;
+      } catch {
+      }
+    }
 
     const rel = full.slice(pastaRaiz.length).replace(/^[/\\]+/, '').replace(/\\/g, '/');
     itens.push({
@@ -114,6 +189,8 @@ function coletarDocsNaPasta(
       categoria: classificarCategoria(rel),
       tamanhoBytes: st.size,
       atualizadoEm: st.mtime.toISOString(),
+      ...(linksInternos ? { linksInternos } : {}),
+      ...(tags ? { tags } : {}),
     });
   }
 }
@@ -125,8 +202,10 @@ export function listarDocumentosProjeto(slug: string): DocumentoItem[] {
 
   if (temConfiguradas) {
     const raizes = resolverRaizesDocumentos(slug);
+    const caminhosVistos = new Set<string>();
     raizes.forEach((raiz, idx) => {
-      coletarDocsNaPasta(raiz, raiz, idx, 0, itens);
+      const outras = new Set(raizes.filter((_, j) => j !== idx));
+      coletarDocsNaPasta(raiz, raiz, idx, 0, itens, caminhosVistos, outras);
     });
   } else {
     const caminhos = obterCaminhosProjeto(slug);

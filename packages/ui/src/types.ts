@@ -219,6 +219,8 @@ export interface DocumentoItem {
   categoria: 'contrato' | 'pendencia' | 'mapa' | 'checkpoint' | 'documento';
   tamanhoBytes: number;
   atualizadoEm: string;
+  linksInternos?: string[];
+  tags?: string[];
 }
 
 export interface DetalheOrdem {
