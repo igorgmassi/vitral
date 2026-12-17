@@ -12,7 +12,7 @@ import type { ConfigCustomizacao, EstiloGrafoTorre } from '../customizacao';
 import { CARD_W, HUB_W, calcularGeometriaTorre, type ResultadoGeometriaTorre } from '../layout-torre';
 import { formatarTokensCurtos } from '../notificacoes';
 import type { NoEquipe, NoGrafoConhecimento, ProjetoTorreVivo, SwarmEnxame, SwarmWorker } from '../types';
-import { GrafoFundoTorre } from './GrafoFundoTorre';
+import { GrafoFundoTorre, encontrarDocsRelacionadosAoNo, type FocoAgenteGrafo } from './GrafoFundoTorre';
 
 interface Props {
   projetosVivos: ProjetoTorreVivo[];
@@ -826,6 +826,45 @@ export function TorreTodosView({
               const temStream =
                 animarConexoes && arestas.some(a => a.conexaoAtiva || a.precisaStreamSubtil);
               const temOrbs = animarConexoes && arestas.some(a => a.conexaoAtiva);
+              const docsSetor = projeto.grafoConhecimento ?? [];
+              const docsDestacadosSetor = new Set<string>();
+              for (const noExec of projeto.nos) {
+                if (noExec.estado !== 'RUNNING') continue;
+                for (const idDoc of encontrarDocsRelacionadosAoNo(docsSetor, noExec, [])) {
+                  docsDestacadosSetor.add(idDoc);
+                }
+              }
+
+              let focoSetorGrafo: FocoAgenteGrafo | null = null;
+              const prefixoHover = `${projeto.slug}:`;
+              const idAlvoSetor = hoveredKey?.startsWith(prefixoHover)
+                ? hoveredKey.slice(prefixoHover.length)
+                : selecionado?.slug === projeto.slug && inspetorAberto
+                  ? selecionado.noId
+                  : null;
+              if (idAlvoSetor && docsSetor.length > 0) {
+                const noAlvo = projeto.nos.find(n => n.id === idAlvoSetor);
+                const posAlvo = noAlvo
+                  ? geo.posicoes.get(noAlvo.id) ?? (noAlvo.id === orq?.id ? geo.hubPos : null)
+                  : null;
+                if (noAlvo && posAlvo) {
+                  const idsFoco = encontrarDocsRelacionadosAoNo(docsSetor, noAlvo, []);
+                  if (idsFoco.length > 0) {
+                    focoSetorGrafo = {
+                      x: posAlvo.x,
+                      y: posAlvo.y,
+                      cor:
+                        noAlvo.estado === 'RUNNING'
+                          ? 'var(--v-ok)'
+                          : ehNoTemporario(noAlvo)
+                            ? 'var(--v-temp)'
+                            : 'var(--v-gold)',
+                      docsIds: new Set(idsFoco),
+                      nomeAgente: noAlvo.nome,
+                    };
+                  }
+                }
+              }
 
               return (
                 <div
@@ -915,7 +954,7 @@ export function TorreTodosView({
                   <div className="relative" style={{ width: `${geo.mundoW}px`, height: `${geo.mundoH}px` }}>
                     <GrafoFundoTorre
                       compacto
-                      documentos={projeto.grafoConhecimento ?? []}
+                      documentos={docsSetor}
                       largura={geo.mundoW}
                       altura={geo.mundoH}
                       centroX={geo.hubPos.x}
@@ -923,6 +962,8 @@ export function TorreTodosView({
                       estilo={customizacao.estiloGrafoTorre}
                       opacidade={customizacao.opacidadeGrafoTorre}
                       interativo={customizacao.grafoTorreInterativo}
+                      docsDestacadosIds={docsDestacadosSetor}
+                      focoAgente={focoSetorGrafo}
                       aoAbrirDocumento={doc => aoAbrirDocumento?.(projeto.slug, doc)}
                     />
                     <svg

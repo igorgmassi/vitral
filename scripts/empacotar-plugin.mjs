@@ -15,6 +15,7 @@ function garantirExiste(caminho, mensagem) {
 
 garantirExiste(join(raiz, 'packages', 'core', 'dist', 'src', 'index.js'), 'Execute npm run build antes de empacotar');
 garantirExiste(join(raiz, 'packages', 'adapters', 'dist', 'src', 'index.js'), 'Execute npm run build antes de empacotar');
+garantirExiste(join(raiz, 'packages', 'mcp', 'dist', 'src', 'index.js'), 'Execute npm run build antes de empacotar');
 garantirExiste(join(raiz, 'packages', 'sidecar', 'dist', 'src', 'index.js'), 'Execute npm run build antes de empacotar');
 garantirExiste(join(raiz, 'packages', 'ui', 'dist', 'index.html'), 'Execute npm run build:ui antes de empacotar');
 
@@ -25,7 +26,7 @@ cpSync(pluginOrigem, destino, { recursive: true });
 const uiDestino = join(sidecarDestino, 'ui-dist');
 cpSync(join(raiz, 'packages', 'ui', 'dist'), uiDestino, { recursive: true });
 
-for (const pkg of ['core', 'adapters', 'sidecar']) {
+for (const pkg of ['core', 'adapters', 'mcp', 'sidecar']) {
   const pkgDest = join(sidecarDestino, 'node_modules', '@vitral', pkg);
   mkdirSync(pkgDest, { recursive: true });
   cpSync(join(raiz, 'packages', pkg, 'package.json'), join(pkgDest, 'package.json'));
@@ -69,4 +70,11 @@ iniciarServidorSidecar({
 `;
 
 writeFileSync(join(sidecarDestino, 'servidor-sidecar.mjs'), entrypoint, 'utf8');
+
+const mcpEntrypoint = `import { iniciarServidorMcpStdio } from './node_modules/@vitral/mcp/dist/src/index.js';
+
+iniciarServidorMcpStdio();
+`;
+
+writeFileSync(join(sidecarDestino, 'mcp-vitral.mjs'), mcpEntrypoint, 'utf8');
 console.log(`Bundle do plugin gerado em: ${destino}`);

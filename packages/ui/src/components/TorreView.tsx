@@ -18,7 +18,7 @@ import {
   sincronizarObsidianApi,
 } from '../api';
 import type { ConfigCustomizacao, EspacamentoHub, EstiloGrafoTorre, ModoSwarmTorre } from '../customizacao';
-import { GrafoFundoTorre } from './GrafoFundoTorre';
+import { GrafoFundoTorre, encontrarDocsRelacionadosAoNo, type FocoAgenteGrafo } from './GrafoFundoTorre';
 import {
   ARVORE_W,
   CARD_W,
@@ -212,6 +212,7 @@ export function TorreView({
   const [hudSwarmRecolhido, setHudSwarmRecolhido] = useState<boolean>(false);
   const [menuFiltroAberto, setMenuFiltroAberto] = useState<boolean>(false);
   const [menuVisAberto, setMenuVisAberto] = useState<boolean>(false);
+  const [soDocsRelacionados, setSoDocsRelacionados] = useState<boolean>(false);
   const [zoom, setZoom] = useState<number>(0.82);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 24, y: 24 });
   const [arrastando, setArrastando] = useState<boolean>(false);
@@ -610,6 +611,39 @@ export function TorreView({
         ? 0.85
         : 0.52;
   const animarConexoes = customizacao.animacoes !== 'minimas';
+
+  const docsDestacadosExecucao = useMemo(() => {
+    const docs = estado.grafoConhecimento ?? [];
+    const ids = new Set<string>();
+    if (docs.length === 0) return ids;
+    for (const no of nos) {
+      if (no.estado !== 'RUNNING') continue;
+      for (const idDoc of encontrarDocsRelacionadosAoNo(docs, no, estado.ordens)) {
+        ids.add(idDoc);
+      }
+    }
+    return ids;
+  }, [estado.grafoConhecimento, estado.ordens, nos]);
+
+  const focoAgenteGrafo = useMemo<FocoAgenteGrafo | null>(() => {
+    const docs = estado.grafoConhecimento ?? [];
+    if (docs.length === 0) return null;
+    const alvoId = hoveredId ?? (inspetorAberto ? selected?.id : null);
+    if (!alvoId) return null;
+    const noAlvo = nos.find(n => n.id === alvoId);
+    if (!noAlvo) return null;
+    const pos = posicoes.get(noAlvo.id) ?? (noAlvo.id === orq?.id ? hubPos : null);
+    if (!pos) return null;
+    const relacionados = encontrarDocsRelacionadosAoNo(docs, noAlvo, estado.ordens);
+    if (relacionados.length === 0) return null;
+    return {
+      x: pos.x,
+      y: pos.y,
+      cor: noAlvo.estado === 'RUNNING' ? 'var(--v-ok)' : ehNoTemporario(noAlvo) ? 'var(--v-temp)' : 'var(--v-gold)',
+      docsIds: new Set(relacionados),
+      nomeAgente: noAlvo.nome,
+    };
+  }, [estado.grafoConhecimento, estado.ordens, hoveredId, inspetorAberto, selected, nos, posicoes, orq, hubPos]);
 
   const nosComSwarm = useMemo(
     () =>
@@ -1161,6 +1195,20 @@ export function TorreView({
                         </button>
                       ))}
                     </div>
+                    {customizacao.estiloGrafoTorre !== 'oculto' && (
+                      <button
+                        type="button"
+                        onClick={() => setSoDocsRelacionados(v => !v)}
+                        className={`vitral-focus w-full mt-1 px-2 py-1 rounded border text-[11px] flex items-center justify-between ${
+                          soDocsRelacionados
+                            ? 'border-v-ok/60 bg-v-ok/15 text-v-ok font-medium'
+                            : 'border-v-border bg-v-card text-v-muted hover:text-v-ivory'
+                        }`}
+                      >
+                        <span>Só notas ligadas ao agente</span>
+                        <span className="font-mono-vitral text-[10px]">{soDocsRelacionados ? 'On' : 'Off'}</span>
+                      </button>
+                    )}
                   </div>
 
                   <div className="pt-2 border-t border-v-subtle flex items-center justify-between">
@@ -1201,6 +1249,9 @@ export function TorreView({
             estilo={customizacao.estiloGrafoTorre}
             opacidade={customizacao.opacidadeGrafoTorre}
             interativo={customizacao.grafoTorreInterativo}
+            docsDestacadosIds={docsDestacadosExecucao}
+            focoAgente={focoAgenteGrafo}
+            apenasRelacionados={soDocsRelacionados}
             aoAbrirDocumento={aoAbrirDocumento}
           />
           <svg

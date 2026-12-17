@@ -1,6 +1,14 @@
 import { useId, useMemo, useState } from 'react';
 import type { EstiloGrafoTorre, OpacidadeGrafoTorre } from '../customizacao';
-import type { NoGrafoConhecimento } from '../types';
+import type { NoEquipe, NoGrafoConhecimento } from '../types';
+
+export interface FocoAgenteGrafo {
+  x: number;
+  y: number;
+  cor: string;
+  docsIds: Set<string>;
+  nomeAgente: string;
+}
 
 interface Props {
   documentos: NoGrafoConhecimento[];
@@ -12,7 +20,93 @@ interface Props {
   opacidade: OpacidadeGrafoTorre;
   interativo: boolean;
   compacto?: boolean;
+  docsDestacadosIds?: Set<string>;
+  focoAgente?: FocoAgenteGrafo | null;
+  apenasRelacionados?: boolean;
   aoAbrirDocumento?: (doc: NoGrafoConhecimento) => void;
+}
+
+const STOPWORDS_GRAFO = new Set([
+  'para',
+  'como',
+  'com',
+  'mais',
+  'sobre',
+  'time',
+  'ativo',
+  'pronto',
+  'aguardando',
+  'ordem',
+  'ordens',
+  'entrega',
+  'paralela',
+  'worktree',
+  'sessao',
+  'projeto',
+  'execucao',
+  'disponivel',
+  'nucleo',
+  'geral',
+]);
+
+function extrairTokensTermo(bruto: string): string[] {
+  return normalizarChave(bruto)
+    .split(/[^a-z0-9-]+/)
+    .filter(t => t.length >= 4 && !STOPWORDS_GRAFO.has(t));
+}
+
+export function encontrarDocsRelacionadosAoNo(
+  documentos: NoGrafoConhecimento[],
+  no: NoEquipe,
+  ordens: Array<{ id: string; titulo: string; repositorios: string[]; branch: string }>,
+): string[] {
+  if (documentos.length === 0) return [];
+
+  const ordemAtiva = no.ordemAtual ? ordens.find(o => o.id === no.ordemAtual) : undefined;
+  const fragmentos = [
+    no.ordemAtual ?? '',
+    no.worktree !== '-' && no.worktree !== 'sem-worktree' ? no.worktree : '',
+    no.atividadeAtual ?? '',
+    no.resumo ?? '',
+    no.nome ?? '',
+    no.papel ?? '',
+    ordemAtiva?.titulo ?? '',
+    ...(ordemAtiva?.repositorios ?? []),
+    ordemAtiva?.branch ?? '',
+  ];
+
+  const tokens = Array.from(new Set(fragmentos.flatMap(extrairTokensTermo)));
+  const pontuados: Array<{ id: string; score: number }> = [];
+
+  for (const doc of documentos) {
+    const tituloNorm = normalizarChave(doc.titulo);
+    const camNorm = normalizarChave(doc.caminhoRelativo);
+    const tagsNorm = (doc.tags ?? []).map(normalizarChave);
+    const linksNorm = (doc.linksInternos ?? []).map(normalizarChave);
+
+    let score = 0;
+    for (const tk of tokens) {
+      if (tituloNorm.includes(tk)) score += 6;
+      else if (camNorm.includes(tk)) score += 4;
+      else if (tagsNorm.some(t => t.includes(tk))) score += 4;
+      else if (linksNorm.some(l => l.includes(tk))) score += 2;
+    }
+
+    const ehEstadoVivo = camNorm.includes('estado vivo');
+    const ehHome = camNorm.endsWith('home') || camNorm === 'home';
+    if ((no.tipo === 'orquestrador' || no.estado === 'RUNNING') && ehEstadoVivo) score += 5;
+    if (no.tipo === 'orquestrador' && ehHome) score += 4;
+    if (no.tipo === 'nucleo' && (camNorm.includes('arquitetura') || camNorm.includes('contrato') || camNorm.includes('mapa'))) {
+      score += 2;
+    }
+
+    if (score > 0) {
+      pontuados.push({ id: doc.id, score });
+    }
+  }
+
+  pontuados.sort((a, b) => b.score - a.score || a.id.localeCompare(b.id));
+  return pontuados.slice(0, 6).map(x => x.id);
 }
 
 interface NoPosicionado {
@@ -90,6 +184,9 @@ export function GrafoFundoTorre({
   opacidade,
   interativo,
   compacto = false,
+  docsDestacadosIds,
+  focoAgente = null,
+  apenasRelacionados = false,
   aoAbrirDocumento,
 }: Props) {
   const uid = useId().replace(/:/g, '');
@@ -217,6 +314,11 @@ export function GrafoFundoTorre({
   const ryOrbita = Math.max(84, Math.min(altura / 2 - 44, altura * 0.43));
   const hubsDestacados = grafo.nos.filter(n => n.ehHub).slice(0, compacto ? 3 : 6);
   const hubsIds = new Set(hubsDestacados.map(h => h.doc.id));
+  const temRelacionadosAtivos =
+    Boolean(docsDestacadosIds && docsDestacadosIds.size > 0) || Boolean(focoAgente && focoAgente.docsIds.size > 0);
+  const nosComFocoAgente = focoAgente
+    ? grafo.nos.filter(n => focoAgente.docsIds.has(n.doc.id))
+    : [];
 
   return (
     <svg
@@ -313,6 +415,11 @@ export function GrafoFundoTorre({
         {grafo.arestas.map(a => {
           const conectadaHover =
             hoveredId !== null && (a.origem.doc.id === hoveredId || a.destino.doc.id === hoveredId);
+          const conectadaFoco =
+            (focoAgente &&
+              (focoAgente.docsIds.has(a.origem.doc.id) || focoAgente.docsIds.has(a.destino.doc.id))) ||
+            (docsDestacadosIds &&
+              (docsDestacadosIds.has(a.origem.doc.id) || docsDestacadosIds.has(a.destino.doc.id)));
           const ehBlueprint = estilo === 'blueprint';
           const d = caminhoNebulosaOuConstelacao(
             a.origem.x,
@@ -323,11 +430,24 @@ export function GrafoFundoTorre({
           );
           const stroke = conectadaHover
             ? 'var(--v-gold)'
-            : estilo === 'blueprint'
-              ? 'var(--v-temp)'
-              : a.origem.ehEstadoVivo || a.destino.ehEstadoVivo
-                ? 'var(--v-ok)'
-                : 'var(--v-gold)';
+            : conectadaFoco
+              ? focoAgente?.cor ?? 'var(--v-ok)'
+              : estilo === 'blueprint'
+                ? 'var(--v-temp)'
+                : a.origem.ehEstadoVivo || a.destino.ehEstadoVivo
+                  ? 'var(--v-ok)'
+                  : 'var(--v-gold)';
+
+          const opBaseAresta =
+            apenasRelacionados && temRelacionadosAtivos && !conectadaHover && !conectadaFoco
+              ? 0.08
+              : conectadaHover
+                ? 0.92
+                : conectadaFoco
+                  ? 0.72
+                  : estilo === 'nebulosa'
+                    ? 0.48
+                    : 0.36;
 
           return (
             <g key={`e-${a.id}`}>
@@ -337,7 +457,7 @@ export function GrafoFundoTorre({
                   fill="none"
                   stroke={stroke}
                   strokeWidth={compacto ? 3.2 : 4.6}
-                  strokeOpacity={0.14}
+                  strokeOpacity={apenasRelacionados && temRelacionadosAtivos && !conectadaFoco ? 0.04 : 0.14}
                   strokeLinecap="round"
                 />
               )}
@@ -345,8 +465,8 @@ export function GrafoFundoTorre({
                 d={d}
                 fill="none"
                 stroke={stroke}
-                strokeWidth={conectadaHover ? 1.8 : ehBlueprint ? 0.95 : 1.05}
-                strokeOpacity={conectadaHover ? 0.92 : estilo === 'nebulosa' ? 0.48 : 0.36}
+                strokeWidth={conectadaHover ? 1.8 : conectadaFoco ? 1.45 : ehBlueprint ? 0.95 : 1.05}
+                strokeOpacity={opBaseAresta}
                 strokeDasharray={ehBlueprint ? '4 3' : undefined}
               />
             </g>
@@ -354,20 +474,61 @@ export function GrafoFundoTorre({
         })}
       </g>
 
+      {focoAgente && nosComFocoAgente.length > 0 && (
+        <g className="pointer-events-none">
+          {nosComFocoAgente.map(n => {
+            const d = caminhoNebulosaOuConstelacao(focoAgente.x, focoAgente.y, n.x, n.y, true);
+            return (
+              <g key={`wire-agente-${n.doc.id}`}>
+                <path
+                  d={d}
+                  fill="none"
+                  stroke={focoAgente.cor}
+                  strokeWidth={3.6}
+                  strokeOpacity={0.14}
+                  strokeLinecap="round"
+                />
+                <path
+                  d={d}
+                  fill="none"
+                  stroke={focoAgente.cor}
+                  strokeWidth={1.35}
+                  strokeOpacity={0.68}
+                  strokeDasharray="5 4"
+                  className="v-edge-stream-subtle"
+                />
+              </g>
+            );
+          })}
+        </g>
+      )}
+
       {grafo.nos.map(n => {
         const isHov = hoveredId === n.doc.id;
         const isViz = Boolean(vizinhosHover?.has(n.doc.id));
-        const opNo = hoveredId
-          ? isHov || isViz
-            ? 0.98
-            : Math.max(0.14, fatorOpacidade * 0.45)
-          : isHov
-            ? 0.98
-            : Math.min(0.95, fatorOpacidade + (n.ehHub ? 0.22 : 0.08));
+        const isFocoAgente = Boolean(focoAgente?.docsIds.has(n.doc.id));
+        const isExecucao = Boolean(docsDestacadosIds?.has(n.doc.id));
+        const opNo =
+          apenasRelacionados && temRelacionadosAtivos && !isHov && !isViz && !isFocoAgente && !isExecucao
+            ? 0.1
+            : hoveredId
+              ? isHov || isViz || isFocoAgente
+                ? 0.98
+                : Math.max(0.14, fatorOpacidade * 0.45)
+              : isHov || isFocoAgente
+                ? 0.98
+                : isExecucao
+                  ? 0.92
+                  : Math.min(0.95, fatorOpacidade + (n.ehHub ? 0.22 : 0.08));
         const raio = n.ehHub ? (compacto ? 4.8 : 6.4) : n.grau > 0 ? (compacto ? 3.2 : 4.2) : 2.6;
         const mostrarRotulo =
-          isHov || isViz || (!compacto && hubsIds.has(n.doc.id)) || (compacto && n.ehEstadoVivo);
+          isHov ||
+          isViz ||
+          isFocoAgente ||
+          (!compacto && (isExecucao || hubsIds.has(n.doc.id))) ||
+          (compacto && (n.ehEstadoVivo || isExecucao));
         const tituloCurto = n.doc.titulo.length > 28 ? `${n.doc.titulo.slice(0, 26)}…` : n.doc.titulo;
+        const corDestaque = isFocoAgente ? focoAgente!.cor : isExecucao ? 'var(--v-ok)' : n.cor;
 
         return (
           <g
@@ -395,16 +556,16 @@ export function GrafoFundoTorre({
           >
             {interativo && <circle cx={n.x} cy={n.y} r={compacto ? 12 : 16} fill="transparent" />}
 
-            {n.ehHub && estilo !== 'blueprint' && (
+            {(n.ehHub || isExecucao || isFocoAgente) && estilo !== 'blueprint' && (
               <circle
                 cx={n.x}
                 cy={n.y}
-                r={raio + (compacto ? 4 : 6)}
+                r={raio + (compacto ? 4 : 6.5)}
                 fill="none"
-                stroke={n.cor}
-                strokeWidth={1}
-                strokeOpacity={0.42}
-                className={n.ehEstadoVivo || n.ehHub ? 'v-grafo-hub-pulse' : undefined}
+                stroke={corDestaque}
+                strokeWidth={isFocoAgente || isExecucao ? 1.45 : 1}
+                strokeOpacity={isFocoAgente || isExecucao ? 0.78 : 0.42}
+                className={n.ehEstadoVivo || n.ehHub || isExecucao || isFocoAgente ? 'v-grafo-hub-pulse' : undefined}
               />
             )}
 

@@ -1,0 +1,17 @@
+{
+  "name": "@vitral/mcp",
+  "version": "2.0.0",
+  "type": "module",
+  "main": "./dist/src/index.js",
+  "types": "./dist/src/index.d.ts",
+  "bin": {
+    "vitral-mcp": "./dist/src/index.js"
+  },
+  "dependencies": {
+    "@vitral/core": "^2.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "vitral": {
+      "command": "node",
+      "args": ["sidecars/vitral/mcp-vitral.mjs"]
+    }
+  }
+}

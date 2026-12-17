@@ -1,0 +1,621 @@
+import type { Readable, Writable } from 'node:stream';
+import {
+  atualizarOrdem,
+  carregarEstadoProjeto,
+  despacharOrdem,
+  enviarMensagemMural,
+  lerDocumentoSeguro,
+  listarDocumentosProjeto,
+  listarProjetosAnexados,
+  pedirAprovacao,
+  sanitizarTexto,
+  sincronizarNotaVivaObsidian,
+  type Complexidade,
+  type DocumentoItem,
+  type EstadoOrdem,
+  type TipoAprovacao,
+  type TipoMensagemMural,
+} from '@vitral/core';
+
+export interface DefinicaoToolMcp {
+  name: string;
+  description: string;
+  inputSchema: {
+    type: 'object';
+    properties: Record<string, unknown>;
+    required?: string[];
+  };
+}
+
+export interface JsonRpcRequest {
+  jsonrpc: '2.0';
+  id?: string | number | null;
+  method: string;
+  params?: Record<string, unknown>;
+}
+
+export interface JsonRpcResponse {
+  jsonrpc: '2.0';
+  id: string | number | null;
+  result?: unknown;
+  error?: {
+    code: number;
+    message: string;
+  };
+}
+
+export const TOOLS_MCP: DefinicaoToolMcp[] = [
+  {
+    name: 'vitral_listar_projetos',
+    description: 'Lista todos os projetos anexados ao Vitral e indica qual está ativo.',
+    inputSchema: {
+      type: 'object',
+      properties: {},
+    },
+  },
+  {
+    name: 'vitral_estado_projeto',
+    description: 'Retorna resumo executivo do estado de um projeto (nós, ordens ativas, APRs pendentes, mural e regras).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projeto: { type: 'string', description: 'Slug do projeto (opcional; usa o projeto ativo se omitido).' },
+      },
+    },
+  },
+  {
+    name: 'vitral_listar_ordens',
+    description: 'Lista as ordens ORD de um projeto com filtro opcional por status ou time.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projeto: { type: 'string', description: 'Slug do projeto (opcional).' },
+        status: { type: 'string', description: 'Filtrar por status da ordem.' },
+        timeId: { type: 'string', description: 'Filtrar por identificador do time.' },
+      },
+    },
+  },
+  {
+    name: 'vitral_despachar_ordem',
+    description: 'Despacha uma nova ordem ORD para um time, verificando colisões de repositório.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projeto: { type: 'string', description: 'Slug do projeto (opcional).' },
+        titulo: { type: 'string', description: 'Título objetivo da ordem.' },
+        timeId: { type: 'string', description: 'Identificador do time (ex.: time-a).' },
+        complexidade: { type: 'string', enum: ['baixa', 'media', 'alta'] },
+        repositorios: { type: 'array', items: { type: 'string' } },
+        escopo: { type: 'string', description: 'Escopo e critérios de pronto da ordem.' },
+        branch: { type: 'string' },
+        worktree: { type: 'string' },
+        forcar: { type: 'boolean' },
+      },
+      required: ['titulo'],
+    },
+  },
+  {
+    name: 'vitral_atualizar_ordem',
+    description: 'Atualiza status, etapa, PR, testes ou nota de uma ordem ORD existente.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projeto: { type: 'string', description: 'Slug do projeto (opcional).' },
+        ordemId: { type: 'string', description: 'ID da ordem (ex.: ORD-0001).' },
+        status: {
+          type: 'string',
+          enum: ['rascunho', 'despachada', 'aceita', 'em_andamento', 'em_revisao', 'bloqueada', 'concluida', 'cancelada'],
+        },
+        etapa: { type: 'number' },
+        pr: { type: 'string' },
+        testes: { type: 'string' },
+        nota: { type: 'string' },
+        autor: { type: 'string' },
+        colisaoMitigada: { type: 'boolean' },
+      },
+      required: ['ordemId'],
+    },
+  },
+  {
+    name: 'vitral_pedir_apr',
+    description: 'Registra um pedido de aprovação humana APR (aprovação continua exclusiva da UI/CLI).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projeto: { type: 'string', description: 'Slug do projeto (opcional).' },
+        de: { type: 'string', description: 'Origem da solicitação (ex.: time-a ou orquestrador).' },
+        titulo: { type: 'string', description: 'Título claro do pedido de aprovação.' },
+        tipo: { type: 'string', enum: ['MERGE', 'ARQUITETURA', 'RELEASE', 'PRODUTO', 'INFRA', 'OUTRO'] },
+        ordemId: { type: 'string' },
+        detalhes: { type: 'string' },
+        impacto: { type: 'string' },
+        recomendacao: { type: 'string' },
+      },
+      required: ['de', 'titulo'],
+    },
+  },
+  {
+    name: 'vitral_mural_enviar',
+    description: 'Publica uma mensagem coordenada no Mural Inter-Times do projeto.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projeto: { type: 'string', description: 'Slug do projeto (opcional).' },
+        de: { type: 'string' },
+        para: { type: 'string' },
+        tipo: { type: 'string', enum: ['ORDEM', 'APROVACAO', 'REGRA', 'COORDENACAO', 'HANDOFF', 'CONTEXTO'] },
+        assunto: { type: 'string' },
+        corpo: { type: 'string' },
+      },
+      required: ['de', 'assunto'],
+    },
+  },
+  {
+    name: 'vitral_buscar_conhecimento',
+    description: 'Busca notas Markdown conectadas ao projeto (título, caminho, tags, wikilinks e conteúdo sanitizado).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projeto: { type: 'string', description: 'Slug do projeto (opcional).' },
+        consulta: { type: 'string', description: 'Termo ou frase a pesquisar.' },
+        limite: { type: 'number', description: 'Quantidade máxima de notas (padrão 8, máximo 20).' },
+      },
+      required: ['consulta'],
+    },
+  },
+  {
+    name: 'vitral_sincronizar_obsidian',
+    description: 'Atualiza a nota viva de estado operacional do projeto no vault Obsidian configurado.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projeto: { type: 'string', description: 'Slug do projeto (opcional).' },
+        todos: { type: 'boolean', description: 'Quando true, sincroniza todos os projetos anexados.' },
+      },
+    },
+  },
+];
+
+function resolverProjetoSlug(slugExplicito?: unknown): string {
+  if (typeof slugExplicito === 'string' && slugExplicito.trim()) {
+    return slugExplicito.trim();
+  }
+  const { projetoAtivo, projetos } = listarProjetosAnexados();
+  if (projetoAtivo) return projetoAtivo;
+  if (projetos.length > 0) return projetos[0].slug;
+  throw new Error('Nenhum projeto anexado ao Vitral.');
+}
+
+function normalizarTextoBusca(texto: string): string {
+  return texto
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim();
+}
+
+function buscarConhecimentoProjeto(slug: string, consulta: string, limiteBruto?: unknown) {
+  const limite = Math.max(1, Math.min(20, typeof limiteBruto === 'number' && Number.isFinite(limiteBruto) ? limiteBruto : 8));
+  const termos = normalizarTextoBusca(consulta)
+    .split(/\s+/)
+    .filter(t => t.length >= 2);
+  const docs = listarDocumentosProjeto(slug).filter((d: DocumentoItem) => d.extensao === '.md');
+
+  const ranqueados: Array<{
+    doc: DocumentoItem;
+    score: number;
+    trecho: string;
+  }> = [];
+
+  for (const doc of docs) {
+    const baseTexto = normalizarTextoBusca(
+      [doc.titulo, doc.caminhoRelativo, ...(doc.tags ?? []), ...(doc.linksInternos ?? [])].join(' '),
+    );
+    let score = 0;
+    for (const termo of termos) {
+      if (normalizarTextoBusca(doc.titulo).includes(termo)) score += 6;
+      else if (baseTexto.includes(termo)) score += 3;
+    }
+
+    let trecho = '';
+    if (score > 0 || docs.length <= 35) {
+      try {
+        const lido = lerDocumentoSeguro(slug, doc.origemIdx, doc.caminhoRelativo);
+        const raw = lido.conteudoTexto ?? '';
+        const normConteudo = normalizarTextoBusca(raw);
+        let matchConteudo = 0;
+        let primeiraPos = -1;
+        for (const termo of termos) {
+          const idx = normConteudo.indexOf(termo);
+          if (idx >= 0) {
+            matchConteudo += 2;
+            if (primeiraPos < 0 || idx < primeiraPos) primeiraPos = idx;
+          }
+        }
+        score += matchConteudo;
+        if (score > 0) {
+          const inicio = primeiraPos > 60 ? primeiraPos - 60 : 0;
+          trecho = sanitizarTexto(raw.slice(inicio, inicio + 360).replace(/\s+/g, ' ').trim(), 360);
+        }
+      } catch {
+      }
+    }
+
+    if (score > 0) {
+      ranqueados.push({ doc, score, trecho });
+    }
+  }
+
+  ranqueados.sort((a, b) => b.score - a.score || b.doc.atualizadoEm.localeCompare(a.doc.atualizadoEm));
+  return {
+    projeto: slug,
+    consulta,
+    totalEncontrados: ranqueados.length,
+    resultados: ranqueados.slice(0, limite).map(item => ({
+      id: item.doc.id,
+      titulo: item.doc.titulo,
+      caminhoRelativo: item.doc.caminhoRelativo,
+      categoria: item.doc.categoria,
+      tags: item.doc.tags ?? [],
+      linksInternos: item.doc.linksInternos ?? [],
+      trecho: item.trecho,
+    })),
+  };
+}
+
+function executarFerramentaMcp(nome: string, args: Record<string, unknown>): unknown {
+  if (nome === 'vitral_listar_projetos') {
+    return listarProjetosAnexados();
+  }
+
+  if (nome === 'vitral_estado_projeto') {
+    const slug = resolverProjetoSlug(args.projeto);
+    const est = carregarEstadoProjeto(slug);
+    return {
+      projeto: est.manifesto.projeto,
+      ultimaVersaoRegras: est.registro.ultimaVersaoRegras,
+      nos: est.registro.nos,
+      ordensAtivas: est.ordens.filter(o => o.status !== 'concluida' && o.status !== 'cancelada'),
+      aprovacoesPendentes: est.aprovacoes.filter(a => a.status === 'pendente'),
+      muralRecente: est.mural.slice(0, 10),
+      alertas: est.alertas,
+    };
+  }
+
+  if (nome === 'vitral_listar_ordens') {
+    const slug = resolverProjetoSlug(args.projeto);
+    const est = carregarEstadoProjeto(slug);
+    let ordens = est.ordens;
+    if (typeof args.status === 'string' && args.status.trim()) {
+      const s = args.status.trim();
+      ordens = ordens.filter(o => o.status === s);
+    }
+    if (typeof args.timeId === 'string' && args.timeId.trim()) {
+      const t = args.timeId.trim();
+      ordens = ordens.filter(o => o.timeId === t);
+    }
+    return { projeto: slug, total: ordens.length, ordens };
+  }
+
+  if (nome === 'vitral_despachar_ordem') {
+    const slug = resolverProjetoSlug(args.projeto);
+    const titulo = typeof args.titulo === 'string' ? args.titulo.trim() : '';
+    if (!titulo) throw new Error('Informe titulo para despachar ordem.');
+    const repositorios = Array.isArray(args.repositorios)
+      ? args.repositorios.filter((r): r is string => typeof r === 'string')
+      : undefined;
+    return despacharOrdem(slug, {
+      titulo,
+      timeId: typeof args.timeId === 'string' ? args.timeId : undefined,
+      complexidade: typeof args.complexidade === 'string' ? (args.complexidade as Complexidade) : undefined,
+      repositorios,
+      escopo: typeof args.escopo === 'string' ? args.escopo : undefined,
+      branch: typeof args.branch === 'string' ? args.branch : undefined,
+      worktree: typeof args.worktree === 'string' ? args.worktree : undefined,
+      forcar: Boolean(args.forcar),
+    });
+  }
+
+  if (nome === 'vitral_atualizar_ordem') {
+    const slug = resolverProjetoSlug(args.projeto);
+    const ordemId = typeof args.ordemId === 'string' ? args.ordemId.trim() : '';
+    if (!ordemId) throw new Error('Informe ordemId.');
+    return atualizarOrdem(slug, ordemId, {
+      status: typeof args.status === 'string' ? (args.status as EstadoOrdem) : undefined,
+      etapa: typeof args.etapa === 'number' ? args.etapa : undefined,
+      pr: typeof args.pr === 'string' ? args.pr : undefined,
+      testes: typeof args.testes === 'string' ? args.testes : undefined,
+      nota: typeof args.nota === 'string' ? args.nota : undefined,
+      autor: typeof args.autor === 'string' ? args.autor : undefined,
+      colisaoMitigada: typeof args.colisaoMitigada === 'boolean' ? args.colisaoMitigada : undefined,
+    });
+  }
+
+  if (nome === 'vitral_pedir_apr') {
+    const slug = resolverProjetoSlug(args.projeto);
+    const de = typeof args.de === 'string' ? args.de.trim() : '';
+    const titulo = typeof args.titulo === 'string' ? args.titulo.trim() : '';
+    if (!de || !titulo) throw new Error('Informe de e titulo para pedir APR.');
+    return pedirAprovacao(slug, {
+      de,
+      titulo,
+      tipo: typeof args.tipo === 'string' ? (args.tipo as TipoAprovacao) : undefined,
+      ordemId: typeof args.ordemId === 'string' ? args.ordemId : undefined,
+      detalhes: typeof args.detalhes === 'string' ? args.detalhes : undefined,
+      impacto: typeof args.impacto === 'string' ? args.impacto : undefined,
+      recomendacao: typeof args.recomendacao === 'string' ? args.recomendacao : undefined,
+    });
+  }
+
+  if (nome === 'vitral_mural_enviar') {
+    const slug = resolverProjetoSlug(args.projeto);
+    const de = typeof args.de === 'string' ? args.de.trim() : '';
+    const assunto = typeof args.assunto === 'string' ? args.assunto.trim() : '';
+    if (!de || !assunto) throw new Error('Informe de e assunto para enviar mensagem no mural.');
+    return enviarMensagemMural(slug, {
+      de,
+      para: typeof args.para === 'string' ? args.para : undefined,
+      tipo: typeof args.tipo === 'string' ? (args.tipo as TipoMensagemMural) : undefined,
+      assunto,
+      corpo: typeof args.corpo === 'string' ? args.corpo : undefined,
+    });
+  }
+
+  if (nome === 'vitral_buscar_conhecimento') {
+    const slug = resolverProjetoSlug(args.projeto);
+    const consulta = typeof args.consulta === 'string' ? args.consulta.trim() : '';
+    if (!consulta) throw new Error('Informe consulta para buscar conhecimento.');
+    return buscarConhecimentoProjeto(slug, consulta, args.limite);
+  }
+
+  if (nome === 'vitral_sincronizar_obsidian') {
+    if (args.todos) {
+      const { projetos } = listarProjetosAnexados();
+      return {
+        resultados: projetos.map(p => sincronizarNotaVivaObsidian(p.slug, 'mcp')),
+      };
+    }
+    const slug = resolverProjetoSlug(args.projeto);
+    return sincronizarNotaVivaObsidian(slug, 'mcp');
+  }
+
+  throw new Error(`Ferramenta desconhecida ou não autorizada via MCP: ${nome}`);
+}
+
+function listarRecursosMcp() {
+  const { projetos } = listarProjetosAnexados();
+  const recursos: Array<{ uri: string; name: string; description: string; mimeType: string }> = [
+    {
+      uri: 'vitral://projetos',
+      name: 'Índice de Projetos Vitral',
+      description: 'Lista de todos os projetos anexados e projeto ativo.',
+      mimeType: 'application/json',
+    },
+  ];
+  for (const p of projetos) {
+    recursos.push(
+      {
+        uri: `vitral://projeto/${p.slug}/estado`,
+        name: `${p.nome} — Estado Vivo`,
+        description: `Estado completo de nós, ordens, APRs e mural do projeto ${p.slug}.`,
+        mimeType: 'application/json',
+      },
+      {
+        uri: `vitral://projeto/${p.slug}/grafo`,
+        name: `${p.nome} — Grafo Obsidian`,
+        description: `Lista de documentos Markdown, tags e wikilinks de ${p.slug}.`,
+        mimeType: 'application/json',
+      },
+    );
+  }
+  return recursos;
+}
+
+function lerRecursoMcp(uri: string) {
+  if (uri === 'vitral://projetos') {
+    return {
+      contents: [
+        {
+          uri,
+          mimeType: 'application/json',
+          text: JSON.stringify(listarProjetosAnexados(), null, 2),
+        },
+      ],
+    };
+  }
+  const match = /^vitral:\/\/projeto\/([^/]+)\/(estado|grafo)$/.exec(uri);
+  if (!match) {
+    throw new Error(`Recurso não encontrado: ${uri}`);
+  }
+  const slug = decodeURIComponent(match[1]);
+  const tipo = match[2];
+  const payload =
+    tipo === 'estado'
+      ? carregarEstadoProjeto(slug)
+      : listarDocumentosProjeto(slug).filter(d => d.extensao === '.md');
+  return {
+    contents: [
+      {
+        uri,
+        mimeType: 'application/json',
+        text: JSON.stringify(payload, null, 2),
+      },
+    ],
+  };
+}
+
+export function processarMensagemMcp(msg: unknown): JsonRpcResponse | null {
+  if (!msg || typeof msg !== 'object' || Array.isArray(msg)) {
+    return {
+      jsonrpc: '2.0',
+      id: null,
+      error: { code: -32600, message: 'Requisição JSON-RPC inválida.' },
+    };
+  }
+
+  const req = msg as Partial<JsonRpcRequest>;
+  const id = req.id ?? null;
+  const method = typeof req.method === 'string' ? req.method : '';
+
+  if (!method) {
+    return {
+      jsonrpc: '2.0',
+      id,
+      error: { code: -32600, message: 'Método JSON-RPC ausente.' },
+    };
+  }
+
+  if (method.startsWith('notifications/') || req.id === undefined) {
+    return null;
+  }
+
+  try {
+    if (method === 'initialize') {
+      const protocolVersion =
+        typeof req.params?.protocolVersion === 'string' && req.params.protocolVersion.trim()
+          ? req.params.protocolVersion.trim()
+          : '2025-03-26';
+      return {
+        jsonrpc: '2.0',
+        id,
+        result: {
+          protocolVersion,
+          capabilities: {
+            tools: {},
+            resources: {},
+          },
+          serverInfo: {
+            name: 'vitral-mcp',
+            version: '2.0.0',
+          },
+        },
+      };
+    }
+
+    if (method === 'ping') {
+      return { jsonrpc: '2.0', id, result: {} };
+    }
+
+    if (method === 'tools/list') {
+      return { jsonrpc: '2.0', id, result: { tools: TOOLS_MCP } };
+    }
+
+    if (method === 'tools/call') {
+      const nome = typeof req.params?.name === 'string' ? req.params.name : '';
+      const args =
+        req.params?.arguments && typeof req.params.arguments === 'object' && !Array.isArray(req.params.arguments)
+          ? (req.params.arguments as Record<string, unknown>)
+          : {};
+      try {
+        const res = executarFerramentaMcp(nome, args);
+        return {
+          jsonrpc: '2.0',
+          id,
+          result: {
+            content: [{ type: 'text', text: JSON.stringify(res, null, 2) }],
+          },
+        };
+      } catch (errTool) {
+        const erroMsg = errTool instanceof Error ? errTool.message : String(errTool);
+        return {
+          jsonrpc: '2.0',
+          id,
+          result: {
+            isError: true,
+            content: [{ type: 'text', text: erroMsg }],
+          },
+        };
+      }
+    }
+
+    if (method === 'resources/list') {
+      return { jsonrpc: '2.0', id, result: { resources: listarRecursosMcp() } };
+    }
+
+    if (method === 'resources/read') {
+      const uri = typeof req.params?.uri === 'string' ? req.params.uri : '';
+      return { jsonrpc: '2.0', id, result: lerRecursoMcp(uri) };
+    }
+
+    return {
+      jsonrpc: '2.0',
+      id,
+      error: { code: -32601, message: `Método não suportado: ${method}` },
+    };
+  } catch (err) {
+    return {
+      jsonrpc: '2.0',
+      id,
+      error: { code: -32603, message: err instanceof Error ? err.message : String(err) },
+    };
+  }
+}
+
+export function iniciarServidorMcpStdio(
+  input: Readable = process.stdin,
+  output: Writable = process.stdout,
+): { parar: () => void } {
+  let buffer = Buffer.alloc(0);
+
+  const responder = (rawJson: string) => {
+    try {
+      const parsed = JSON.parse(rawJson);
+      const resposta = processarMensagemMcp(parsed);
+      if (resposta) {
+        output.write(`${JSON.stringify(resposta)}\n`);
+      }
+    } catch {
+      const errResp: JsonRpcResponse = {
+        jsonrpc: '2.0',
+        id: null,
+        error: { code: -32700, message: 'Erro de parse JSON.' },
+      };
+      output.write(`${JSON.stringify(errResp)}\n`);
+    }
+  };
+
+  const consumirBuffer = () => {
+    while (buffer.length > 0) {
+      const prefixo = buffer.subarray(0, 32).toString('utf8');
+      if (/^Content-Length:\s*\d+/i.test(prefixo)) {
+        const sepIdx = buffer.indexOf('\r\n\r\n');
+        const sepLen = sepIdx >= 0 ? 4 : buffer.indexOf('\n\n') >= 0 ? 2 : 0;
+        const headerEnd = sepIdx >= 0 ? sepIdx : buffer.indexOf('\n\n');
+        if (headerEnd < 0) break;
+        const cabecalho = buffer.subarray(0, headerEnd).toString('utf8');
+        const matchLen = /Content-Length:\s*(\d+)/i.exec(cabecalho);
+        if (!matchLen) {
+          buffer = buffer.subarray(headerEnd + sepLen);
+          continue;
+        }
+        const tamanhoCorpo = Number.parseInt(matchLen[1], 10);
+        const inicioCorpo = headerEnd + sepLen;
+        if (buffer.length < inicioCorpo + tamanhoCorpo) break;
+        const corpo = buffer.subarray(inicioCorpo, inicioCorpo + tamanhoCorpo).toString('utf8');
+        buffer = buffer.subarray(inicioCorpo + tamanhoCorpo);
+        if (corpo.trim()) responder(corpo);
+        continue;
+      }
+
+      const nlIdx = buffer.indexOf('\n');
+      if (nlIdx < 0) break;
+      const linha = buffer.subarray(0, nlIdx).toString('utf8').trim();
+      buffer = buffer.subarray(nlIdx + 1);
+      if (linha) responder(linha);
+    }
+  };
+
+  const onData = (chunk: Buffer | string) => {
+    const piece = typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : chunk;
+    buffer = Buffer.concat([buffer, piece]);
+    consumirBuffer();
+  };
+
+  input.on('data', onData);
+
+  return {
+    parar: () => {
+      input.off('data', onData);
+    },
+  };
+}
