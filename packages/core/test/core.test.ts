@@ -23,19 +23,25 @@ import {
   detectarTransporte,
   enfileirarEventoTransporte,
   enviarMensagemMural,
+  estimarCustoTokensUsd,
   executarWatchdog,
+  exportarOtlpFinOps,
   extrairFamiliaEsforco,
   formatarNomeModeloCurto,
+  gerarRelatorioFinOps,
   lerDiffGitSeguro,
   lerDocumentoSeguro,
   lerInboxTransporte,
   lerMarkdownOrdem,
   lerTelemetriaTranscriptConversa,
   listarDocumentosProjeto,
+  listarEventosReplay,
   montarContextPack,
   obterCaminhosProjeto,
   pedirAprovacao,
   publicarRegra,
+  registrarNo,
+  registrarTelemetriaOrdem,
   resolverDestinoObsidian,
   responderAprovacao,
   sanitizarTexto,
@@ -757,5 +763,53 @@ describe('@vitral/core', () => {
       rmSync(docsA, { recursive: true, force: true });
       rmSync(docsB, { recursive: true, force: true });
     }
+  });
+
+  it('calcula FinOps, gera spans OTel GenAI e reconstroi eventos de Replay Time-Travel', () => {
+    anexarProjeto({ caminhoRaiz: repoTemp, nome: 'FinOps Demo', slug: 'finops-demo', modo: 'externo' });
+    registrarNo('finops-demo', {
+      id: 'time-a',
+      nome: 'Time A',
+      modelo: 'Neon High',
+      tokens: {
+        entradaTotal: 1_000_000,
+        saidaTotal: 100_000,
+        cacheLeituraTotal: 2_000_000,
+        turnosTotal: 12,
+        entradaHoje: 100_000,
+        saidaHoje: 10_000,
+        cacheLeituraHoje: 200_000,
+        turnosHoje: 2,
+        taxaCachePct: 67,
+      },
+    });
+    const ord = despacharOrdem('finops-demo', { titulo: 'Entrega com FinOps', timeId: 'time-a' });
+    registrarTelemetriaOrdem('finops-demo', {
+      ordemId: ord.id,
+      noId: 'time-a',
+      modelo: 'Neon High',
+      tokensEntrada: 200_000,
+      tokensSaida: 50_000,
+      tokensCache: 500_000,
+      duracaoMs: 180_000,
+      rodadasReview: 3,
+    });
+
+    const custoSample = estimarCustoTokensUsd('Hydrogen Low', 1_000_000, 1_000_000, 1_000_000);
+    assert.ok(custoSample.custoUsd > 0);
+    assert.ok(custoSample.economiaCacheUsd > 0);
+
+    const rel = gerarRelatorioFinOps('finops-demo');
+    assert.ok(rel.custoTotalEstimadoUsd > 0);
+    assert.ok(rel.economiaCacheEstimadaUsd > 0);
+    assert.ok(rel.spansOtel.length >= 2);
+    assert.ok(rel.recomendacoes.some(r => r.includes('rodadas de revisão')));
+
+    const otlp = exportarOtlpFinOps(rel);
+    assert.equal(otlp.resourceSpans.length, 1);
+
+    const eventos = listarEventosReplay('finops-demo');
+    assert.ok(eventos.length >= 1);
+    assert.ok(eventos.some(e => e.alvo === ord.id));
   });
 });

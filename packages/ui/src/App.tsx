@@ -9,6 +9,7 @@ import { CustomizacaoDrawer } from './components/CustomizacaoDrawer';
 import { DockOperacao } from './components/DockOperacao';
 import { DocumentoPopupModal } from './components/DocumentoPopupModal';
 import { EvidenciasView } from './components/EvidenciasView';
+import { FinOpsView } from './components/FinOpsView';
 import { FontesModal } from './components/FontesModal';
 import { GitRadarView } from './components/GitRadarView';
 import { MuralView } from './components/MuralView';
@@ -16,6 +17,7 @@ import { OrdensView } from './components/OrdensView';
 import { PerfisEsforcoModal } from './components/PerfisEsforcoModal';
 import { RevisaoView } from './components/RevisaoView';
 import { SwarmView } from './components/SwarmView';
+import { TerminalTmuxModal } from './components/TerminalTmuxModal';
 import { TorreTodosView } from './components/TorreTodosView';
 import { TorreView } from './components/TorreView';
 import {
@@ -133,6 +135,16 @@ const VISOES: Array<{ id: VisaoAtiva; label: string; shortcut: string; icon: Rea
       </>
     ),
   },
+  {
+    id: 'finops',
+    label: 'FinOps & OTel',
+    shortcut: 'F',
+    icon: (
+      <>
+        <path d="M4 15.5V10.5M8.5 15.5V7M13 15.5V4.5M16.5 15.5V8.5" />
+      </>
+    ),
+  },
 ];
 
 export function App() {
@@ -147,6 +159,7 @@ export function App() {
   const [fontesAberto, setFontesAberto] = useState(false);
   const [perfisEsforcoAberto, setPerfisEsforcoAberto] = useState(false);
   const [remotoAberto, setRemotoAberto] = useState(false);
+  const [terminalAberto, setTerminalAberto] = useState(false);
   const [customizacaoAberta, setCustomizacaoAberta] = useState(false);
   const [docPopupAlvo, setDocPopupAlvo] = useState<{ slugProjeto: string; favorito: FavoritoProjeto } | null>(null);
   const [sinoAberto, setSinoAberto] = useState(false);
@@ -254,6 +267,7 @@ export function App() {
         setFontesAberto(false);
         setPerfisEsforcoAberto(false);
         setRemotoAberto(false);
+        setTerminalAberto(false);
         setSinoAberto(false);
         setCustomizacaoAberta(false);
         setDocPopupAlvo(null);
@@ -294,7 +308,9 @@ export function App() {
         });
         return;
       }
-      const achada = VISOES.find(v => v.shortcut === e.key && !customizacao.abasOcultas.includes(v.id));
+      const achada = VISOES.find(
+        v => v.shortcut.toLowerCase() === e.key.toLowerCase() && !customizacao.abasOcultas.includes(v.id),
+      );
       if (achada) {
         setVisao(achada.id);
       }
@@ -990,6 +1006,16 @@ export function App() {
 
             <button
               type="button"
+              title="Terminal tmux embarcado"
+              aria-label="Terminal tmux"
+              onClick={() => setTerminalAberto(true)}
+              className="vitral-focus hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-v-subtle hover:border-v-accent-dim bg-v-card/75 font-mono-vitral text-[11px] text-v-muted hover:text-v-ivory"
+            >
+              <span>tmux</span>
+            </button>
+
+            <button
+              type="button"
               title="Acesso Remoto & Push Mobile (PWA)"
               aria-label="Acesso Remoto e PWA"
               onClick={() => setRemotoAberto(true)}
@@ -1326,6 +1352,12 @@ export function App() {
                 aoNotificar={notificar}
                 aoAbrirFontes={() => setFontesAberto(true)}
               />
+            ) : visao === 'finops' ? (
+              <FinOpsView
+                slugProjeto={estado.manifesto.projeto.slug}
+                nomeProjeto={estado.manifesto.projeto.nome}
+                aoNotificar={notificar}
+              />
             ) : (
               <SwarmView
                 nomeProjeto={estado.manifesto.projeto.nome}
@@ -1376,6 +1408,14 @@ export function App() {
       <AcessoRemotoModal
         aberto={remotoAberto}
         aoFechar={() => setRemotoAberto(false)}
+        aoNotificar={notificar}
+      />
+
+      <TerminalTmuxModal
+        aberto={terminalAberto}
+        slugProjeto={estado?.manifesto.projeto.slug ?? 'global'}
+        cwdPadrao={estado?.manifesto.repositorios[0]?.caminho}
+        aoFechar={() => setTerminalAberto(false)}
         aoNotificar={notificar}
       />
 

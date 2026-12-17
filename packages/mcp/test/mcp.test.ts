@@ -126,6 +126,11 @@ describe('@vitral/mcp', () => {
     assert.equal(ctxPack.ordemId, 'ORD-0001');
     assert.ok(ctxPack.resumoTexto.includes('ORD-0001'));
 
+    const finops = callTool(20, 'vitral_finops_resumo', {});
+    assert.equal(finops.projeto, 'projeto-mcp');
+    assert.ok(Array.isArray(finops.porNo));
+    assert.ok(Array.isArray(finops.recomendacoes));
+
     const sync = callTool(16, 'vitral_sincronizar_obsidian', {});
     assert.equal(sync.sincronizado, true);
     assert.equal(existsSync(sync.caminho), true);

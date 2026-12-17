@@ -5,6 +5,7 @@ import {
   carregarEstadoProjeto,
   despacharOrdem,
   enviarMensagemMural,
+  gerarRelatorioFinOps,
   lerDocumentoSeguro,
   listarDocumentosProjeto,
   listarProjetosAnexados,
@@ -187,6 +188,16 @@ export const TOOLS_MCP: DefinicaoToolMcp[] = [
       },
     },
   },
+  {
+    name: 'vitral_finops_resumo',
+    description: 'Retorna resumo FinOps de custo estimado, economia de cache e recomendações de calibração do projeto.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projeto: { type: 'string', description: 'Slug do projeto (opcional).' },
+      },
+    },
+  },
 ];
 
 function resolverProjetoSlug(slugExplicito?: unknown): string {
@@ -333,6 +344,23 @@ function executarFerramentaMcp(nome: string, args: Record<string, unknown>): unk
     }
     const slug = resolverProjetoSlug(args.projeto);
     return sincronizarNotaVivaObsidian(slug, 'mcp');
+  }
+
+  if (nome === 'vitral_finops_resumo') {
+    const slug = resolverProjetoSlug(args.projeto);
+    const rel = gerarRelatorioFinOps(slug);
+    return {
+      projeto: rel.projeto,
+      geradoEm: rel.geradoEm,
+      totalTokensEntrada: rel.totalTokensEntrada,
+      totalTokensSaida: rel.totalTokensSaida,
+      totalTokensCache: rel.totalTokensCache,
+      taxaCacheMediaPct: rel.taxaCacheMediaPct,
+      custoTotalEstimadoUsd: rel.custoTotalEstimadoUsd,
+      economiaCacheEstimadaUsd: rel.economiaCacheEstimadaUsd,
+      porNo: rel.porNo,
+      recomendacoes: rel.recomendacoes,
+    };
   }
 
   throw new Error(`Ferramenta desconhecida ou não autorizada via MCP: ${nome}`);

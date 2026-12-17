@@ -6,6 +6,7 @@ export * from './swarm-watcher.js';
 export * from './evidencias.js';
 export * from './auth-dispositivo.js';
 export * from './notificacoes-push.js';
+export * from './terminal-tmux.js';
 
 const ehEntryPoint = process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/').split('/').pop() ?? '');
 

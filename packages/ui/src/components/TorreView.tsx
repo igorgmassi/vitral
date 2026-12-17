@@ -10,6 +10,7 @@ import {
 import {
   FAMILIAS_MODELO,
   NIVEIS_ESFORCO,
+  buscarReplayApi,
   calibrarEsforcoLoteApi,
   calibrarModeloNoApi,
   confirmarSyncApi,
@@ -28,7 +29,15 @@ import {
   calcularGeometriaTorre,
 } from '../layout-torre';
 import { formatarTokensCurtos } from '../notificacoes';
-import type { EstadoProjetoCompleto, NoEquipe, NoGrafoConhecimento, SwarmEnxame, SwarmWorker, VisaoAtiva } from '../types';
+import type {
+  EstadoProjetoCompleto,
+  EventoReplay,
+  NoEquipe,
+  NoGrafoConhecimento,
+  SwarmEnxame,
+  SwarmWorker,
+  VisaoAtiva,
+} from '../types';
 
 interface Props {
   estado: EstadoProjetoCompleto;
@@ -213,6 +222,11 @@ export function TorreView({
   const [menuFiltroAberto, setMenuFiltroAberto] = useState<boolean>(false);
   const [menuVisAberto, setMenuVisAberto] = useState<boolean>(false);
   const [soDocsRelacionados, setSoDocsRelacionados] = useState<boolean>(false);
+  const [replayAberto, setReplayAberto] = useState<boolean>(false);
+  const [replayEventos, setReplayEventos] = useState<EventoReplay[]>([]);
+  const [replayIndice, setReplayIndice] = useState<number>(0);
+  const [replayTocando, setReplayTocando] = useState<boolean>(false);
+  const [replayVelocidade, setReplayVelocidade] = useState<1 | 2 | 4>(1);
   const [zoom, setZoom] = useState<number>(0.82);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 24, y: 24 });
   const [arrastando, setArrastando] = useState<boolean>(false);
@@ -491,6 +505,41 @@ export function TorreView({
   }, []);
 
   useEffect(() => {
+    if (!replayAberto || !replayTocando || replayEventos.length === 0) return;
+    const intervalo = Math.round(1400 / replayVelocidade);
+    const id = setInterval(() => {
+      setReplayIndice(curr => {
+        if (curr + 1 >= replayEventos.length) {
+          setReplayTocando(false);
+          return curr;
+        }
+        return curr + 1;
+      });
+    }, intervalo);
+    return () => clearInterval(id);
+  }, [replayAberto, replayTocando, replayEventos.length, replayVelocidade]);
+
+  async function alternarReplay() {
+    if (replayAberto) {
+      setReplayAberto(false);
+      setReplayTocando(false);
+      return;
+    }
+    try {
+      const res = await buscarReplayApi(slugProjeto, 200);
+      setReplayEventos(res.eventos);
+      setReplayIndice(Math.max(0, res.eventos.length - 1));
+      setReplayTocando(false);
+      setReplayAberto(true);
+    } catch (e) {
+      aoNotificar(`Erro ao carregar Replay: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
+  const eventoReplayAtual =
+    replayAberto && replayEventos.length > 0 ? replayEventos[Math.min(replayIndice, replayEventos.length - 1)] : null;
+
+  useEffect(() => {
     montadoEmRef.current = Date.now();
     transicaoSaidaRef.current = false;
   }, [estado.manifesto.projeto.slug]);
@@ -628,22 +677,32 @@ export function TorreView({
   const focoAgenteGrafo = useMemo<FocoAgenteGrafo | null>(() => {
     const docs = estado.grafoConhecimento ?? [];
     if (docs.length === 0) return null;
-    const alvoId = hoveredId ?? (inspetorAberto ? selected?.id : null);
+    const alvoReplayId = eventoReplayAtual?.noId || (eventoReplayAtual ? orq?.id : null);
+    const alvoId = alvoReplayId ?? hoveredId ?? (inspetorAberto ? selected?.id : null);
     if (!alvoId) return null;
-    const noAlvo = nos.find(n => n.id === alvoId);
+    const noAlvo = nos.find(n => n.id === alvoId) ?? orq;
     if (!noAlvo) return null;
     const pos = posicoes.get(noAlvo.id) ?? (noAlvo.id === orq?.id ? hubPos : null);
     if (!pos) return null;
-    const relacionados = encontrarDocsRelacionadosAoNo(docs, noAlvo, estado.ordens);
+    const noComContextoReplay = eventoReplayAtual
+      ? { ...noAlvo, atividadeAtual: `${eventoReplayAtual.alvo} ${eventoReplayAtual.resumo}` }
+      : noAlvo;
+    const relacionados = encontrarDocsRelacionadosAoNo(docs, noComContextoReplay, estado.ordens);
     if (relacionados.length === 0) return null;
     return {
       x: pos.x,
       y: pos.y,
-      cor: noAlvo.estado === 'RUNNING' ? 'var(--v-ok)' : ehNoTemporario(noAlvo) ? 'var(--v-temp)' : 'var(--v-gold)',
+      cor: eventoReplayAtual
+        ? 'var(--v-gold)'
+        : noAlvo.estado === 'RUNNING'
+          ? 'var(--v-ok)'
+          : ehNoTemporario(noAlvo)
+            ? 'var(--v-temp)'
+            : 'var(--v-gold)',
       docsIds: new Set(relacionados),
       nomeAgente: noAlvo.nome,
     };
-  }, [estado.grafoConhecimento, estado.ordens, hoveredId, inspetorAberto, selected, nos, posicoes, orq, hubPos]);
+  }, [estado.grafoConhecimento, estado.ordens, eventoReplayAtual, hoveredId, inspetorAberto, selected, nos, posicoes, orq, hubPos]);
 
   const nosComSwarm = useMemo(
     () =>
@@ -940,6 +999,17 @@ export function TorreView({
           </div>
 
           <div data-torre-popover="true" className="relative flex items-center gap-1.5 pointer-events-auto">
+            <button
+              type="button"
+              onClick={alternarReplay}
+              className={`vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border backdrop-blur text-[11px] shadow-lg transition-colors ${
+                replayAberto
+                  ? 'border-v-accent bg-v-elev text-v-accent font-medium'
+                  : 'border-v-subtle bg-v-surface/88 text-v-muted hover:text-v-ivory hover:border-v-border'
+              }`}
+            >
+              <span>⏱ Replay</span>
+            </button>
             <div className="relative">
               <button
                 type="button"
@@ -2112,6 +2182,104 @@ export function TorreView({
                 })}
               </div>
             )}
+          </div>
+        )}
+
+        {replayAberto && (
+          <div className="v-fade-slide absolute bottom-3 left-1/2 -translate-x-1/2 z-20 w-[min(640px,calc(100vw-260px))] rounded-xl border border-v-accent-dim bg-v-surface/95 backdrop-blur-md shadow-2xl px-3.5 py-2.5 text-xs space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setReplayTocando(v => !v)}
+                  disabled={replayEventos.length === 0}
+                  className="vitral-focus px-2.5 py-1 rounded border border-v-accent-dim bg-v-elev text-v-accent font-medium disabled:opacity-40"
+                >
+                  {replayTocando ? '⏸ Pausar' : '▶ Reproduzir'}
+                </button>
+                <button
+                  type="button"
+                  disabled={replayIndice <= 0}
+                  onClick={() => {
+                    setReplayTocando(false);
+                    setReplayIndice(i => Math.max(0, i - 1));
+                  }}
+                  className="vitral-focus px-2 py-1 rounded border border-v-border bg-v-card text-v-muted disabled:opacity-40"
+                >
+                  ◀
+                </button>
+                <button
+                  type="button"
+                  disabled={replayIndice >= replayEventos.length - 1}
+                  onClick={() => {
+                    setReplayTocando(false);
+                    setReplayIndice(i => Math.min(replayEventos.length - 1, i + 1));
+                  }}
+                  className="vitral-focus px-2 py-1 rounded border border-v-border bg-v-card text-v-muted disabled:opacity-40"
+                >
+                  ▶
+                </button>
+                {([1, 2, 4] as const).map(vel => (
+                  <button
+                    key={vel}
+                    type="button"
+                    onClick={() => setReplayVelocidade(vel)}
+                    className={`vitral-focus px-1.5 py-0.5 rounded border font-mono-vitral text-[10px] ${
+                      replayVelocidade === vel
+                        ? 'border-v-accent-dim bg-v-elev text-v-accent'
+                        : 'border-v-border text-v-dim'
+                    }`}
+                  >
+                    {vel}x
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="font-mono-vitral text-[11px] text-v-dim">
+                  {replayEventos.length > 0 ? `${replayIndice + 1}/${replayEventos.length}` : '0/0'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setReplayAberto(false);
+                    setReplayTocando(false);
+                  }}
+                  className="vitral-focus px-2 py-0.5 rounded border border-v-border text-v-muted hover:text-v-ivory"
+                >
+                  Fechar
+                </button>
+              </div>
+            </div>
+
+            {replayEventos.length > 0 && (
+              <input
+                type="range"
+                min={0}
+                max={Math.max(0, replayEventos.length - 1)}
+                value={Math.min(replayIndice, replayEventos.length - 1)}
+                onChange={e => {
+                  setReplayTocando(false);
+                  setReplayIndice(Number.parseInt(e.target.value, 10));
+                }}
+                className="w-full accent-amber-400"
+              />
+            )}
+
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              {eventoReplayAtual ? (
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="font-mono-vitral uppercase px-1.5 py-0.5 rounded bg-v-elev border border-v-accent-dim/60 text-v-accent shrink-0">
+                    {eventoReplayAtual.tipo}
+                  </span>
+                  <span className="font-mono-vitral text-v-dim shrink-0">
+                    {eventoReplayAtual.criadoEm.slice(0, 16).replace('T', ' ')}
+                  </span>
+                  <span className="text-v-ivory truncate">{eventoReplayAtual.resumo}</span>
+                </div>
+              ) : (
+                <span className="text-v-dim">Sem eventos históricos registrados neste projeto.</span>
+              )}
+            </div>
           </div>
         )}
 

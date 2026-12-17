@@ -10,3 +10,4 @@ export * from './transporte.js';
 export * from './obsidian-sync.js';
 export * from './memoria-db.js';
 export * from './auth-dispositivo.js';
+export * from './finops-replay.js';

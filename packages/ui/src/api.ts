@@ -3,11 +3,14 @@ import type {
   ContextPackResultado,
   DetalheOrdem,
   DocumentoItem,
+  EventoReplay,
   FavoritoProjeto,
   PreferenciasOperador,
   RadarGitProjeto,
+  RelatorioFinOps,
   ResultadoBuscaMemoria,
   ResumoIndiceMemoria,
+  SessaoTmuxInfo,
   SnapshotSidecar,
   SugestaoConexaoMemoria,
 } from './types';
@@ -342,6 +345,68 @@ export function testarPushApi(): Promise<{ ok: boolean; enviados: string[] }> {
   return requisitarJson(resolverCaminhoApi('api/push/testar'), {
     method: 'POST',
     body: JSON.stringify({}),
+  });
+}
+
+export function buscarFinOpsApi(projeto: string): Promise<RelatorioFinOps> {
+  return requisitarJson(resolverCaminhoApi(`api/finops?projeto=${encodeURIComponent(projeto)}`));
+}
+
+export function buscarOtlpFinOpsApi(projeto: string): Promise<Record<string, unknown>> {
+  return requisitarJson(resolverCaminhoApi(`api/finops/otel?projeto=${encodeURIComponent(projeto)}`));
+}
+
+export function buscarReplayApi(
+  projeto: string,
+  limite = 200,
+): Promise<{ projeto: string; eventos: EventoReplay[] }> {
+  return requisitarJson(
+    resolverCaminhoApi(`api/replay?projeto=${encodeURIComponent(projeto)}&limite=${limite}`),
+  );
+}
+
+export function listarSessoesTmuxApi(): Promise<{
+  disponivel: boolean;
+  binario: string;
+  versao: string;
+  sessoes: SessaoTmuxInfo[];
+}> {
+  return requisitarJson(resolverCaminhoApi('api/terminal/sessoes'));
+}
+
+export function capturarPainelTmuxApi(
+  sessao: string,
+  linhas = 160,
+): Promise<{ sessao: string; conteudo: string; capturadoEm: string }> {
+  return requisitarJson(
+    resolverCaminhoApi(`api/terminal/capturar?sessao=${encodeURIComponent(sessao)}&linhas=${linhas}`),
+  );
+}
+
+export function criarSessaoTmuxApi(
+  nome: string,
+  cwd?: string,
+): Promise<{ ok: boolean; nome: string; cwd: string }> {
+  return requisitarJson(resolverCaminhoApi('api/terminal/criar'), {
+    method: 'POST',
+    body: JSON.stringify({ nome, ...(cwd ? { cwd } : {}) }),
+  });
+}
+
+export function enviarParaTmuxApi(
+  sessao: string,
+  dados: { texto?: string; teclaEspecial?: string; enviarEnter?: boolean },
+): Promise<{ ok: boolean }> {
+  return requisitarJson(resolverCaminhoApi('api/terminal/enviar'), {
+    method: 'POST',
+    body: JSON.stringify({ sessao, ...dados }),
+  });
+}
+
+export function encerrarSessaoTmuxApi(sessao: string): Promise<{ ok: boolean }> {
+  return requisitarJson(resolverCaminhoApi('api/terminal/encerrar'), {
+    method: 'POST',
+    body: JSON.stringify({ sessao }),
   });
 }
 

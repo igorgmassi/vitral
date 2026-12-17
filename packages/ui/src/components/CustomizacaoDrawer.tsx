@@ -96,6 +96,7 @@ const ABAS_DISPONIVEIS: Array<{ id: VisaoAtiva; label: string }> = [
   { id: 'swarm', label: 'Swarm' },
   { id: 'git', label: 'Repositórios & Git' },
   { id: 'biblioteca', label: 'Biblioteca' },
+  { id: 'finops', label: 'FinOps & OTel' },
 ];
 
 function GrupoOpcoes<T extends string>({

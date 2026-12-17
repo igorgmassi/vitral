@@ -160,6 +160,7 @@ const VISAO_VALIDA = new Set<VisaoAtiva>([
   'swarm',
   'git',
   'biblioteca',
+  'finops',
 ]);
 
 const MODO_SWARM_VALIDO = new Set<ModoSwarmTorre>([

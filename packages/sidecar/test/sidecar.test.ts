@@ -534,5 +534,35 @@ describe('@vitral/sidecar', () => {
     assert.equal(bodyPush.config.telegramConfigurado, true);
     assert.ok(bodyPush.config.vapidPublicKey.length > 20);
     assert.equal(JSON.stringify(bodyPush).includes('secreto-tg'), false);
+
+    const respFin = await fetch(`${srv.endereco}/api/finops?projeto=remoto-demo`);
+    assert.equal(respFin.status, 200);
+    const bodyFin = (await respFin.json()) as { projeto: string; spansOtel: unknown[] };
+    assert.equal(bodyFin.projeto, 'remoto-demo');
+    assert.ok(bodyFin.spansOtel.length >= 1);
+
+    const respOtel = await fetch(`${srv.endereco}/api/finops/otel?projeto=remoto-demo`);
+    assert.equal(respOtel.status, 200);
+
+    const respReplay = await fetch(`${srv.endereco}/api/replay?projeto=remoto-demo`);
+    assert.equal(respReplay.status, 200);
+    const bodyReplay = (await respReplay.json()) as { eventos: Array<{ alvo: string }> };
+    assert.ok(bodyReplay.eventos.some(e => e.alvo === ord.id));
+
+    const respTmuxLocal = await fetch(`${srv.endereco}/api/terminal/sessoes`);
+    assert.equal(respTmuxLocal.status, 200);
+
+    const respTmuxSemToken = await fetch(`${srv.endereco}/api/terminal/sessoes`, {
+      headers: { origin: origemTailscale },
+    });
+    assert.equal(respTmuxSemToken.status, 401);
+
+    const respTmuxComToken = await fetch(`${srv.endereco}/api/terminal/sessoes`, {
+      headers: { origin: origemTailscale, 'x-vitral-device-token': tokenDisp },
+    });
+    assert.equal(respTmuxComToken.status, 200);
+
+    const respTmuxInvalido = await fetch(`${srv.endereco}/api/terminal/capturar?sessao=../ruim`);
+    assert.equal(respTmuxInvalido.status, 400);
   });
 });

@@ -7,7 +7,8 @@ export type VisaoAtiva =
   | 'mural'
   | 'swarm'
   | 'git'
-  | 'biblioteca';
+  | 'biblioteca'
+  | 'finops';
 
 export interface PassoConversaRecente {
   hora: string;
@@ -273,6 +274,75 @@ export interface ConfigPushPublica {
   telegramConfigurado: boolean;
   vapidPublicKey: string;
   totalInscritos: number;
+}
+
+export interface ItemFinOpsNo {
+  id: string;
+  nome: string;
+  tipo: NoEquipe['tipo'];
+  modelo: string;
+  turnos: number;
+  entrada: number;
+  saida: number;
+  cache: number;
+  taxaCachePct: number;
+  custoEstimadoUsd: number;
+  economiaCacheUsd: number;
+}
+
+export interface ItemFinOpsOrdem {
+  ordemId: string;
+  titulo: string;
+  timeId: string;
+  status: string;
+  complexidade: string;
+  modelo: string;
+  duracaoMinutos: number | null;
+  rodadasReview: number | null;
+  arquivosAlterados: number | null;
+  testesPassaram: number | null;
+  custoEstimadoUsd: number;
+}
+
+export interface SpanOtelGenAi {
+  traceId: string;
+  spanId: string;
+  name: string;
+  startTimeUnixNano: string;
+  endTimeUnixNano: string;
+  attributes: Record<string, string | number | boolean>;
+}
+
+export interface RelatorioFinOps {
+  projeto: string;
+  geradoEm: string;
+  totalTokensEntrada: number;
+  totalTokensSaida: number;
+  totalTokensCache: number;
+  taxaCacheMediaPct: number;
+  custoTotalEstimadoUsd: number;
+  economiaCacheEstimadaUsd: number;
+  porNo: ItemFinOpsNo[];
+  porOrdem: ItemFinOpsOrdem[];
+  recomendacoes: string[];
+  spansOtel: SpanOtelGenAi[];
+}
+
+export interface EventoReplay {
+  id: string;
+  criadoEm: string;
+  tipo: 'ordem' | 'aprovacao' | 'mural' | 'regra' | 'no';
+  alvo: string;
+  noId?: string;
+  resumo: string;
+  detalhe?: string;
+}
+
+export interface SessaoTmuxInfo {
+  nome: string;
+  janelas: number;
+  anexada: boolean;
+  criadaEm: string;
 }
 
 export interface DocumentoItem {

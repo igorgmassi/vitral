@@ -19,14 +19,17 @@ import {
   definirProjetoAtivo,
   detectarProjeto,
   enviarMensagemMural,
+  exportarOtlpFinOps,
   extrairFamiliaEsforco,
   formatarNomeModeloCurto,
+  gerarRelatorioFinOps,
   lerConfiguracaoGlobal,
   lerDiffGitSeguroAsync,
   lerDocumentoSeguro,
   lerMarkdownOrdem,
   lerTelemetriaTranscriptConversa,
   listarDocumentosProjeto,
+  listarEventosReplay,
   listarProjetosAnexados,
   montarContextPack,
   publicarRegra,
@@ -58,6 +61,14 @@ import {
   salvarConfigPush,
 } from './notificacoes-push.js';
 import { descobrirSwarmsAtivos } from './swarm-watcher.js';
+import {
+  capturarPainelTmux,
+  criarSessaoTmux,
+  encerrarSessaoTmux,
+  enviarParaTmux,
+  listarSessoesTmux,
+  verificarTmuxDisponivel,
+} from './terminal-tmux.js';
 
 export interface OpcoesServidorSidecar {
   porta?: number;
@@ -840,6 +851,82 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
         return;
       }
 
+      if (caminho === '/api/finops' && req.method === 'GET') {
+        const slug = urlObj.searchParams.get('projeto') ?? '';
+        if (!slug) {
+          responderJson(res, 400, { erro: 'Informe ?projeto=' });
+          return;
+        }
+        const snap = await montarSnapshotAsync(slug);
+        const nosVivos =
+          snap.estado?.manifesto.projeto.slug === slug
+            ? snap.estado.registro.nos
+            : snap.projetosVivos.find(p => p.slug === slug)?.nos;
+        responderJson(res, 200, gerarRelatorioFinOps(slug, nosVivos));
+        return;
+      }
+
+      if (caminho === '/api/finops/otel' && req.method === 'GET') {
+        const slug = urlObj.searchParams.get('projeto') ?? '';
+        if (!slug) {
+          responderJson(res, 400, { erro: 'Informe ?projeto=' });
+          return;
+        }
+        const snap = await montarSnapshotAsync(slug);
+        const nosVivos =
+          snap.estado?.manifesto.projeto.slug === slug
+            ? snap.estado.registro.nos
+            : snap.projetosVivos.find(p => p.slug === slug)?.nos;
+        responderJson(res, 200, exportarOtlpFinOps(gerarRelatorioFinOps(slug, nosVivos)));
+        return;
+      }
+
+      if (caminho === '/api/replay' && req.method === 'GET') {
+        const slug = urlObj.searchParams.get('projeto') ?? '';
+        const limite = Number.parseInt(urlObj.searchParams.get('limite') ?? '200', 10) || 200;
+        if (!slug) {
+          responderJson(res, 400, { erro: 'Informe ?projeto=' });
+          return;
+        }
+        responderJson(res, 200, {
+          projeto: slug,
+          eventos: listarEventosReplay(slug, limite),
+        });
+        return;
+      }
+
+      if (caminho.startsWith('/api/terminal/') && req.method === 'GET') {
+        if (!origemPermitida) {
+          responderJson(res, 403, { erro: 'Origem não autorizada' });
+          return;
+        }
+        if (!validarTokenMutacao(req, urlObj)) {
+          responderJson(res, 401, { erro: 'Token de sidecar ausente ou inválido' });
+          return;
+        }
+        const acessoRemoto = validarAcessoMutacaoRemota(req, urlObj, opcoes.authPath);
+        if (!acessoRemoto.autorizado) {
+          responderJson(res, 401, {
+            erro: 'Token de dispositivo remoto ausente ou inválido',
+            codigo: 'TOKEN_REMOTO_REQUERIDO',
+          });
+          return;
+        }
+        if (caminho === '/api/terminal/sessoes') {
+          responderJson(res, 200, {
+            ...verificarTmuxDisponivel(),
+            sessoes: listarSessoesTmux(),
+          });
+          return;
+        }
+        if (caminho === '/api/terminal/capturar') {
+          const sessao = urlObj.searchParams.get('sessao') ?? '';
+          const linhas = Number.parseInt(urlObj.searchParams.get('linhas') ?? '160', 10) || 160;
+          responderJson(res, 200, capturarPainelTmux(sessao, linhas));
+          return;
+        }
+      }
+
       if (caminho.startsWith('/api/') && req.method === 'POST') {
         if (!origemPermitida) {
           responderJson(res, 403, { erro: 'Origem não autorizada' });
@@ -1107,6 +1194,36 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
             opcoes.notificacoesPath,
           );
           responderJson(res, 200, { ok: true, ...resPush });
+          return;
+        }
+
+        if (caminho === '/api/terminal/criar') {
+          const body = await lerCorpoJson<{ nome: string; cwd?: string }>(req);
+          const criada = criarSessaoTmux(body.nome || '', body.cwd);
+          responderJson(res, 200, { ok: true, ...criada });
+          return;
+        }
+
+        if (caminho === '/api/terminal/enviar') {
+          const body = await lerCorpoJson<{
+            sessao: string;
+            texto?: string;
+            teclaEspecial?: string;
+            enviarEnter?: boolean;
+          }>(req);
+          const env = enviarParaTmux(body.sessao || '', {
+            texto: body.texto,
+            teclaEspecial: body.teclaEspecial,
+            enviarEnter: body.enviarEnter,
+          });
+          responderJson(res, 200, env);
+          return;
+        }
+
+        if (caminho === '/api/terminal/encerrar') {
+          const body = await lerCorpoJson<{ sessao: string }>(req);
+          const enc = encerrarSessaoTmux(body.sessao || '');
+          responderJson(res, 200, enc);
           return;
         }
 
