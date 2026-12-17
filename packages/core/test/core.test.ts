@@ -28,6 +28,7 @@ import {
   exportarOtlpFinOps,
   extrairFamiliaEsforco,
   formatarNomeModeloCurto,
+  gerarPainelCoreConsolidado,
   gerarRelatorioFinOps,
   lerDiffGitSeguro,
   lerDocumentoSeguro,
@@ -37,6 +38,7 @@ import {
   lerTelemetriaTranscriptConversa,
   listarDocumentosProjeto,
   listarEventosReplay,
+  listarPropagacoesCore,
   montarContextPack,
   obterCaminhosProjeto,
   pedirAprovacao,
@@ -888,6 +890,55 @@ describe('@vitral/core', () => {
           }),
         /ERRO_ISOLAMENTO_PROJETOS/,
       );
+    } finally {
+      rmSync(dirSat1, { recursive: true, force: true });
+      rmSync(dirSat2, { recursive: true, force: true });
+      rmSync(dirCore, { recursive: true, force: true });
+    }
+  });
+
+  it('consolida APRs, FinOps e rastreio de sync de propagacoes no painel do Core', () => {
+    const dirSat1 = mkdtempSync(join(tmpdir(), 'vitral-painel-sat1-'));
+    const dirSat2 = mkdtempSync(join(tmpdir(), 'vitral-painel-sat2-'));
+    const dirCore = mkdtempSync(join(tmpdir(), 'vitral-painel-core-'));
+    try {
+      anexarProjeto({ caminhoRaiz: dirSat1, nome: 'Satelite Alfa', slug: 'sat-alfa', modo: 'externo' });
+      anexarProjeto({ caminhoRaiz: dirSat2, nome: 'Satelite Beta', slug: 'sat-beta', modo: 'externo' });
+      anexarProjeto({
+        caminhoRaiz: dirCore,
+        nome: 'Core Central',
+        slug: 'core-central',
+        modo: 'externo',
+        ehCore: true,
+      });
+
+      pedirAprovacao('sat-alfa', {
+        de: 'time-a',
+        titulo: 'Liberar release inicial',
+        tipo: 'RELEASE',
+      });
+
+      const prop = propagarDoCoreParaProjetos('core-central', {
+        assunto: 'Exigir build limpo antes do PR',
+        publicarRegra: true,
+      });
+      assert.equal(prop.propagacaoId, 'PROP-0001');
+      assert.equal(listarPropagacoesCore('core-central').length, 1);
+
+      const antes = gerarPainelCoreConsolidado('core-central');
+      assert.equal(antes.totais.totalProjetos, 3);
+      assert.equal(antes.totais.totalSatelites, 2);
+      assert.equal(antes.aprsPendentes.length, 1);
+      assert.equal(antes.aprsPendentes[0]?.projetoSlug, 'sat-alfa');
+      assert.equal(antes.propagacoes.length, 1);
+      assert.equal(antes.propagacoes[0]?.id, 'PROP-0001');
+      assert.equal(antes.propagacoes[0]?.destinosSincronizados, 0);
+
+      confirmarSyncRegra('sat-alfa', 'todos');
+      const depois = gerarPainelCoreConsolidado('core-central');
+      assert.equal(depois.propagacoes[0]?.destinosSincronizados, 1);
+      const entregaAlfa = depois.propagacoes[0]?.entregas.find(e => e.slug === 'sat-alfa');
+      assert.equal(entregaAlfa?.sincronizado, true);
     } finally {
       rmSync(dirSat1, { recursive: true, force: true });
       rmSync(dirSat2, { recursive: true, force: true });

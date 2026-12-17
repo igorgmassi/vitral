@@ -5,12 +5,14 @@ import {
   carregarEstadoProjeto,
   despacharOrdem,
   enviarMensagemMural,
+  gerarPainelCoreConsolidado,
   gerarRelatorioFinOps,
   lerDocumentoSeguro,
   listarDocumentosProjeto,
   listarProjetosAnexados,
   montarContextPack,
   pedirAprovacao,
+  propagarDoCoreParaProjetos,
   sincronizarNotaVivaObsidian,
   type Complexidade,
   type EstadoOrdem,
@@ -198,6 +200,31 @@ export const TOOLS_MCP: DefinicaoToolMcp[] = [
       },
     },
   },
+  {
+    name: 'vitral_core_painel',
+    description: 'Retorna visão consolidada do ecossistema pelo projeto Core (FinOps global, APRs pendentes e rastreio de sync das propagações).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projetoCore: { type: 'string', description: 'Slug do projeto Core (opcional; usa o primeiro projeto Core anexado).' },
+      },
+    },
+  },
+  {
+    name: 'vitral_core_propagar',
+    description: 'Propaga regra ou diretriz do projeto Core para projetos satélites via topologia estrela estrita (sem comunicação direta entre satélites).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projetoCore: { type: 'string', description: 'Slug do projeto Core (opcional).' },
+        destinos: { type: 'array', items: { type: 'string' }, description: 'Slugs dos satélites alvo (opcional; todos se omitido).' },
+        assunto: { type: 'string', description: 'Título ou resumo da regra/diretriz.' },
+        corpo: { type: 'string', description: 'Contexto detalhado opcional.' },
+        publicarRegra: { type: 'boolean', description: 'Quando true, publica nova versão de regra (vN) nos satélites.' },
+      },
+      required: ['assunto'],
+    },
+  },
 ];
 
 function resolverProjetoSlug(slugExplicito?: unknown): string {
@@ -361,6 +388,33 @@ function executarFerramentaMcp(nome: string, args: Record<string, unknown>): unk
       porNo: rel.porNo,
       recomendacoes: rel.recomendacoes,
     };
+  }
+
+  if (nome === 'vitral_core_painel') {
+    const projetoCore = typeof args.projetoCore === 'string' && args.projetoCore.trim() ? args.projetoCore.trim() : undefined;
+    return gerarPainelCoreConsolidado(projetoCore);
+  }
+
+  if (nome === 'vitral_core_propagar') {
+    const { projetos } = listarProjetosAnexados();
+    const coreSlug =
+      (typeof args.projetoCore === 'string' && args.projetoCore.trim()) ||
+      projetos.find(p => p.ehCore)?.slug ||
+      '';
+    if (!coreSlug) {
+      throw new Error('Nenhum projeto Core anexado ao Vitral.');
+    }
+    const assunto = typeof args.assunto === 'string' ? args.assunto.trim() : '';
+    if (!assunto) throw new Error('Informe assunto para propagação via Core.');
+    const destinos = Array.isArray(args.destinos)
+      ? args.destinos.filter((d): d is string => typeof d === 'string' && Boolean(d.trim()))
+      : undefined;
+    return propagarDoCoreParaProjetos(coreSlug, {
+      destinos,
+      assunto,
+      corpo: typeof args.corpo === 'string' ? args.corpo : undefined,
+      publicarRegra: Boolean(args.publicarRegra),
+    });
   }
 
   throw new Error(`Ferramenta desconhecida ou não autorizada via MCP: ${nome}`);

@@ -5,6 +5,7 @@ import type {
   DocumentoItem,
   EventoReplay,
   FavoritoProjeto,
+  PainelCoreConsolidado,
   PreferenciasOperador,
   RadarGitProjeto,
   RelatorioFinOps,
@@ -278,6 +279,25 @@ export function propagarDoCoreApi(dados: {
   return requisitarJson(resolverCaminhoApi('api/core/propagar'), {
     method: 'POST',
     body: JSON.stringify(dados),
+  });
+}
+
+export function buscarPainelCoreApi(projetoCore?: string): Promise<PainelCoreConsolidado> {
+  const q = projetoCore ? `?projeto=${encodeURIComponent(projetoCore)}` : '';
+  return requisitarJson(resolverCaminhoApi(`api/core/painel${q}`));
+}
+
+export function confirmarSyncSateliteCoreApi(
+  projeto: string,
+  noId = 'todos',
+): Promise<{
+  ok: boolean;
+  versao: string;
+  atualizados?: Array<{ id: string; nome: string; de: string; para: string }>;
+}> {
+  return requisitarJson(resolverCaminhoApi('api/core/sync-satelite'), {
+    method: 'POST',
+    body: JSON.stringify({ projeto, noId }),
   });
 }
 

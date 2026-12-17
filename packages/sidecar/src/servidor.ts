@@ -22,6 +22,7 @@ import {
   exportarOtlpFinOps,
   extrairFamiliaEsforco,
   formatarNomeModeloCurto,
+  gerarPainelCoreConsolidado,
   gerarRelatorioFinOps,
   lerConfiguracaoGlobal,
   lerDiffGitSeguroAsync,
@@ -902,6 +903,14 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
         return;
       }
 
+      if (caminho === '/api/core/painel' && req.method === 'GET') {
+        const snap = await montarSnapshotAsync();
+        const nosVivosPorSlug = new Map(snap.projetosVivos.map(p => [p.slug, p.nos]));
+        const projetoCore = urlObj.searchParams.get('projeto') ?? undefined;
+        responderJson(res, 200, gerarPainelCoreConsolidado(projetoCore, nosVivosPorSlug));
+        return;
+      }
+
       if (caminho.startsWith('/api/terminal/') && req.method === 'GET') {
         if (!origemPermitida) {
           responderJson(res, 403, { erro: 'Origem não autorizada' });
@@ -1138,6 +1147,19 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
             const status = msg.includes('ERRO_ISOLAMENTO_PROJETOS') ? 403 : 400;
             responderJson(res, status, { erro: msg });
           }
+          return;
+        }
+
+        if (caminho === '/api/core/sync-satelite') {
+          const body = await lerCorpoJson<{ projeto: string; noId?: string }>(req);
+          if (!body.projeto?.trim()) {
+            responderJson(res, 400, { erro: 'Informe projeto' });
+            return;
+          }
+          const resultado = confirmarSyncRegraDetalhado(body.projeto.trim(), body.noId ?? 'todos');
+          invalidarCacheSnapshot();
+          await transmitirSse();
+          responderJson(res, 200, { ok: true, ...resultado });
           return;
         }
 

@@ -14,6 +14,7 @@ import { formatarTokensCurtos } from '../notificacoes';
 import type { NoEquipe, NoGrafoConhecimento, ProjetoTorreVivo, SwarmEnxame, SwarmWorker } from '../types';
 import { DespachoCoreModal } from './DespachoCoreModal';
 import { GrafoFundoTorre, encontrarDocsRelacionadosAoNo, type FocoAgenteGrafo } from './GrafoFundoTorre';
+import { PainelCoreModal } from './PainelCoreModal';
 
 interface Props {
   projetosVivos: ProjetoTorreVivo[];
@@ -117,6 +118,7 @@ export function TorreTodosView({
   const [menuGrafoAberto, setMenuGrafoAberto] = useState(false);
   const [inspetorAberto, setInspetorAberto] = useState(false);
   const [despachoCoreAberto, setDespachoCoreAberto] = useState(false);
+  const [painelCoreAberto, setPainelCoreAberto] = useState(false);
   const [selecionado, setSelecionado] = useState<{ slug: string; noId: string } | null>(null);
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
   const [setorAlvoZoom, setSetorAlvoZoom] = useState<{
@@ -817,6 +819,21 @@ export function TorreTodosView({
               )}
             </div>
 
+            {coreProjetoVivo && (
+              <button
+                type="button"
+                onClick={() => setPainelCoreAberto(true)}
+                className="vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-v-accent-dim bg-v-elev/90 text-[11px] text-v-accent hover:border-v-accent font-medium backdrop-blur shadow-lg"
+              >
+                <span>◆ Painel Core</span>
+                {totalApr > 0 && (
+                  <span className="font-mono-vitral text-[10px] px-1 rounded-full bg-v-crimson text-v-ivory">
+                    {totalApr}
+                  </span>
+                )}
+              </button>
+            )}
+
             {coreProjetoVivo && satelitesProjetosVivos.length > 0 && (
               <button
                 type="button"
@@ -1188,6 +1205,20 @@ export function TorreTodosView({
                         </span>{' '}
                         · {projeto.ultimaVersaoRegras}
                       </span>
+                      {projeto.ehCore && (
+                        <button
+                          type="button"
+                          onClick={() => setPainelCoreAberto(true)}
+                          className="vitral-focus inline-flex items-center gap-1 px-2.5 py-1 rounded border border-v-accent-dim bg-v-elev hover:border-v-accent text-[11px] text-v-accent font-medium"
+                        >
+                          <span>◆ Painel Core</span>
+                          {totalApr > 0 && (
+                            <span className="font-mono-vitral text-[10px] px-1 rounded-full bg-v-crimson text-v-ivory">
+                              {totalApr}
+                            </span>
+                          )}
+                        </button>
+                      )}
                       {projeto.ehCore && satelitesProjetosVivos.length > 0 && (
                         <button
                           type="button"
@@ -1765,6 +1796,21 @@ export function TorreTodosView({
             aoNotificar?.(msg);
             aoAtualizar?.();
           }}
+        />
+      )}
+
+      {coreProjetoVivo && (
+        <PainelCoreModal
+          aberto={painelCoreAberto}
+          projetoCore={coreProjetoVivo}
+          aoFechar={() => setPainelCoreAberto(false)}
+          aoAbrirDespacho={() => {
+            setPainelCoreAberto(false);
+            setDespachoCoreAberto(true);
+          }}
+          aoAbrirProjeto={slug => aoAbrirProjeto(slug)}
+          aoNotificar={aoNotificar}
+          aoAtualizar={aoAtualizar}
         />
       )}
     </section>

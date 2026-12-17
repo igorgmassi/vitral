@@ -25,11 +25,12 @@ O **Vitral 3.0** evolui o Control Plane local-first multi-times em um ambiente o
 
 | Onda | Escopo Principal | Status |
 |---|---|---|
-| **Onda 1** | Servidor `@vitral/mcp` (`stdio`, 11 tools seguras) + Realce Vivo & Fios no Grafo da Torre | Entregue |
+| **Onda 1** | Servidor `@vitral/mcp` (`stdio`, tools seguras) + Realce Vivo & Fios no Grafo da Torre | Entregue |
 | **Onda 2A** | Memória Híbrida `vitral.db` (`node:sqlite` FTS5 + decaimento temporal + Ollama opcional) + Context Packer | Entregue |
 | **Onda 2B** | Acesso Remoto `Tailscale Serve` + token de dispositivo (`~/.vitral/auth.json`) + PWA Mobile + Push (`VAPID`/`ntfy`/Telegram) | Entregue |
 | **Onda 3A** | Terminal `tmux` embarcado no Vitral com proteção de token e máscara de segredos | Entregue |
 | **Onda 3B** | FinOps & Spans `OTel GenAI` + Barra Replay Time-Travel na Torre Espacial | Entregue |
+| **Onda 4** | Painel Core Consolidado (`APR` + `FinOps` globais, rastreio de sync de propagações e MCP do Core — 13 tools) | Entregue |
 
 ### Onda 1 — Protocolo MCP (`@vitral/mcp`) + Grafo Vivo na Torre
 1. **Servidor MCP `stdio` (`@vitral/mcp`):**

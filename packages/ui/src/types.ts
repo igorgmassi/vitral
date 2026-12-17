@@ -472,3 +472,70 @@ export interface SnapshotSidecar {
   swarmsTodos?: SwarmEnxame[];
   atualizadoEm: string;
 }
+
+export interface AprGlobalCoreItem {
+  projetoSlug: string;
+  projetoNome: string;
+  ehCore: boolean;
+  apr: Aprovacao;
+}
+
+export interface ResumoProjetoPainelCore {
+  slug: string;
+  nome: string;
+  ehCore: boolean;
+  runningCount: number;
+  totalNos: number;
+  ordensAtivas: number;
+  pendentesApr: number;
+  ultimaVersaoRegras: string;
+  nosDesatualizados: number;
+  custoEstimadoUsd: number;
+  economiaCacheUsd: number;
+  taxaCachePct: number;
+}
+
+export interface EntregaPropagacaoStatus {
+  slug: string;
+  nome: string;
+  mensagemId: string;
+  versaoAlvo?: string;
+  versaoAtual: string;
+  nosSincronizados: number;
+  totalNosFixos: number;
+  sincronizado: boolean;
+}
+
+export interface PropagacaoCoreRastreada {
+  id: string;
+  criadaEm: string;
+  tipo: 'ORDEM' | 'APROVACAO' | 'REGRA' | 'COORDENACAO' | 'HANDOFF' | 'CONTEXTO';
+  publicarRegra: boolean;
+  assunto: string;
+  totalDestinos: number;
+  destinosSincronizados: number;
+  entregas: EntregaPropagacaoStatus[];
+}
+
+export interface PainelCoreConsolidado {
+  projetoCore: {
+    slug: string;
+    nome: string;
+    ultimaVersaoRegras: string;
+  } | null;
+  geradoEm: string;
+  totais: {
+    totalProjetos: number;
+    totalSatelites: number;
+    projetosEmSync: number;
+    totalRunning: number;
+    totalOrdensAtivas: number;
+    totalAprsPendentes: number;
+    custoTotalUsd: number;
+    economiaCacheTotalUsd: number;
+    taxaCacheMediaPct: number;
+  };
+  porProjeto: ResumoProjetoPainelCore[];
+  aprsPendentes: AprGlobalCoreItem[];
+  propagacoes: PropagacaoCoreRastreada[];
+}

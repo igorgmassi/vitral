@@ -64,6 +64,8 @@ describe('@vitral/mcp', () => {
     assert.equal(nomes.includes('vitral_listar_projetos'), true);
     assert.equal(nomes.includes('vitral_despachar_ordem'), true);
     assert.equal(nomes.includes('vitral_pedir_apr'), true);
+    assert.equal(nomes.includes('vitral_core_painel'), true);
+    assert.equal(nomes.includes('vitral_core_propagar'), true);
     assert.equal(nomes.some(n => n.includes('responder_apr') || n.includes('aprovar')), false);
 
     const notif = processarMensagemMcp({ jsonrpc: '2.0', method: 'notifications/initialized' });
@@ -150,6 +152,31 @@ describe('@vitral/mcp', () => {
     });
     const contents = (resRead?.result as { contents: Array<{ text: string }> }).contents;
     assert.ok(contents[0].text.includes('Guia-Auth.md'));
+
+    const dirCore = mkdtempSync(join(tmpdir(), 'vitral-mcp-core-'));
+    try {
+      anexarProjeto({
+        caminhoRaiz: dirCore,
+        nome: 'Core MCP',
+        slug: 'core-mcp',
+        modo: 'externo',
+        ehCore: true,
+      });
+      const prop = callTool(21, 'vitral_core_propagar', {
+        projetoCore: 'core-mcp',
+        assunto: 'Padrao global via MCP Core',
+        publicarRegra: true,
+      });
+      assert.equal(prop.propagacaoId, 'PROP-0001');
+      assert.equal(prop.totalDestinos, 1);
+
+      const painel = callTool(22, 'vitral_core_painel', { projetoCore: 'core-mcp' });
+      assert.equal(painel.totais.totalProjetos, 2);
+      assert.equal(painel.aprsPendentes.length, 1);
+      assert.equal(painel.propagacoes.length, 1);
+    } finally {
+      rmSync(dirCore, { recursive: true, force: true });
+    }
   });
 
   it('responde JSON-RPC via subprocesso stdio real', async () => {

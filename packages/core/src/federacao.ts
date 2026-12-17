@@ -1606,11 +1606,34 @@ export interface EntregaPropagacaoCore {
 }
 
 export interface ResultadoPropagacaoCore {
+  propagacaoId: string;
   projetoCore: string;
   totalDestinos: number;
   publicarRegra: boolean;
   entregas: EntregaPropagacaoCore[];
   auditoriaCoreId: string;
+}
+
+export interface RegistroPropagacaoCore {
+  id: string;
+  criadaEm: string;
+  projetoCore: string;
+  tipo: TipoMensagemMural;
+  publicarRegra: boolean;
+  assunto: string;
+  entregas: EntregaPropagacaoCore[];
+  auditoriaCoreId: string;
+}
+
+interface IndicePropagacoesCore {
+  propagacoes: RegistroPropagacaoCore[];
+}
+
+export function listarPropagacoesCore(projetoCoreSlug: string): RegistroPropagacaoCore[] {
+  const caminhos = obterCaminhosProjeto(projetoCoreSlug.trim());
+  const arquivo = join(caminhos.raizEstado, 'propagacoes-core.json');
+  const dados = lerJson<IndicePropagacoesCore>(arquivo, { propagacoes: [] });
+  return Array.isArray(dados.propagacoes) ? dados.propagacoes : [];
 }
 
 export function propagarDoCoreParaProjetos(
@@ -1683,7 +1706,29 @@ export function propagarDoCoreParaProjetos(
     corpo: corpo || assunto,
   });
 
+  const caminhosCore = obterCaminhosProjeto(coreSlug);
+  garantirPasta(caminhosCore.raizEstado);
+  const arquivoProp = join(caminhosCore.raizEstado, 'propagacoes-core.json');
+  const historico = lerJson<IndicePropagacoesCore>(arquivoProp, { propagacoes: [] });
+  const listaAtual = Array.isArray(historico.propagacoes) ? historico.propagacoes : [];
+  const propId = proximoIdSequencial(
+    'PROP',
+    listaAtual.map(p => p.id),
+  );
+  const registroProp: RegistroPropagacaoCore = {
+    id: propId,
+    criadaEm: agoraIso(),
+    projetoCore: coreSlug,
+    tipo: tipoMensagem,
+    publicarRegra: desejaRegra,
+    assunto,
+    entregas,
+    auditoriaCoreId: auditMsg.id,
+  };
+  gravarJson(arquivoProp, { propagacoes: [registroProp, ...listaAtual].slice(0, 100) });
+
   return {
+    propagacaoId: propId,
     projetoCore: coreSlug,
     totalDestinos: entregas.length,
     publicarRegra: desejaRegra,
