@@ -40,6 +40,7 @@ import {
   montarContextPack,
   obterCaminhosProjeto,
   pedirAprovacao,
+  propagarDoCoreParaProjetos,
   publicarRegra,
   registrarNo,
   registrarTelemetriaOrdem,
@@ -838,6 +839,58 @@ describe('@vitral/core', () => {
       assert.equal(indice.projetos[0]?.ehCore, true);
       assert.equal(indice.projetos[1]?.slug, 'satelite-um');
     } finally {
+      rmSync(dirCore, { recursive: true, force: true });
+    }
+  });
+
+  it('propaga regras e diretrizes somente do Core para satelites mantendo isolamento entre projetos', () => {
+    const dirSat1 = mkdtempSync(join(tmpdir(), 'vitral-sat1-'));
+    const dirSat2 = mkdtempSync(join(tmpdir(), 'vitral-sat2-'));
+    const dirCore = mkdtempSync(join(tmpdir(), 'vitral-core-'));
+    try {
+      anexarProjeto({ caminhoRaiz: dirSat1, nome: 'Satelite Alfa', slug: 'sat-alfa', modo: 'externo' });
+      anexarProjeto({ caminhoRaiz: dirSat2, nome: 'Satelite Beta', slug: 'sat-beta', modo: 'externo' });
+      anexarProjeto({
+        caminhoRaiz: dirCore,
+        nome: 'Core Central',
+        slug: 'core-central',
+        modo: 'externo',
+        ehCore: true,
+      });
+
+      const res = propagarDoCoreParaProjetos('core-central', {
+        assunto: 'Exigir revisao independente antes do merge',
+        publicarRegra: true,
+      });
+
+      assert.equal(res.totalDestinos, 2);
+      assert.equal(res.publicarRegra, true);
+
+      const estAlfa = carregarEstadoProjeto('sat-alfa');
+      const estBeta = carregarEstadoProjeto('sat-beta');
+      const estCore = carregarEstadoProjeto('core-central');
+
+      assert.equal(estAlfa.registro.ultimaVersaoRegras, 'v2');
+      assert.equal(estBeta.registro.ultimaVersaoRegras, 'v2');
+      assert.ok(estAlfa.mural.some(m => m.de === 'core:core-central' && m.assunto.includes('Exigir revisao')));
+      assert.ok(estBeta.mural.some(m => m.de === 'core:core-central' && m.assunto.includes('Exigir revisao')));
+
+      assert.ok(estCore.mural.some(m => m.para === 'satelites' && m.assunto.includes('[Core -> 2 projeto(s)]')));
+      assert.equal(JSON.stringify(estCore.mural).includes('sat-alfa'), false);
+      assert.equal(JSON.stringify(estCore.mural).includes('sat-beta'), false);
+      assert.equal(JSON.stringify(estAlfa.mural).includes('sat-beta'), false);
+      assert.equal(JSON.stringify(estBeta.mural).includes('sat-alfa'), false);
+
+      assert.throws(
+        () =>
+          propagarDoCoreParaProjetos('sat-alfa', {
+            assunto: 'Tentativa direta entre satelites',
+          }),
+        /ERRO_ISOLAMENTO_PROJETOS/,
+      );
+    } finally {
+      rmSync(dirSat1, { recursive: true, force: true });
+      rmSync(dirSat2, { recursive: true, force: true });
       rmSync(dirCore, { recursive: true, force: true });
     }
   });

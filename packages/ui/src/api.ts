@@ -260,6 +260,27 @@ export function sincronizarObsidianApi(
   });
 }
 
+export function propagarDoCoreApi(dados: {
+  projetoCore?: string;
+  destinos?: string[];
+  assunto: string;
+  corpo?: string;
+  tipo?: 'REGRA' | 'COORDENACAO';
+  publicarRegra?: boolean;
+}): Promise<{
+  ok: boolean;
+  projetoCore: string;
+  totalDestinos: number;
+  publicarRegra: boolean;
+  entregas: Array<{ slug: string; mensagemId: string; versaoRegra?: string }>;
+  auditoriaCoreId: string;
+}> {
+  return requisitarJson(resolverCaminhoApi('api/core/propagar'), {
+    method: 'POST',
+    body: JSON.stringify(dados),
+  });
+}
+
 export function buscarMemoriaApi(
   projeto: string,
   q: string,

@@ -12,6 +12,7 @@ import type { ConfigCustomizacao, EstiloGrafoTorre } from '../customizacao';
 import { CARD_W, HUB_W, calcularGeometriaTorre, type ResultadoGeometriaTorre } from '../layout-torre';
 import { formatarTokensCurtos } from '../notificacoes';
 import type { NoEquipe, NoGrafoConhecimento, ProjetoTorreVivo, SwarmEnxame, SwarmWorker } from '../types';
+import { DespachoCoreModal } from './DespachoCoreModal';
 import { GrafoFundoTorre, encontrarDocsRelacionadosAoNo, type FocoAgenteGrafo } from './GrafoFundoTorre';
 
 interface Props {
@@ -115,6 +116,7 @@ export function TorreTodosView({
   const [menuLayoutAberto, setMenuLayoutAberto] = useState(false);
   const [menuGrafoAberto, setMenuGrafoAberto] = useState(false);
   const [inspetorAberto, setInspetorAberto] = useState(false);
+  const [despachoCoreAberto, setDespachoCoreAberto] = useState(false);
   const [selecionado, setSelecionado] = useState<{ slug: string; noId: string } | null>(null);
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
   const [setorAlvoZoom, setSetorAlvoZoom] = useState<{
@@ -293,7 +295,7 @@ export function TorreTodosView({
     if (layout === 'nucleo-central' && coreSetor && prelim.length > 1) {
       const satelites = prelim.filter(s => s !== coreSetor);
       const COLS_SAT = 3;
-      const GAP_CORE_Y = 128;
+      const GAP_CORE_Y = 176;
       const linhasSat: Array<{ itens: typeof prelim; largura: number; altura: number }> = [];
       for (let i = 0; i < satelites.length; i += COLS_SAT) {
         const itens = satelites.slice(i, i + COLS_SAT);
@@ -571,6 +573,11 @@ export function TorreTodosView({
   const totalOrdens = projetosVivos.reduce((acc, p) => acc + p.ordensAtivas, 0);
   const totalApr = projetosVivos.reduce((acc, p) => acc + p.pendentesApr, 0);
   const ativoProjetoObj = projetosVivos.find(p => p.slug === projetoAtivoSlug);
+  const coreProjetoVivo = useMemo(() => projetosVivos.find(p => p.ehCore) ?? null, [projetosVivos]);
+  const satelitesProjetosVivos = useMemo(
+    () => (coreProjetoVivo ? projetosVivos.filter(p => p.slug !== coreProjetoVivo.slug && !p.ehCore) : []),
+    [projetosVivos, coreProjetoVivo],
+  );
 
   const selecionadoProj = selecionado ? projetosVivos.find(p => p.slug === selecionado.slug) ?? null : null;
   const selecionadoNo = selecionadoProj ? selecionadoProj.nos.find(n => n.id === selecionado?.noId) ?? null : null;
@@ -810,6 +817,16 @@ export function TorreTodosView({
               )}
             </div>
 
+            {coreProjetoVivo && satelitesProjetosVivos.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setDespachoCoreAberto(true)}
+                className="vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-v-accent bg-v-accent/15 text-[11px] text-v-accent hover:bg-v-accent/25 font-medium backdrop-blur shadow-lg"
+              >
+                <span>⚡ Despachar Core</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={aoVoltarTorreIndividual}
@@ -831,64 +848,202 @@ export function TorreTodosView({
         >
           {setores.length > 1 && customizacao.estiloGrafoTorre !== 'oculto' && (() => {
             const core = setores.find(s => s.projeto.ehCore);
+            if (!core) {
+              return (
+                <svg
+                  width={mundoW}
+                  height={mundoH}
+                  viewBox={`0 0 ${mundoW} ${mundoH}`}
+                  className="absolute inset-0 pointer-events-none"
+                >
+                  {setores.slice(0, -1).map((a, idx) => {
+                    const b = setores[idx + 1];
+                    const x1 = a.x + a.w / 2;
+                    const y1 = a.y + a.h / 2;
+                    const x2 = b.x + b.w / 2;
+                    const y2 = b.y + b.h / 2;
+                    return (
+                      <g key={`inter-const-${a.projeto.slug}-${b.projeto.slug}`} opacity={0.28}>
+                        <line
+                          x1={x1}
+                          y1={y1}
+                          x2={x2}
+                          y2={y2}
+                          stroke={customizacao.estiloGrafoTorre === 'blueprint' ? 'var(--v-temp)' : 'var(--v-gold)'}
+                          strokeWidth={1.2}
+                          strokeDasharray={customizacao.estiloGrafoTorre === 'blueprint' ? '5 4' : '2 6'}
+                        />
+                      </g>
+                    );
+                  })}
+                </svg>
+              );
+            }
+
+            const ehEstrelaTopo = layout === 'nucleo-central';
+            const busX = core.x + core.w / 2;
+            const yCoreBase = core.y + core.h;
+            const busY = yCoreBase + 54;
+            const corPadrao = customizacao.estiloGrafoTorre === 'blueprint' ? 'var(--v-temp)' : 'var(--v-gold)';
+
+            const conduites = setores
+              .filter(s => s !== core)
+              .map(sat => {
+                const satAtivo = sat.projeto.runningCount > 0;
+                const cor = satAtivo ? 'var(--v-ok)' : corPadrao;
+                const satX = sat.x + sat.w / 2;
+                const satY = ehEstrelaTopo ? sat.y : sat.y + sat.h / 2;
+                const x1 = busX;
+                const y1 = ehEstrelaTopo ? busY : core.y + core.h / 2;
+                const cx1 = x1;
+                const cy1 = ehEstrelaTopo ? busY + 56 : (y1 + satY) / 2;
+                const cx2 = satX;
+                const cy2 = ehEstrelaTopo ? satY - 56 : (y1 + satY) / 2;
+                const d = `M ${x1} ${y1} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${satX} ${satY}`;
+                const t = 0.68;
+                const u = 1 - t;
+                const badgeX =
+                  u * u * u * x1 + 3 * u * u * t * cx1 + 3 * u * t * t * cx2 + t * t * t * satX;
+                const badgeY =
+                  u * u * u * y1 + 3 * u * u * t * cy1 + 3 * u * t * t * cy2 + t * t * t * satY;
+                const selo = satAtivo ? 'ATIVO' : sat.projeto.ultimaVersaoRegras || 'v1';
+                return {
+                  id: sat.projeto.slug,
+                  d,
+                  cor,
+                  satAtivo,
+                  satX,
+                  satY,
+                  badgeX,
+                  badgeY,
+                  selo,
+                };
+              });
+
             return (
-              <svg
-                width={mundoW}
-                height={mundoH}
-                viewBox={`0 0 ${mundoW} ${mundoH}`}
-                className="absolute inset-0 pointer-events-none"
-              >
-                {core
-                  ? setores
-                      .filter(s => s !== core)
-                      .map(sat => {
-                        const x1 = core.x + core.w / 2;
-                        const y1 = layout === 'nucleo-central' ? core.y + core.h : core.y + core.h / 2;
-                        const x2 = sat.x + sat.w / 2;
-                        const y2 = layout === 'nucleo-central' ? sat.y : sat.y + sat.h / 2;
-                        const ym = (y1 + y2) / 2;
-                        const d = `M ${x1} ${y1} C ${x1} ${ym}, ${x2} ${ym}, ${x2} ${y2}`;
-                        const satAtivo = sat.projeto.runningCount > 0;
-                        const cor = satAtivo
-                          ? 'var(--v-ok)'
-                          : customizacao.estiloGrafoTorre === 'blueprint'
-                            ? 'var(--v-temp)'
-                            : 'var(--v-gold)';
-                        return (
-                          <g key={`inter-core-${core.projeto.slug}-${sat.projeto.slug}`} opacity={satAtivo ? 0.72 : 0.34}>
-                            <path
-                              d={d}
-                              fill="none"
-                              stroke={cor}
-                              strokeWidth={satAtivo ? 2 : 1.3}
-                              strokeDasharray={satAtivo ? undefined : '4 5'}
-                            />
-                            <circle cx={x1} cy={y1} r={3.5} fill={cor} />
-                            <circle cx={x2} cy={y2} r={3.5} fill={cor} />
-                          </g>
-                        );
-                      })
-                  : setores.slice(0, -1).map((a, idx) => {
-                      const b = setores[idx + 1];
-                      const x1 = a.x + a.w / 2;
-                      const y1 = a.y + a.h / 2;
-                      const x2 = b.x + b.w / 2;
-                      const y2 = b.y + b.h / 2;
-                      return (
-                        <g key={`inter-const-${a.projeto.slug}-${b.projeto.slug}`} opacity={0.28}>
-                          <line
-                            x1={x1}
-                            y1={y1}
-                            x2={x2}
-                            y2={y2}
-                            stroke={customizacao.estiloGrafoTorre === 'blueprint' ? 'var(--v-temp)' : 'var(--v-gold)'}
-                            strokeWidth={1.2}
-                            strokeDasharray={customizacao.estiloGrafoTorre === 'blueprint' ? '5 4' : '2 6'}
-                          />
-                        </g>
-                      );
-                    })}
-              </svg>
+              <>
+                <svg
+                  width={mundoW}
+                  height={mundoH}
+                  viewBox={`0 0 ${mundoW} ${mundoH}`}
+                  className="absolute inset-0 pointer-events-none"
+                >
+                  {ehEstrelaTopo && (
+                    <g>
+                      <line
+                        x1={busX}
+                        y1={yCoreBase}
+                        x2={busX}
+                        y2={busY}
+                        stroke={corPadrao}
+                        strokeWidth={10}
+                        strokeOpacity={0.18}
+                        strokeLinecap="round"
+                      />
+                      <line
+                        x1={busX}
+                        y1={yCoreBase}
+                        x2={busX}
+                        y2={busY}
+                        stroke={corPadrao}
+                        strokeWidth={3}
+                        strokeOpacity={0.92}
+                        strokeLinecap="round"
+                      />
+                    </g>
+                  )}
+
+                  {conduites.map(c => (
+                    <g key={`inter-core-${core.projeto.slug}-${c.id}`}>
+                      <path
+                        d={c.d}
+                        fill="none"
+                        stroke={c.cor}
+                        strokeWidth={8}
+                        strokeOpacity={c.satAtivo ? 0.24 : 0.14}
+                        strokeLinecap="round"
+                      />
+                      <path
+                        d={c.d}
+                        fill="none"
+                        stroke={c.cor}
+                        strokeWidth={c.satAtivo ? 3 : 2.2}
+                        strokeOpacity={c.satAtivo ? 0.95 : 0.72}
+                        strokeDasharray={customizacao.estiloGrafoTorre === 'blueprint' ? '7 5' : undefined}
+                        strokeLinecap="round"
+                      />
+                      <circle
+                        cx={c.satX}
+                        cy={c.satY}
+                        r={5.5}
+                        fill="var(--v-surface)"
+                        stroke={c.cor}
+                        strokeWidth={2.2}
+                      />
+                      <g transform={`translate(${c.badgeX}, ${c.badgeY})`}>
+                        <rect
+                          x={-28}
+                          y={-11}
+                          width={56}
+                          height={22}
+                          rx={6}
+                          fill="var(--v-surface)"
+                          fillOpacity={0.95}
+                          stroke={c.cor}
+                          strokeOpacity={0.8}
+                          strokeWidth={1.3}
+                        />
+                        <text
+                          x={0}
+                          y={4}
+                          textAnchor="middle"
+                          fill={c.cor}
+                          fontSize={12}
+                          fontFamily="monospace"
+                          fontWeight="600"
+                        >
+                          {c.selo}
+                        </text>
+                      </g>
+                    </g>
+                  ))}
+
+                  {ehEstrelaTopo && (
+                    <g>
+                      <circle
+                        cx={busX}
+                        cy={busY}
+                        r={12}
+                        fill="var(--v-surface)"
+                        stroke={corPadrao}
+                        strokeWidth={2.2}
+                      />
+                      <polygon
+                        points={`${busX},${busY - 6} ${busX + 6},${busY} ${busX},${busY + 6} ${busX - 6},${busY}`}
+                        fill={corPadrao}
+                      />
+                    </g>
+                  )}
+                </svg>
+
+                {animarConexoes && paginaVisivel && (
+                  <div className="absolute inset-0 pointer-events-none" style={{ contain: 'layout style paint' }}>
+                    {conduites.map(c => (
+                      <span
+                        key={`inter-orb-${core.projeto.slug}-${c.id}`}
+                        className="v-edge-orb"
+                        style={{
+                          offsetPath: `path("${c.d}")`,
+                          backgroundColor: '#ffffff',
+                          border: `1.5px solid ${c.cor}`,
+                          boxShadow: `0 0 9px 2px ${c.cor}`,
+                          opacity: c.satAtivo ? 0.95 : 0.55,
+                        }}
+                      />
+                    ))}
+                  </div>
+                )}
+              </>
             );
           })()}
           {setores.length === 0 ? (
@@ -953,16 +1108,16 @@ export function TorreTodosView({
                     width: `${s.w}px`,
                     height: `${s.h}px`,
                   }}
-                  className={`absolute rounded-2xl border overflow-hidden shadow-2xl transition-colors ${
+                  className={`absolute rounded-2xl overflow-hidden shadow-2xl transition-colors ${
                     projeto.pendentesApr > 0
-                      ? 'border-v-crimson bg-v-bg/70'
+                      ? 'border border-v-crimson bg-v-bg/70'
                       : projeto.ehCore
-                        ? 'border-v-accent/80 bg-v-bg/80 shadow-[0_0_36px_rgba(226,186,93,0.12)]'
+                        ? 'border-2 border-v-accent bg-v-bg/90 shadow-[0_0_52px_rgba(226,186,93,0.18)]'
                         : projeto.runningCount > 0
-                          ? 'border-v-ok/70 bg-v-bg/70'
+                          ? 'border border-v-ok/70 bg-v-bg/70'
                           : ehAtivo
-                            ? 'border-v-accent-dim bg-v-bg/70'
-                            : 'border-v-subtle bg-v-bg/55'
+                            ? 'border border-v-accent-dim bg-v-bg/70'
+                            : 'border border-v-subtle bg-v-bg/55'
                   }`}
                 >
                   <div
@@ -985,9 +1140,16 @@ export function TorreTodosView({
                         {projeto.nome}
                       </span>
                       {projeto.ehCore && (
-                        <span className="font-mono-vitral text-[10px] px-1.5 py-0.5 rounded bg-v-accent/15 border border-v-accent/60 text-v-accent shrink-0">
-                          CORE
-                        </span>
+                        <>
+                          <span className="font-mono-vitral text-[10px] px-1.5 py-0.5 rounded bg-v-accent/20 border border-v-accent text-v-accent font-semibold shrink-0">
+                            ◆ CORE CENTRAL
+                          </span>
+                          {satelitesProjetosVivos.length > 0 && (
+                            <span className="hidden md:inline font-mono-vitral text-[10px] px-1.5 py-0.5 rounded border border-v-accent-dim/50 bg-v-card text-v-muted shrink-0">
+                              {satelitesProjetosVivos.length} satélites · isolamento ativo
+                            </span>
+                          )}
+                        </>
                       )}
                       {ehAtivo && (
                         <span className="font-mono-vitral text-[10px] px-1.5 py-0.5 rounded bg-v-elev border border-v-accent-dim/60 text-v-accent shrink-0">
@@ -1026,6 +1188,15 @@ export function TorreTodosView({
                         </span>{' '}
                         · {projeto.ultimaVersaoRegras}
                       </span>
+                      {projeto.ehCore && satelitesProjetosVivos.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setDespachoCoreAberto(true)}
+                          className="vitral-focus px-2.5 py-1 rounded border border-v-accent bg-v-accent/15 hover:bg-v-accent/25 text-[11px] text-v-accent font-medium"
+                        >
+                          ⚡ Despachar
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => aoAbrirProjeto(projeto.slug)}
@@ -1582,6 +1753,19 @@ export function TorreTodosView({
             Abrir no projeto {selecionadoProj.nome} →
           </button>
         </aside>
+      )}
+
+      {coreProjetoVivo && (
+        <DespachoCoreModal
+          aberto={despachoCoreAberto}
+          projetoCore={coreProjetoVivo}
+          satelites={satelitesProjetosVivos}
+          aoFechar={() => setDespachoCoreAberto(false)}
+          aoSucesso={msg => {
+            aoNotificar?.(msg);
+            aoAtualizar?.();
+          }}
+        />
       )}
     </section>
   );

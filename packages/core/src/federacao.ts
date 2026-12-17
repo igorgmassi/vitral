@@ -1598,3 +1598,96 @@ export function calcularTelemetriaOrdens(slug: string): {
     porTime,
   };
 }
+
+export interface EntregaPropagacaoCore {
+  slug: string;
+  mensagemId: string;
+  versaoRegra?: string;
+}
+
+export interface ResultadoPropagacaoCore {
+  projetoCore: string;
+  totalDestinos: number;
+  publicarRegra: boolean;
+  entregas: EntregaPropagacaoCore[];
+  auditoriaCoreId: string;
+}
+
+export function propagarDoCoreParaProjetos(
+  projetoCoreSlug: string,
+  opcoes: {
+    destinos?: string[];
+    assunto: string;
+    corpo?: string;
+    tipo?: TipoMensagemMural;
+    publicarRegra?: boolean;
+  },
+): ResultadoPropagacaoCore {
+  const coreSlug = projetoCoreSlug.trim();
+  const estadoCore = carregarEstadoProjeto(coreSlug);
+  if (!estadoCore.manifesto.projeto.ehCore) {
+    throw new Error(
+      'ERRO_ISOLAMENTO_PROJETOS: apenas o projeto Core pode propagar regras ou diretrizes para projetos satélites.',
+    );
+  }
+
+  const assunto = sanitizarTexto(opcoes.assunto, 200);
+  if (!assunto.trim()) {
+    throw new Error('Informe o assunto da diretriz ou regra a propagar.');
+  }
+  const corpo = sanitizarTexto(opcoes.corpo ?? '', 2000);
+  const desejaRegra = Boolean(opcoes.publicarRegra);
+  const tipoMensagem: TipoMensagemMural = desejaRegra ? 'REGRA' : (opcoes.tipo ?? 'COORDENACAO');
+
+  const indice = lerIndiceProjetos();
+  const satelitesPermitidos = indice.projetos
+    .filter(p => p.slug !== coreSlug && !p.ehCore)
+    .map(p => p.slug);
+  const permitidosSet = new Set(satelitesPermitidos);
+
+  const alvos =
+    opcoes.destinos && opcoes.destinos.length > 0
+      ? Array.from(new Set(opcoes.destinos.map(d => d.trim()).filter(d => permitidosSet.has(d))))
+      : satelitesPermitidos;
+
+  if (alvos.length === 0) {
+    throw new Error('Nenhum projeto satélite selecionado para propagação.');
+  }
+
+  const entregas: EntregaPropagacaoCore[] = [];
+  for (const destSlug of alvos) {
+    let versaoRegra: string | undefined;
+    if (desejaRegra) {
+      const pub = publicarRegra(destSlug, assunto, `core:${coreSlug}`);
+      versaoRegra = pub.versao;
+    }
+    const msg = enviarMensagemMural(destSlug, {
+      de: `core:${coreSlug}`,
+      para: 'orquestrador',
+      tipo: tipoMensagem,
+      assunto,
+      ...(corpo ? { corpo } : {}),
+    });
+    entregas.push({
+      slug: destSlug,
+      mensagemId: msg.id,
+      ...(versaoRegra ? { versaoRegra } : {}),
+    });
+  }
+
+  const auditMsg = enviarMensagemMural(coreSlug, {
+    de: 'orquestrador',
+    para: 'satelites',
+    tipo: tipoMensagem,
+    assunto: `[Core -> ${entregas.length} projeto(s)] ${assunto}`,
+    corpo: corpo || assunto,
+  });
+
+  return {
+    projetoCore: coreSlug,
+    totalDestinos: entregas.length,
+    publicarRegra: desejaRegra,
+    entregas,
+    auditoriaCoreId: auditMsg.id,
+  };
+}

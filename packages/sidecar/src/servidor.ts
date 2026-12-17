@@ -32,6 +32,7 @@ import {
   listarEventosReplay,
   listarProjetosAnexados,
   montarContextPack,
+  propagarDoCoreParaProjetos,
   publicarRegra,
   responderAprovacao,
   sincronizarIndiceMemoriaProjeto,
@@ -1096,6 +1097,47 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
           invalidarCacheSnapshot();
           await transmitirSse();
           responderJson(res, 200, { ok: true, ...pub });
+          return;
+        }
+
+        if (caminho === '/api/core/propagar') {
+          const body = await lerCorpoJson<{
+            projetoCore?: string;
+            destinos?: string[];
+            assunto: string;
+            corpo?: string;
+            tipo?: TipoMensagemMural;
+            publicarRegra?: boolean;
+          }>(req);
+          const indiceAtual = listarProjetosAnexados();
+          const coreSlug =
+            body.projetoCore?.trim() ||
+            indiceAtual.projetos.find(p => p.ehCore)?.slug ||
+            '';
+          if (!coreSlug) {
+            responderJson(res, 400, { erro: 'Nenhum projeto Core configurado.' });
+            return;
+          }
+          if (!body.assunto?.trim()) {
+            responderJson(res, 400, { erro: 'Informe assunto' });
+            return;
+          }
+          try {
+            const resultado = propagarDoCoreParaProjetos(coreSlug, {
+              destinos: body.destinos,
+              assunto: body.assunto,
+              corpo: body.corpo,
+              tipo: body.tipo,
+              publicarRegra: body.publicarRegra,
+            });
+            invalidarCacheSnapshot();
+            await transmitirSse();
+            responderJson(res, 200, { ok: true, ...resultado });
+          } catch (erro) {
+            const msg = erro instanceof Error ? erro.message : String(erro);
+            const status = msg.includes('ERRO_ISOLAMENTO_PROJETOS') ? 403 : 400;
+            responderJson(res, status, { erro: msg });
+          }
           return;
         }
 

@@ -188,6 +188,7 @@ export function App() {
     ordens: Map<string, string>;
     aprs: Set<string>;
   } | null>(null);
+  const inicializouVisaoTodosRef = useRef(false);
   const [cmdkAberto, setCmdkAberto] = useState(false);
   const [swarmId, setSwarmId] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -229,7 +230,17 @@ export function App() {
   const projetos = snapshot?.projetos ?? [];
   const projetosVivos = snapshot?.projetosVivos ?? [];
   const vivoPorSlug = new Map(projetosVivos.map(pv => [pv.slug, pv]));
+  const existeProjetoCore = projetosVivos.some(pv => pv.ehCore) || projetos.some(p => p.ehCore);
   const swarms = snapshot?.swarms ?? [];
+
+  useEffect(() => {
+    if (inicializouVisaoTodosRef.current || !snapshot) return;
+    inicializouVisaoTodosRef.current = true;
+    const vivos = snapshot.projetosVivos ?? [];
+    if (vivos.length > 1 && vivos.some(p => p.ehCore) && visao === 'torre') {
+      setVerTodosProjetos(true);
+    }
+  }, [snapshot, visao]);
 
   async function trocarProjeto(slug: string, opts?: { focarNo?: string }) {
     setPopoverAberto(false);
@@ -656,7 +667,9 @@ export function App() {
                         }}
                         className={`vitral-focus inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-xs transition-colors ${
                           visao === 'torre' && verTodosProjetos
-                            ? 'bg-v-elev text-v-accent border border-v-accent-dim/70 font-medium'
+                            ? existeProjetoCore
+                              ? 'bg-v-elev text-v-accent border border-v-accent font-medium shadow-[0_0_12px_rgba(226,186,93,0.18)]'
+                              : 'bg-v-elev text-v-accent border border-v-accent-dim/70 font-medium'
                             : 'border border-transparent text-v-muted hover:text-v-ivory hover:bg-v-surface/70'
                         }`}
                       >
@@ -665,7 +678,7 @@ export function App() {
                             projetosVivos.some(pv => pv.runningCount > 0) ? 'bg-v-ok v-pulse-dot' : 'bg-v-dim'
                           }`}
                         />
-                        <span>Todos</span>
+                        <span>{existeProjetoCore ? '◆ Todos' : 'Todos'}</span>
                       </button>
                     )}
 

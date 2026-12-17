@@ -23,6 +23,7 @@ import {
   montarContextPack,
   obterOuCriarTokenDispositivo,
   pedirAprovacao,
+  propagarDoCoreParaProjetos,
   publicarRegra,
   registrarNo,
   responderAprovacao,
@@ -68,6 +69,7 @@ function textoAjuda(): string {
     '  vitral mural ler [--projeto <slug>]',
     '  vitral regra publicar --resumo "..." [--autor orquestrador]',
     '  vitral regra sync [--no time-a|todos]',
+    '  vitral core propagar --assunto "..." [--para slug1,slug2] [--publicar-regra] [--corpo "..."]',
     '  vitral time registrar --id time-a --nome "Time A" [--modelo "Neon Medium"]',
     '  vitral time modelo --no time-a --modelo "Neon High"',
     '  vitral watchdog [--projeto <slug>]',
@@ -137,6 +139,7 @@ async function main(): Promise<void> {
       tokens: { type: 'string' },
       rotacionar: { type: 'boolean' },
       core: { type: 'boolean' },
+      'publicar-regra': { type: 'boolean' },
     },
   });
 
@@ -328,6 +331,34 @@ async function main(): Promise<void> {
       console.log(`Sync confirmado na versão ${ver}`);
       return;
     }
+  }
+
+  if (cmd === 'core' && sub === 'propagar') {
+    if (!values.assunto) throw new Error('Informe --assunto');
+    const { projetos } = listarProjetosAnexados();
+    const coreSlug =
+      (values.projeto ? String(values.projeto) : undefined) ||
+      projetos.find(p => p.ehCore)?.slug ||
+      '';
+    if (!coreSlug) {
+      throw new Error('Nenhum projeto Core encontrado. Anexe com --core ou informe --projeto.');
+    }
+    const destinos = values.para
+      ? String(values.para)
+          .split(',')
+          .map(s => s.trim())
+          .filter(Boolean)
+      : undefined;
+    const res = propagarDoCoreParaProjetos(coreSlug, {
+      destinos,
+      assunto: String(values.assunto),
+      corpo: values.corpo ? String(values.corpo) : undefined,
+      publicarRegra: Boolean(values['publicar-regra']),
+    });
+    console.log(
+      `Propagação via Core ${res.projetoCore}: ${res.totalDestinos} satélite(s) | regra=${res.publicarRegra ? 'sim' : 'nao'} | auditoria=${res.auditoriaCoreId}`,
+    );
+    return;
   }
 
   if (cmd === 'time') {
