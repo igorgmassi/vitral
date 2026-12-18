@@ -113,6 +113,7 @@ export function TorreTodosView({
 }: Props) {
   const [filtro, setFiltro] = useState<FiltroTodos>('todos');
   const [layout, setLayout] = useState<LayoutTodos>('nucleo-central');
+  const [semMolduras, setSemMolduras] = useState(true);
   const [menuFiltroAberto, setMenuFiltroAberto] = useState(false);
   const [menuLayoutAberto, setMenuLayoutAberto] = useState(false);
   const [menuGrafoAberto, setMenuGrafoAberto] = useState(false);
@@ -297,13 +298,16 @@ export function TorreTodosView({
     if (layout === 'nucleo-central' && coreSetor && prelim.length > 1) {
       const satelites = prelim.filter(s => s !== coreSetor);
       const COLS_SAT = 3;
+      const GAP_SAT_X = 120;
       const GAP_CORE_Y = 176;
-      const linhasSat: Array<{ itens: typeof prelim; largura: number; altura: number }> = [];
+      const ARC_MID_OFFSET = 104;
+      const linhasSat: Array<{ itens: typeof prelim; largura: number; altura: number; alturaEfetiva: number }> = [];
       for (let i = 0; i < satelites.length; i += COLS_SAT) {
         const itens = satelites.slice(i, i + COLS_SAT);
-        const largura = itens.reduce((acc, item) => acc + item.w, 0) + GAP_X * Math.max(0, itens.length - 1);
+        const largura = itens.reduce((acc, item) => acc + item.w, 0) + GAP_SAT_X * Math.max(0, itens.length - 1);
         const altura = Math.max(...itens.map(item => item.h));
-        linhasSat.push({ itens, largura, altura });
+        const alturaEfetiva = semMolduras && itens.length === 3 ? altura + ARC_MID_OFFSET : altura;
+        linhasSat.push({ itens, largura, altura, alturaEfetiva });
       }
       const larguraMaxSatelites = Math.max(0, ...linhasSat.map(l => l.largura));
       const larguraTotal = Math.max(coreSetor.w, larguraMaxSatelites);
@@ -317,15 +321,16 @@ export function TorreTodosView({
       let yCur = PAD_MUNDO + coreSetor.h + GAP_CORE_Y;
       for (const linha of linhasSat) {
         let xCur = PAD_MUNDO + (larguraTotal - linha.largura) / 2;
-        for (const sat of linha.itens) {
+        linha.itens.forEach((sat, idxNaLinha) => {
+          const arcOffset = semMolduras && linha.itens.length === 3 && idxNaLinha === 1 ? ARC_MID_OFFSET : 0;
           setores.push({
             ...sat,
             x: xCur,
-            y: yCur + (linha.altura - sat.h) / 2,
+            y: yCur + arcOffset + (linha.altura - sat.h) / 2,
           });
-          xCur += sat.w + GAP_X;
-        }
-        yCur += linha.altura + GAP_Y;
+          xCur += sat.w + GAP_SAT_X;
+        });
+        yCur += linha.alturaEfetiva + GAP_Y;
       }
 
       mundoW = Math.max(1280, Math.ceil(larguraTotal + PAD_MUNDO * 2));
@@ -371,6 +376,7 @@ export function TorreTodosView({
     swarms,
     projetoAtivoSlug,
     layout,
+    semMolduras,
     customizacao.estiloConexao,
     customizacao.formaConexao,
     selecionado,
@@ -792,7 +798,7 @@ export function TorreTodosView({
                 <span className="text-[9px] text-v-dim">▾</span>
               </button>
               {menuLayoutAberto && (
-                <div className="v-fade-slide absolute right-0 mt-1.5 w-44 rounded-lg border border-v-accent-dim bg-v-surface/98 shadow-2xl p-1 z-30 text-xs">
+                <div className="v-fade-slide absolute right-0 mt-1.5 w-52 rounded-lg border border-v-accent-dim bg-v-surface/98 shadow-2xl p-1 z-30 text-xs">
                   {(
                     [
                       ['nucleo-central', 'Núcleo Central'],
@@ -815,6 +821,33 @@ export function TorreTodosView({
                       {layout === id && <span className="text-[10px]">●</span>}
                     </button>
                   ))}
+                  <div className="my-1 border-t border-v-subtle" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSemMolduras(true);
+                      setMenuLayoutAberto(false);
+                    }}
+                    className={`vitral-focus w-full text-left px-2.5 py-1.5 rounded flex items-center justify-between ${
+                      semMolduras ? 'bg-v-elev text-v-accent font-medium' : 'text-v-muted hover:bg-v-card'
+                    }`}
+                  >
+                    <span>Constelação (sem molduras)</span>
+                    {semMolduras && <span className="text-[10px]">●</span>}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSemMolduras(false);
+                      setMenuLayoutAberto(false);
+                    }}
+                    className={`vitral-focus w-full text-left px-2.5 py-1.5 rounded flex items-center justify-between ${
+                      !semMolduras ? 'bg-v-elev text-v-accent font-medium' : 'text-v-muted hover:bg-v-card'
+                    }`}
+                  >
+                    <span>Setores (com molduras)</span>
+                    {!semMolduras && <span className="text-[10px]">●</span>}
+                  </button>
                 </div>
               )}
             </div>
@@ -897,11 +930,179 @@ export function TorreTodosView({
               );
             }
 
+            const corPadrao = customizacao.estiloGrafoTorre === 'blueprint' ? 'var(--v-temp)' : 'var(--v-gold)';
+
+            if (semMolduras) {
+              const coreHubX = core.x + core.geo.hubPos.x;
+              const coreHubY = core.y + core.headerH + core.geo.hubPos.y;
+              const sats = setores.filter(s => s !== core);
+              const rInterno = Math.round(Math.max(core.w, core.h) * 0.42);
+              const distancias = sats.map(sat =>
+                Math.hypot(sat.x + sat.geo.hubPos.x - coreHubX, sat.y + sat.headerH + sat.geo.hubPos.y - coreHubY),
+              );
+              const rOrbita =
+                distancias.length > 0
+                  ? Math.round(distancias.reduce((a, b) => a + b, 0) / distancias.length)
+                  : rInterno * 2;
+
+              const conduitesEstrela = sats.map(sat => {
+                const satAtivo = sat.projeto.runningCount > 0;
+                const cor = satAtivo ? 'var(--v-ok)' : corPadrao;
+                const satHubX = sat.x + sat.geo.hubPos.x;
+                const satHubY = sat.y + sat.headerH + sat.geo.hubPos.y;
+                const dx = satHubX - coreHubX;
+                const dy = satHubY - coreHubY;
+                const cx1 = coreHubX + dx * 0.24;
+                const cy1 = coreHubY + dy * 0.56;
+                const cx2 = satHubX - dx * 0.16;
+                const cy2 = satHubY - dy * 0.42;
+                const d = `M ${coreHubX} ${coreHubY} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${satHubX} ${satHubY}`;
+                const t = 0.46;
+                const u = 1 - t;
+                const badgeX =
+                  u * u * u * coreHubX + 3 * u * u * t * cx1 + 3 * u * t * t * cx2 + t * t * t * satHubX;
+                const badgeY =
+                  u * u * u * coreHubY + 3 * u * u * t * cy1 + 3 * u * t * t * cy2 + t * t * t * satHubY;
+                const selo = satAtivo ? 'ATIVO' : sat.projeto.ultimaVersaoRegras || 'v1';
+                return {
+                  id: sat.projeto.slug,
+                  d,
+                  cor,
+                  satAtivo,
+                  satHubX,
+                  satHubY,
+                  badgeX,
+                  badgeY,
+                  selo,
+                };
+              });
+
+              return (
+                <>
+                  <svg
+                    width={mundoW}
+                    height={mundoH}
+                    viewBox={`0 0 ${mundoW} ${mundoH}`}
+                    className="absolute inset-0 pointer-events-none"
+                  >
+                    <circle
+                      cx={coreHubX}
+                      cy={coreHubY}
+                      r={rInterno}
+                      fill="none"
+                      stroke={corPadrao}
+                      strokeWidth={1.1}
+                      strokeDasharray="3 10"
+                      opacity={0.14}
+                    />
+                    <circle
+                      cx={coreHubX}
+                      cy={coreHubY}
+                      r={rOrbita}
+                      fill="none"
+                      stroke={corPadrao}
+                      strokeWidth={1.1}
+                      strokeDasharray="3 10"
+                      opacity={0.07}
+                    />
+
+                    {conduitesEstrela.map(c => (
+                      <g key={`estrela-core-${core.projeto.slug}-${c.id}`}>
+                        <path
+                          d={c.d}
+                          fill="none"
+                          stroke={c.cor}
+                          strokeWidth={9}
+                          strokeOpacity={c.satAtivo ? 0.24 : 0.12}
+                          strokeLinecap="round"
+                        />
+                        <path
+                          d={c.d}
+                          fill="none"
+                          stroke={c.cor}
+                          strokeWidth={c.satAtivo ? 2.8 : 1.9}
+                          strokeOpacity={c.satAtivo ? 0.92 : 0.62}
+                          strokeDasharray={customizacao.estiloGrafoTorre === 'blueprint' ? '7 5' : undefined}
+                          strokeLinecap="round"
+                        />
+                        <circle
+                          cx={c.satHubX}
+                          cy={c.satHubY}
+                          r={7}
+                          fill="var(--v-surface)"
+                          fillOpacity={0.6}
+                          stroke={c.cor}
+                          strokeWidth={1.8}
+                        />
+                        <g transform={`translate(${c.badgeX}, ${c.badgeY})`}>
+                          <rect
+                            x={-26}
+                            y={-11}
+                            width={52}
+                            height={22}
+                            rx={6}
+                            fill="var(--v-surface)"
+                            fillOpacity={0.94}
+                            stroke={c.cor}
+                            strokeOpacity={0.78}
+                            strokeWidth={1.2}
+                          />
+                          <text
+                            x={0}
+                            y={4}
+                            textAnchor="middle"
+                            fill={c.cor}
+                            fontSize={12}
+                            fontFamily="monospace"
+                            fontWeight="600"
+                          >
+                            {c.selo}
+                          </text>
+                        </g>
+                      </g>
+                    ))}
+
+                    <g>
+                      <circle
+                        cx={coreHubX}
+                        cy={coreHubY}
+                        r={8}
+                        fill="var(--v-surface)"
+                        stroke={corPadrao}
+                        strokeWidth={2}
+                      />
+                      <polygon
+                        points={`${coreHubX},${coreHubY - 4.5} ${coreHubX + 4.5},${coreHubY} ${coreHubX},${coreHubY + 4.5} ${coreHubX - 4.5},${coreHubY}`}
+                        fill={corPadrao}
+                      />
+                    </g>
+                  </svg>
+
+                  {animarConexoes && paginaVisivel && (
+                    <div className="absolute inset-0 pointer-events-none" style={{ contain: 'layout style paint' }}>
+                      {conduitesEstrela.map(c => (
+                        <span
+                          key={`estrela-orb-${core.projeto.slug}-${c.id}`}
+                          className="v-edge-orb"
+                          style={{
+                            offsetPath: `path("${c.d}")`,
+                            backgroundColor: '#ffffff',
+                            border: `1.5px solid ${c.cor}`,
+                            boxShadow: `0 0 9px 2px ${c.cor}`,
+                            opacity: c.satAtivo ? 0.95 : 0.55,
+                          }}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </>
+              );
+            }
+
             const ehEstrelaTopo = layout === 'nucleo-central';
             const busX = core.x + core.w / 2;
             const yCoreBase = core.y + core.h;
             const busY = yCoreBase + 54;
-            const corPadrao = customizacao.estiloGrafoTorre === 'blueprint' ? 'var(--v-temp)' : 'var(--v-gold)';
 
             const conduites = setores
               .filter(s => s !== core)
@@ -1116,6 +1317,18 @@ export function TorreTodosView({
                 }
               }
 
+              const nebW = Math.round(geo.mundoW * 0.94);
+              const nebH = Math.round(geo.mundoH * 0.94);
+              const nebBg =
+                projeto.pendentesApr > 0
+                  ? 'radial-gradient(circle, rgba(150,27,38,0.16) 0%, rgba(150,27,38,0.04) 48%, transparent 72%)'
+                  : projeto.ehCore
+                    ? 'radial-gradient(circle, rgba(226,186,93,0.18) 0%, rgba(226,186,93,0.05) 50%, transparent 74%)'
+                    : projeto.runningCount > 0
+                      ? 'radial-gradient(circle, rgba(74,222,128,0.15) 0%, rgba(74,222,128,0.04) 48%, transparent 72%)'
+                      : 'radial-gradient(circle, rgba(226,186,93,0.09) 0%, rgba(226,186,93,0.02) 48%, transparent 72%)';
+              const ringCoreDiam = Math.round(Math.min(geo.mundoW, geo.mundoH) * 0.86);
+
               return (
                 <div
                   key={`setor-${projeto.slug}`}
@@ -1125,120 +1338,245 @@ export function TorreTodosView({
                     width: `${s.w}px`,
                     height: `${s.h}px`,
                   }}
-                  className={`absolute rounded-2xl overflow-hidden shadow-2xl transition-colors ${
-                    projeto.pendentesApr > 0
-                      ? 'border border-v-crimson bg-v-bg/70'
-                      : projeto.ehCore
-                        ? 'border-2 border-v-accent bg-v-bg/90 shadow-[0_0_52px_rgba(226,186,93,0.18)]'
-                        : projeto.runningCount > 0
-                          ? 'border border-v-ok/70 bg-v-bg/70'
-                          : ehAtivo
-                            ? 'border border-v-accent-dim bg-v-bg/70'
-                            : 'border border-v-subtle bg-v-bg/55'
-                  }`}
+                  className={
+                    semMolduras
+                      ? 'absolute overflow-visible pointer-events-none'
+                      : `absolute rounded-2xl overflow-hidden shadow-2xl transition-colors ${
+                          projeto.pendentesApr > 0
+                            ? 'border border-v-crimson bg-v-bg/70'
+                            : projeto.ehCore
+                              ? 'border-2 border-v-accent bg-v-bg/90 shadow-[0_0_52px_rgba(226,186,93,0.18)]'
+                              : projeto.runningCount > 0
+                                ? 'border border-v-ok/70 bg-v-bg/70'
+                                : ehAtivo
+                                  ? 'border border-v-accent-dim bg-v-bg/70'
+                                  : 'border border-v-subtle bg-v-bg/55'
+                        }`
+                  }
                 >
-                  <div
-                    data-vitral-node="true"
-                    onDoubleClick={() => focarSetor(s)}
-                    style={{ height: `${headerH}px` }}
-                    className="px-5 border-b border-v-subtle bg-v-surface/85 flex items-center justify-between gap-3"
-                  >
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <span
-                        className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                          projeto.runningCount > 0
-                            ? 'bg-v-ok v-pulse-dot'
-                            : projeto.pendentesApr > 0
-                              ? 'bg-v-err'
-                              : 'bg-v-accent'
-                        }`}
+                  {semMolduras && (
+                    <>
+                      <div
+                        style={{
+                          left: `${geo.hubPos.x}px`,
+                          top: `${headerH + geo.hubPos.y}px`,
+                          width: `${nebW}px`,
+                          height: `${nebH}px`,
+                          transform: 'translate(-50%, -50%)',
+                          background: nebBg,
+                        }}
+                        className="pointer-events-none absolute rounded-full"
                       />
-                      <span className="font-serif-vitral text-base text-v-accent tracking-wider truncate">
-                        {projeto.nome}
-                      </span>
                       {projeto.ehCore && (
-                        <>
-                          <span className="font-mono-vitral text-[10px] px-1.5 py-0.5 rounded bg-v-accent/20 border border-v-accent text-v-accent font-semibold shrink-0">
-                            ◆ CORE CENTRAL
-                          </span>
-                          {satelitesProjetosVivos.length > 0 && (
-                            <span className="hidden md:inline font-mono-vitral text-[10px] px-1.5 py-0.5 rounded border border-v-accent-dim/50 bg-v-card text-v-muted shrink-0">
-                              {satelitesProjetosVivos.length} satélites · isolamento ativo
-                            </span>
-                          )}
-                        </>
+                        <div
+                          style={{
+                            left: `${geo.hubPos.x}px`,
+                            top: `${headerH + geo.hubPos.y}px`,
+                            width: `${ringCoreDiam}px`,
+                            height: `${ringCoreDiam}px`,
+                            transform: 'translate(-50%, -50%)',
+                          }}
+                          className="pointer-events-none absolute rounded-full border border-dashed border-v-accent/20"
+                        />
                       )}
-                      {ehAtivo && (
-                        <span className="font-mono-vitral text-[10px] px-1.5 py-0.5 rounded bg-v-elev border border-v-accent-dim/60 text-v-accent shrink-0">
-                          ATIVO
+                    </>
+                  )}
+
+                  {semMolduras ? (
+                    <div
+                      style={{ height: `${headerH}px` }}
+                      className="relative pointer-events-none"
+                    >
+                      <div
+                        data-vitral-node="true"
+                        onDoubleClick={() => focarSetor(s)}
+                        style={{
+                          left: `${geo.hubPos.x}px`,
+                          top: '6px',
+                          transform: 'translateX(-50%)',
+                          maxWidth: `${s.w}px`,
+                        }}
+                        className={`pointer-events-auto absolute z-20 inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full border bg-v-surface/82 backdrop-blur-md shadow-xl cursor-default whitespace-nowrap ${
+                          projeto.pendentesApr > 0
+                            ? 'border-v-crimson'
+                            : projeto.ehCore
+                              ? 'border-v-accent'
+                              : projeto.runningCount > 0
+                                ? 'border-v-ok/70'
+                                : ehAtivo
+                                  ? 'border-v-accent-dim'
+                                  : 'border-v-subtle'
+                        }`}
+                      >
+                        <span
+                          className={`w-2 h-2 rounded-full shrink-0 ${
+                            projeto.runningCount > 0
+                              ? 'bg-v-ok v-pulse-dot'
+                              : projeto.pendentesApr > 0
+                                ? 'bg-v-err'
+                                : 'bg-v-accent'
+                          }`}
+                        />
+                        <span className="font-serif-vitral text-sm text-v-accent tracking-wider">
+                          {projeto.nome}
                         </span>
-                      )}
-                      <div className="hidden sm:flex items-center gap-1 min-w-0">
-                        {projeto.stacks.slice(0, 3).map(st => (
-                          <span
-                            key={st}
-                            className="font-mono-vitral text-[10px] px-1.5 py-0.5 rounded border border-v-subtle bg-v-card text-v-dim"
-                          >
-                            {st}
+                        {projeto.ehCore && (
+                          <span className="font-mono-vitral text-[10px] px-1.5 py-0.5 rounded-full bg-v-accent/20 border border-v-accent text-v-accent font-semibold">
+                            ◆ CORE
                           </span>
-                        ))}
+                        )}
+                        <span className="font-mono-vitral text-[11px] text-v-muted">
+                          <span className={projeto.runningCount > 0 ? 'text-v-ok' : 'text-v-ivory'}>
+                            {projeto.runningCount}/{projeto.nos.length}
+                          </span>
+                          {' · '}
+                          {projeto.ordensAtivas} ORD
+                          {' · '}
+                          <span className={projeto.pendentesApr > 0 ? 'text-v-err' : 'text-v-dim'}>
+                            {projeto.pendentesApr} APR
+                          </span>
+                          {' · '}
+                          {projeto.ultimaVersaoRegras}
+                        </span>
+                        {projeto.ehCore && (
+                          <button
+                            type="button"
+                            onClick={() => setPainelCoreAberto(true)}
+                            className="vitral-focus inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-v-accent-dim bg-v-elev hover:border-v-accent text-[11px] text-v-accent font-medium"
+                          >
+                            <span>◆ Painel Core</span>
+                            {totalApr > 0 && (
+                              <span className="font-mono-vitral text-[10px] px-1 rounded-full bg-v-crimson text-v-ivory">
+                                {totalApr}
+                              </span>
+                            )}
+                          </button>
+                        )}
+                        {projeto.ehCore && satelitesProjetosVivos.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setDespachoCoreAberto(true)}
+                            className="vitral-focus px-2 py-0.5 rounded-full border border-v-accent bg-v-accent/15 hover:bg-v-accent/25 text-[11px] text-v-accent font-medium"
+                          >
+                            ⚡ Despachar
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => aoAbrirProjeto(projeto.slug)}
+                          className="vitral-focus px-2 py-0.5 rounded-full border border-v-accent-dim bg-v-elev hover:border-v-accent text-[11px] text-v-accent font-medium"
+                        >
+                          Abrir →
+                        </button>
                       </div>
                     </div>
-
-                    <div className="flex items-center gap-3 shrink-0 text-xs">
-                      <span className="font-mono-vitral text-[11px] text-v-muted">
-                        <span className={projeto.runningCount > 0 ? 'text-v-ok' : 'text-v-ivory'}>
-                          {projeto.runningCount}/{projeto.nos.length}
-                        </span>{' '}
-                        ativos
-                        {projeto.nos.some(ehNoTemporario) && (
+                  ) : (
+                    <div
+                      data-vitral-node="true"
+                      onDoubleClick={() => focarSetor(s)}
+                      style={{ height: `${headerH}px` }}
+                      className="px-5 border-b border-v-subtle bg-v-surface/85 flex items-center justify-between gap-3"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span
+                          className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                            projeto.runningCount > 0
+                              ? 'bg-v-ok v-pulse-dot'
+                              : projeto.pendentesApr > 0
+                                ? 'bg-v-err'
+                                : 'bg-v-accent'
+                          }`}
+                        />
+                        <span className="font-serif-vitral text-base text-v-accent tracking-wider truncate">
+                          {projeto.nome}
+                        </span>
+                        {projeto.ehCore && (
                           <>
-                            {' · '}
-                            <span style={{ color: 'var(--v-temp)' }}>
-                              {projeto.nos.filter(ehNoTemporario).length} temp
+                            <span className="font-mono-vitral text-[10px] px-1.5 py-0.5 rounded bg-v-accent/20 border border-v-accent text-v-accent font-semibold shrink-0">
+                              ◆ CORE CENTRAL
                             </span>
+                            {satelitesProjetosVivos.length > 0 && (
+                              <span className="hidden md:inline font-mono-vitral text-[10px] px-1.5 py-0.5 rounded border border-v-accent-dim/50 bg-v-card text-v-muted shrink-0">
+                                {satelitesProjetosVivos.length} satélites · isolamento ativo
+                              </span>
+                            )}
                           </>
-                        )}{' '}
-                        · {projeto.ordensAtivas} ORD ·{' '}
-                        <span className={projeto.pendentesApr > 0 ? 'text-v-err' : 'text-v-dim'}>
-                          {projeto.pendentesApr} APR
-                        </span>{' '}
-                        · {projeto.ultimaVersaoRegras}
-                      </span>
-                      {projeto.ehCore && (
-                        <button
-                          type="button"
-                          onClick={() => setPainelCoreAberto(true)}
-                          className="vitral-focus inline-flex items-center gap-1 px-2.5 py-1 rounded border border-v-accent-dim bg-v-elev hover:border-v-accent text-[11px] text-v-accent font-medium"
-                        >
-                          <span>◆ Painel Core</span>
-                          {totalApr > 0 && (
-                            <span className="font-mono-vitral text-[10px] px-1 rounded-full bg-v-crimson text-v-ivory">
-                              {totalApr}
+                        )}
+                        {ehAtivo && (
+                          <span className="font-mono-vitral text-[10px] px-1.5 py-0.5 rounded bg-v-elev border border-v-accent-dim/60 text-v-accent shrink-0">
+                            ATIVO
+                          </span>
+                        )}
+                        <div className="hidden sm:flex items-center gap-1 min-w-0">
+                          {projeto.stacks.slice(0, 3).map(st => (
+                            <span
+                              key={st}
+                              className="font-mono-vitral text-[10px] px-1.5 py-0.5 rounded border border-v-subtle bg-v-card text-v-dim"
+                            >
+                              {st}
                             </span>
-                          )}
-                        </button>
-                      )}
-                      {projeto.ehCore && satelitesProjetosVivos.length > 0 && (
+                          ))}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-3 shrink-0 text-xs">
+                        <span className="font-mono-vitral text-[11px] text-v-muted">
+                          <span className={projeto.runningCount > 0 ? 'text-v-ok' : 'text-v-ivory'}>
+                            {projeto.runningCount}/{projeto.nos.length}
+                          </span>{' '}
+                          ativos
+                          {projeto.nos.some(ehNoTemporario) && (
+                            <>
+                              {' · '}
+                              <span style={{ color: 'var(--v-temp)' }}>
+                                {projeto.nos.filter(ehNoTemporario).length} temp
+                              </span>
+                            </>
+                          )}{' '}
+                          · {projeto.ordensAtivas} ORD ·{' '}
+                          <span className={projeto.pendentesApr > 0 ? 'text-v-err' : 'text-v-dim'}>
+                            {projeto.pendentesApr} APR
+                          </span>{' '}
+                          · {projeto.ultimaVersaoRegras}
+                        </span>
+                        {projeto.ehCore && (
+                          <button
+                            type="button"
+                            onClick={() => setPainelCoreAberto(true)}
+                            className="vitral-focus inline-flex items-center gap-1 px-2.5 py-1 rounded border border-v-accent-dim bg-v-elev hover:border-v-accent text-[11px] text-v-accent font-medium"
+                          >
+                            <span>◆ Painel Core</span>
+                            {totalApr > 0 && (
+                              <span className="font-mono-vitral text-[10px] px-1 rounded-full bg-v-crimson text-v-ivory">
+                                {totalApr}
+                              </span>
+                            )}
+                          </button>
+                        )}
+                        {projeto.ehCore && satelitesProjetosVivos.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setDespachoCoreAberto(true)}
+                            className="vitral-focus px-2.5 py-1 rounded border border-v-accent bg-v-accent/15 hover:bg-v-accent/25 text-[11px] text-v-accent font-medium"
+                          >
+                            ⚡ Despachar
+                          </button>
+                        )}
                         <button
                           type="button"
-                          onClick={() => setDespachoCoreAberto(true)}
-                          className="vitral-focus px-2.5 py-1 rounded border border-v-accent bg-v-accent/15 hover:bg-v-accent/25 text-[11px] text-v-accent font-medium"
+                          onClick={() => aoAbrirProjeto(projeto.slug)}
+                          className="vitral-focus px-2.5 py-1 rounded border border-v-accent-dim bg-v-elev hover:border-v-accent text-[11px] text-v-accent font-medium"
                         >
-                          ⚡ Despachar
+                          Abrir projeto →
                         </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => aoAbrirProjeto(projeto.slug)}
-                        className="vitral-focus px-2.5 py-1 rounded border border-v-accent-dim bg-v-elev hover:border-v-accent text-[11px] text-v-accent font-medium"
-                      >
-                        Abrir projeto →
-                      </button>
+                      </div>
                     </div>
-                  </div>
+                  )}
 
-                  <div className="relative" style={{ width: `${geo.mundoW}px`, height: `${geo.mundoH}px` }}>
+                  <div
+                    className={semMolduras ? 'relative overflow-visible pointer-events-none' : 'relative'}
+                    style={{ width: `${geo.mundoW}px`, height: `${geo.mundoH}px` }}
+                  >
                     <GrafoFundoTorre
                       compacto
                       documentos={docsSetor}
@@ -1393,7 +1731,7 @@ export function TorreTodosView({
                               top: `${p.y}px`,
                               transform: 'translate(-50%, -50%)',
                             }}
-                            className={`vitral-focus absolute rounded-xl border-2 p-4 cursor-pointer transition-all shadow-xl ${
+                            className={`pointer-events-auto vitral-focus absolute rounded-xl border-2 p-4 cursor-pointer transition-all shadow-xl ${
                               hoveredKey === key || isSel
                                 ? 'bg-v-elev border-v-accent z-30'
                                 : isRun
@@ -1492,7 +1830,7 @@ export function TorreTodosView({
                             top: `${p.y}px`,
                             transform: 'translate(-50%, -50%)',
                           }}
-                          className={`vitral-focus absolute rounded-lg border p-3 cursor-pointer transition-all shadow-lg ${
+                          className={`pointer-events-auto vitral-focus absolute rounded-lg border p-3 cursor-pointer transition-all shadow-lg ${
                             ehTemp ? 'v-card-temp' : ''
                           } ${
                             hoveredKey === key || isSel
@@ -1668,25 +2006,43 @@ export function TorreTodosView({
                 stroke="var(--v-gold)"
                 strokeWidth={20}
               />
-              {setores.map(s => (
-                <rect
-                  key={`mm-${s.projeto.slug}`}
-                  x={s.x}
-                  y={s.y}
-                  width={s.w}
-                  height={s.h}
-                  rx={24}
-                  fill="none"
-                  stroke={
-                    s.projeto.runningCount > 0
-                      ? 'var(--v-ok)'
-                      : s.projeto.slug === projetoAtivoSlug
-                        ? 'var(--v-gold)'
-                        : 'var(--v-border)'
-                  }
-                  strokeWidth={18}
-                />
-              ))}
+              {setores.map(s =>
+                semMolduras ? (
+                  <circle
+                    key={`mm-${s.projeto.slug}`}
+                    cx={s.x + s.w / 2}
+                    cy={s.y + s.h / 2}
+                    r={Math.min(s.w, s.h) * 0.42}
+                    fill="none"
+                    stroke={
+                      s.projeto.runningCount > 0
+                        ? 'var(--v-ok)'
+                        : s.projeto.slug === projetoAtivoSlug
+                          ? 'var(--v-gold)'
+                          : 'var(--v-border)'
+                    }
+                    strokeWidth={18}
+                  />
+                ) : (
+                  <rect
+                    key={`mm-${s.projeto.slug}`}
+                    x={s.x}
+                    y={s.y}
+                    width={s.w}
+                    height={s.h}
+                    rx={24}
+                    fill="none"
+                    stroke={
+                      s.projeto.runningCount > 0
+                        ? 'var(--v-ok)'
+                        : s.projeto.slug === projetoAtivoSlug
+                          ? 'var(--v-gold)'
+                          : 'var(--v-border)'
+                    }
+                    strokeWidth={18}
+                  />
+                ),
+              )}
             </svg>
           </div>
         )}
