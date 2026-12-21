@@ -652,10 +652,47 @@ export function CustomizacaoDrawer({
                   opcoes={[
                     { id: 'capsula', label: 'Cápsula' },
                     { id: 'orbe', label: 'Orbe Estelar' },
+                    { id: 'holo', label: 'Holograma' },
+                    { id: 'anel', label: 'Anel Orbital' },
                     { id: 'cristal', label: 'Cristal' },
                     { id: 'cartao', label: 'Cartão' },
                   ]}
                   aoSelecionar={v => aoAlterar({ formaNoTorre: v })}
+                />
+                <GrupoOpcoes
+                  titulo="Disposição dos Projetos (Todos)"
+                  valor={config.layoutProjetosTodos}
+                  opcoes={[
+                    { id: 'sistema-orbital', label: 'Sistema Orbital' },
+                    { id: 'galaxia-espiral', label: 'Espiral Galáctica' },
+                    { id: 'arco-estelar', label: 'Arco Estelar' },
+                    { id: 'constelacao-livre', label: 'Constelação Livre' },
+                    { id: 'lado-a-lado', label: 'Lado a Lado' },
+                    { id: 'empilhado', label: 'Empilhado' },
+                  ]}
+                  aoSelecionar={v => aoAlterar({ layoutProjetosTodos: v })}
+                />
+                <GrupoOpcoes
+                  titulo="Geometria Interna dos Projetos"
+                  valor={config.geometriaSetorTodos}
+                  opcoes={[
+                    { id: 'orbital', label: 'Orbital' },
+                    { id: 'arco-organico', label: 'Arco Orgânico' },
+                    { id: 'colunas', label: 'Colunas' },
+                  ]}
+                  aoSelecionar={v => aoAlterar({ geometriaSetorTodos: v })}
+                />
+                <GrupoOpcoes
+                  titulo="Aura / Luz dos Projetos"
+                  valor={config.estiloAuraProjeto}
+                  opcoes={[
+                    { id: 'nebulosa-suave', label: 'Nebulosa Suave' },
+                    { id: 'aneis-orbitais', label: 'Anéis Orbitais' },
+                    { id: 'aurora-dupla', label: 'Aurora Dupla' },
+                    { id: 'pulso-estelar', label: 'Pulso Estelar' },
+                    { id: 'nenhuma', label: 'Nenhuma' },
+                  ]}
+                  aoSelecionar={v => aoAlterar({ estiloAuraProjeto: v })}
                 />
                 <GrupoOpcoes
                   titulo="Fundo do Espaço"
@@ -687,6 +724,7 @@ export function CustomizacaoDrawer({
                   valor={config.layoutHub}
                   opcoes={[
                     { id: 'hub-lateral', label: 'Hub Lateral' },
+                    { id: 'arco-organico', label: 'Arco Orgânico' },
                     { id: 'orbital', label: 'Orbital' },
                     { id: 'grade', label: 'Grade Organizada' },
                   ]}

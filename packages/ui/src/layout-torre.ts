@@ -20,6 +20,7 @@ export interface EntradaGeometriaTorre {
   modoSwarmTorre: ModoSwarmTorre;
   modoCardHub: ConfigCustomizacao['modoCardHub'];
   espacamentoHub: EspacamentoHub;
+  compacto?: boolean;
 }
 
 export interface CaixaOcupada {
@@ -197,6 +198,7 @@ export function calcularGeometriaTorre(entrada: EntradaGeometriaTorre): Resultad
     modoSwarmTorre,
     modoCardHub,
     espacamentoHub,
+    compacto = false,
   } = entrada;
 
   const gap = gapPorEspacamento(espacamentoHub);
@@ -239,7 +241,8 @@ export function calcularGeometriaTorre(entrada: EntradaGeometriaTorre): Resultad
     return posRotulo;
   };
 
-  if (layoutHub === 'hub-lateral') {
+  if (layoutHub === 'hub-lateral' || layoutHub === 'arco-organico') {
+    const ehArco = layoutHub === 'arco-organico';
     const altColTimes =
       times.reduce((acc, t) => acc + (infos.get(t.id)?.totalH ?? 160), 0) +
       Math.max(0, times.length - 1) * gap;
@@ -252,29 +255,33 @@ export function calcularGeometriaTorre(entrada: EntradaGeometriaTorre): Resultad
     const maxExtDirHub = Math.max(infoOrq.totalW / 2, infoOrq.cardW / 2);
     const maxExtEsqNucleo = Math.max(CARD_W / 2, ...nucleos.map(n => CARD_W / 2));
 
-    xTimes = 110 + maxExtEsq;
-    hubX = xTimes + CARD_W / 2 + 170 + maxExtDirHub;
-    xNucleos = hubX + maxExtDirHub + 170 + maxExtEsqNucleo;
+    xTimes = 110 + maxExtEsq + (ehArco ? 52 : 0);
+    hubX = xTimes + CARD_W / 2 + (ehArco ? 190 : 170) + maxExtDirHub;
+    xNucleos = hubX + maxExtDirHub + (ehArco ? 190 : 170) + maxExtEsqNucleo;
     hubY = 120 + maxColH / 2;
 
     let maxBottomFixo = orq ? hubY + infoOrq.totalH - infoOrq.cardH / 2 : hubY + 80;
 
     let yT = hubY - altColTimes / 2;
-    for (const t of times) {
+    times.forEach((t, idx) => {
       const h = infos.get(t.id)?.totalH ?? 160;
-      posicoes.set(t.id, { x: xTimes, y: yT + h / 2 });
+      const tNorm = times.length <= 1 ? 0.5 : idx / (times.length - 1);
+      const curva = ehArco ? Math.sin(tNorm * Math.PI) * 76 : 0;
+      posicoes.set(t.id, { x: xTimes - curva, y: yT + h / 2 });
       ladoPorNo.set(t.id, 'esq');
       yT += h + gap;
-    }
+    });
     if (times.length > 0) maxBottomFixo = Math.max(maxBottomFixo, yT - gap);
 
     let yN = hubY - altColNucleos / 2;
-    for (const n of nucleos) {
+    nucleos.forEach((n, idx) => {
       const h = infos.get(n.id)?.totalH ?? 160;
-      posicoes.set(n.id, { x: xNucleos, y: yN + h / 2 });
+      const tNorm = nucleos.length <= 1 ? 0.5 : idx / (nucleos.length - 1);
+      const curva = ehArco ? Math.sin(tNorm * Math.PI) * 76 : 0;
+      posicoes.set(n.id, { x: xNucleos + curva, y: yN + h / 2 });
       ladoPorNo.set(n.id, 'dir');
       yN += h + gap;
-    }
+    });
     if (nucleos.length > 0) maxBottomFixo = Math.max(maxBottomFixo, yN - gap);
 
     tempTextoPos = posicionarFaixaTemporarias(maxBottomFixo + gap + 58, hubX);
@@ -315,16 +322,21 @@ export function calcularGeometriaTorre(entrada: EntradaGeometriaTorre): Resultad
     const baseTempY = Math.max(yT, yN, yInicioGrade);
     tempTextoPos = posicionarFaixaTemporarias(baseTempY + 46, hubX);
   } else {
-    // orbital
     const somaArcos = laterais.reduce((acc, n) => {
       const inf = infos.get(n.id)!;
-      return acc + Math.max(inf.totalW, inf.totalH) * 0.78 + gap;
+      return acc + Math.max(inf.totalW, inf.totalH) * (compacto ? 0.68 : 0.78) + gap;
     }, 0);
-    const raioMin = Math.max(500, somaArcos / (Math.PI * 2));
-    const rxMinHub = infoOrq.totalW / 2 + CARD_W / 2 + 120 + gap;
-    const ryMinHub = infoOrq.totalH + 140 + gap;
-    const rx = Math.max(620, raioMin * 1.24, rxMinHub);
-    const ry = Math.max(440, raioMin * 0.94, ryMinHub);
+    const raioMin = Math.max(compacto ? 340 : 500, somaArcos / (Math.PI * 2));
+    const rxMinHub = compacto
+      ? infoOrq.cardW / 2 + CARD_W / 2 + 54
+      : infoOrq.totalW / 2 + CARD_W / 2 + 120 + gap;
+    const ryMinHub = compacto ? infoOrq.cardH / 2 + 120 : infoOrq.totalH + 140 + gap;
+    const rx = compacto
+      ? Math.max(380, raioMin * 0.88, rxMinHub)
+      : Math.max(620, raioMin * 1.24, rxMinHub);
+    const ry = compacto
+      ? Math.max(290, raioMin * 0.72, ryMinHub)
+      : Math.max(440, raioMin * 0.94, ryMinHub);
     hubX = rx + 420;
     hubY = ry + 320;
     const hubBoxY = hubY + (infoOrq.totalH - infoOrq.cardH) / 2;
@@ -338,7 +350,6 @@ export function calcularGeometriaTorre(entrada: EntradaGeometriaTorre): Resultad
       ladoPorNo.set(no.id, 'radial');
     });
 
-    // Passagem rápida de separação usando o centro efetivo real de cada bloco (card + workers)
     const offsetEfetivoX = (posX: number, inf: { cardW: number; totalW: number }) => {
       const extraW = inf.totalW - inf.cardW;
       if (extraW <= 0) return 0;
@@ -464,7 +475,7 @@ export function calcularGeometriaTorre(entrada: EntradaGeometriaTorre): Resultad
   }
 
   const PAD_X = 96;
-  const PAD_TOP = 96;
+  const PAD_TOP = compacto && layoutHub === 'orbital' ? 112 : 96;
   const PAD_BOTTOM = 110;
   const shiftX = PAD_X - minX;
   const shiftY = PAD_TOP - minY;

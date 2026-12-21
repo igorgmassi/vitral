@@ -447,6 +447,44 @@ body {
   border-radius: 26px !important;
 }
 
+[data-vitral-no="holo"] .v-node-shell {
+  border-radius: 20px !important;
+  background: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--v-card) 52%, transparent) 0%,
+    color-mix(in srgb, var(--v-surface) 28%, transparent) 100%
+  ) !important;
+  border-color: rgba(var(--v-accent-rgb), 0.35) !important;
+  border-width: 1px !important;
+  box-shadow:
+    0 12px 30px rgba(0, 0, 0, 0.28),
+    0 0 24px rgba(var(--v-accent-rgb), calc(var(--v-glow-alpha) * 0.55)),
+    inset 0 -1px 0 rgba(var(--v-accent-rgb), 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+}
+
+[data-vitral-no="holo"] .v-node-lateral {
+  border-radius: 9999px !important;
+}
+
+[data-vitral-no="holo"] .v-node-lateral.v-node-expanded {
+  border-radius: 22px !important;
+}
+
+[data-vitral-no="anel"] .v-node-shell {
+  border-radius: 9999px !important;
+  background: color-mix(in srgb, var(--v-surface) 38%, transparent) !important;
+  box-shadow:
+    0 0 0 4px rgba(var(--v-accent-rgb), 0.12),
+    0 0 24px rgba(var(--v-accent-rgb), var(--v-glow-alpha)),
+    inset 0 0 12px rgba(var(--v-accent-rgb), 0.16) !important;
+}
+
+[data-vitral-no="anel"] .v-node-shell.v-node-expanded {
+  border-radius: 24px !important;
+  background: color-mix(in srgb, var(--v-elev) 92%, transparent) !important;
+}
+
 .v-scroll-hidden {
   scrollbar-width: none;
   -ms-overflow-style: none;

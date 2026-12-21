@@ -8,7 +8,13 @@ import {
   type WheelEvent as ReactWheelEvent,
 } from 'react';
 import { sincronizarObsidianApi } from '../api';
-import type { ConfigCustomizacao, EstiloGrafoTorre } from '../customizacao';
+import type {
+  ConfigCustomizacao,
+  EstiloAuraProjeto,
+  EstiloGrafoTorre,
+  GeometriaSetorTodos,
+  LayoutProjetosTodos,
+} from '../customizacao';
 import { CARD_W, HUB_W, calcularGeometriaTorre, type ResultadoGeometriaTorre } from '../layout-torre';
 import { formatarTokensCurtos } from '../notificacoes';
 import type { NoEquipe, NoGrafoConhecimento, ProjetoTorreVivo, SwarmEnxame, SwarmWorker } from '../types';
@@ -38,7 +44,29 @@ const ESTILOS_GRAFO_TODOS: Array<{ id: EstiloGrafoTorre; label: string }> = [
 ];
 
 type FiltroTodos = 'todos' | 'running' | 'alertas';
-type LayoutTodos = 'nucleo-central' | 'lado-a-lado' | 'empilhado';
+
+const LAYOUTS_PROJETOS_OPCOES: Array<{ id: LayoutProjetosTodos; label: string }> = [
+  { id: 'sistema-orbital', label: 'Sistema Orbital' },
+  { id: 'galaxia-espiral', label: 'Espiral Galáctica' },
+  { id: 'arco-estelar', label: 'Arco Estelar' },
+  { id: 'constelacao-livre', label: 'Constelação Livre' },
+  { id: 'lado-a-lado', label: 'Lado a Lado' },
+  { id: 'empilhado', label: 'Empilhado' },
+];
+
+const GEOMETRIAS_SETOR_OPCOES: Array<{ id: GeometriaSetorTodos; label: string }> = [
+  { id: 'orbital', label: 'Orbital' },
+  { id: 'arco-organico', label: 'Arco Orgânico' },
+  { id: 'colunas', label: 'Colunas' },
+];
+
+const ESTILOS_AURA_OPCOES: Array<{ id: EstiloAuraProjeto; label: string }> = [
+  { id: 'nebulosa-suave', label: 'Nebulosa Suave' },
+  { id: 'aneis-orbitais', label: 'Anéis Orbitais' },
+  { id: 'aurora-dupla', label: 'Aurora Dupla' },
+  { id: 'pulso-estelar', label: 'Pulso Estelar' },
+  { id: 'nenhuma', label: 'Nenhuma' },
+];
 
 interface ArestaSetor {
   id: string;
@@ -112,11 +140,15 @@ export function TorreTodosView({
   aoVoltarTorreIndividual,
 }: Props) {
   const [filtro, setFiltro] = useState<FiltroTodos>('todos');
-  const [layout, setLayout] = useState<LayoutTodos>('nucleo-central');
+  const layout = customizacao.layoutProjetosTodos;
+  const geometriaSetor = customizacao.geometriaSetorTodos;
+  const estiloAura = customizacao.estiloAuraProjeto;
   const widgets = customizacao.hudWidgets;
   const semMolduras = widgets.semMoldurasTodos;
   const formaNo = customizacao.formaNoTorre;
   const ehOrbe = formaNo === 'orbe';
+  const ehAnel = formaNo === 'anel';
+  const ehCircularCompacto = ehOrbe || ehAnel;
   const [menuFiltroAberto, setMenuFiltroAberto] = useState(false);
   const [menuLayoutAberto, setMenuLayoutAberto] = useState(false);
   const [menuGrafoAberto, setMenuGrafoAberto] = useState(false);
@@ -189,7 +221,6 @@ export function TorreTodosView({
     const HEADER_H = 62;
     const GAP_X = 100;
     const GAP_Y = 88;
-    const PAD_MUNDO = 72;
 
     const prelim = projetosFiltrados.map(proj => {
       const orq = proj.nos.find(n => n.tipo === 'orquestrador') ?? proj.nos[0];
@@ -216,10 +247,16 @@ export function TorreTodosView({
         temporarios,
         laterais,
         swarmsPorNoId,
-        layoutHub: 'hub-lateral',
+        layoutHub:
+          geometriaSetor === 'orbital'
+            ? 'orbital'
+            : geometriaSetor === 'arco-organico'
+              ? 'arco-organico'
+              : 'hub-lateral',
         modoSwarmTorre: 'colmeia',
         modoCardHub: 'hover-expand',
         espacamentoHub: 'compacto',
+        compacto: true,
       });
 
       const arestas: ArestaSetor[] = [];
@@ -295,63 +332,202 @@ export function TorreTodosView({
     const setores: SetorCalculado[] = [];
     let mundoW = 1280;
     let mundoH = 820;
+    let orbitaInfo: { cx: number; cy: number; rx: number; ry: number } | null = null;
 
     if (prelim.length === 0) {
-      return { setores, mundoW, mundoH };
+      return { setores, mundoW, mundoH, orbitaInfo };
     }
 
-    const coreSetor = prelim.find(s => s.projeto.ehCore);
-
-    if (layout === 'nucleo-central' && coreSetor && prelim.length > 1) {
-      const satelites = prelim.filter(s => s !== coreSetor);
-      const COLS_SAT = 3;
-      const GAP_SAT_X = 120;
-      const GAP_CORE_Y = 176;
-      const ARC_MID_OFFSET = 104;
-      const linhasSat: Array<{ itens: typeof prelim; largura: number; altura: number; alturaEfetiva: number }> = [];
-      for (let i = 0; i < satelites.length; i += COLS_SAT) {
-        const itens = satelites.slice(i, i + COLS_SAT);
-        const largura = itens.reduce((acc, item) => acc + item.w, 0) + GAP_SAT_X * Math.max(0, itens.length - 1);
-        const altura = Math.max(...itens.map(item => item.h));
-        const alturaEfetiva = semMolduras && itens.length === 3 ? altura + ARC_MID_OFFSET : altura;
-        linhasSat.push({ itens, largura, altura, alturaEfetiva });
+    const separarENormalizar = (
+      itens: SetorCalculado[],
+      fixarIdx: number | null,
+      padMundo: number,
+      margem: number,
+    ): { shiftX: number; shiftY: number; w: number; h: number } => {
+      for (let iter = 0; iter < 25; iter += 1) {
+        let moveu = false;
+        for (let i = 0; i < itens.length; i += 1) {
+          for (let j = i + 1; j < itens.length; j += 1) {
+            const a = itens[i];
+            const b = itens[j];
+            const cax = a.x + a.w / 2;
+            const cay = a.y + a.h / 2;
+            const cbx = b.x + b.w / 2;
+            const cby = b.y + b.h / 2;
+            const reqX = (a.w + b.w) / 2 + margem;
+            const reqY = (a.h + b.h) / 2 + margem;
+            const dx = cbx - cax;
+            const dy = cby - cay;
+            const ovX = reqX - Math.abs(dx);
+            const ovY = reqY - Math.abs(dy);
+            if (ovX > 0 && ovY > 0) {
+              moveu = true;
+              const fixA = fixarIdx === i;
+              const fixB = fixarIdx === j;
+              if (ovX < ovY) {
+                const s = dx >= 0 ? 1 : -1;
+                if (fixA) {
+                  b.x += s * ovX;
+                } else if (fixB) {
+                  a.x -= s * ovX;
+                } else {
+                  a.x -= (s * ovX) / 2;
+                  b.x += (s * ovX) / 2;
+                }
+              } else {
+                const s = dy >= 0 ? 1 : -1;
+                if (fixA) {
+                  b.y += s * ovY;
+                } else if (fixB) {
+                  a.y -= s * ovY;
+                } else {
+                  a.y -= (s * ovY) / 2;
+                  b.y += (s * ovY) / 2;
+                }
+              }
+            }
+          }
+        }
+        if (!moveu) break;
       }
-      const larguraMaxSatelites = Math.max(0, ...linhasSat.map(l => l.largura));
-      const larguraTotal = Math.max(coreSetor.w, larguraMaxSatelites);
 
-      setores.push({
+      let minX = Number.POSITIVE_INFINITY;
+      let maxX = Number.NEGATIVE_INFINITY;
+      let minY = Number.POSITIVE_INFINITY;
+      let maxY = Number.NEGATIVE_INFINITY;
+      for (const s of itens) {
+        minX = Math.min(minX, s.x);
+        maxX = Math.max(maxX, s.x + s.w);
+        minY = Math.min(minY, s.y);
+        maxY = Math.max(maxY, s.y + s.h);
+      }
+      const shiftX = padMundo - minX;
+      const shiftY = padMundo - minY;
+      for (const s of itens) {
+        s.x += shiftX;
+        s.y += shiftY;
+      }
+      return {
+        shiftX,
+        shiftY,
+        w: Math.max(1280, Math.ceil(maxX - minX + padMundo * 2)),
+        h: Math.max(820, Math.ceil(maxY - minY + padMundo * 2)),
+      };
+    };
+
+    const coreSetor = prelim.find(s => s.projeto.ehCore) ?? prelim[0];
+    const usarCoreCentral = prelim.length > 1;
+
+    if (layout === 'sistema-orbital' && usarCoreCentral) {
+      const satelites = prelim.filter(s => s !== coreSetor);
+      const n = satelites.length;
+      const coreR = Math.hypot(coreSetor.w, coreSetor.h) * 0.5;
+      const maxSatR = Math.max(...satelites.map(s => Math.hypot(s.w, s.h) * 0.44));
+      const perimMin = (satelites.reduce((a, s) => a + Math.max(s.w, s.h), 0) + 150 * n) / (Math.PI * 2);
+      const rx = Math.max(coreR + maxSatR * 0.68 + 180, perimMin * 1.18);
+      const ry = Math.max(coreR * 0.78 + maxSatR * 0.62 + 160, perimMin * 0.88);
+      const offsetAng = n === 3 ? Math.PI : 0;
+
+      const corePlaced: SetorCalculado = {
         ...coreSetor,
-        x: PAD_MUNDO + (larguraTotal - coreSetor.w) / 2,
-        y: PAD_MUNDO,
+        x: -coreSetor.w / 2,
+        y: -coreSetor.h / 2,
+      };
+      setores.push(corePlaced);
+      satelites.forEach((sat, idx) => {
+        const ang = -Math.PI / 2 + (idx / Math.max(1, n)) * Math.PI * 2 + offsetAng;
+        setores.push({
+          ...sat,
+          x: Math.cos(ang) * rx - sat.w / 2,
+          y: Math.sin(ang) * ry - sat.h / 2,
+        });
       });
 
-      let yCur = PAD_MUNDO + coreSetor.h + GAP_CORE_Y;
-      for (const linha of linhasSat) {
-        let xCur = PAD_MUNDO + (larguraTotal - linha.largura) / 2;
-        linha.itens.forEach((sat, idxNaLinha) => {
-          const arcOffset = semMolduras && linha.itens.length === 3 && idxNaLinha === 1 ? ARC_MID_OFFSET : 0;
-          setores.push({
-            ...sat,
-            x: xCur,
-            y: yCur + arcOffset + (linha.altura - sat.h) / 2,
-          });
-          xCur += sat.w + GAP_SAT_X;
+      const norm = separarENormalizar(setores, 0, 160, 130);
+      mundoW = norm.w;
+      mundoH = norm.h;
+      orbitaInfo = {
+        cx: corePlaced.x + corePlaced.geo.hubPos.x,
+        cy: corePlaced.y + corePlaced.headerH + corePlaced.geo.hubPos.y,
+        rx,
+        ry,
+      };
+    } else if (layout === 'galaxia-espiral' && usarCoreCentral) {
+      const satelites = prelim.filter(s => s !== coreSetor);
+      const coreR = Math.hypot(coreSetor.w, coreSetor.h) * 0.52;
+      const rBase = coreR + Math.max(...satelites.map(s => Math.hypot(s.w, s.h) * 0.44)) + 160;
+      setores.push({
+        ...coreSetor,
+        x: -coreSetor.w / 2,
+        y: -coreSetor.h / 2,
+      });
+      satelites.forEach((sat, idx) => {
+        const ang = idx * 1.95 - 0.55;
+        const r = rBase + idx * 170;
+        setores.push({
+          ...sat,
+          x: Math.cos(ang) * r - sat.w / 2,
+          y: Math.sin(ang) * r * 0.82 - sat.h / 2,
         });
-        yCur += linha.alturaEfetiva + GAP_Y;
-      }
-
-      mundoW = Math.max(1280, Math.ceil(larguraTotal + PAD_MUNDO * 2));
-      mundoH = Math.max(820, Math.ceil(yCur - GAP_Y + PAD_MUNDO));
+      });
+      const norm = separarENormalizar(setores, 0, 160, 130);
+      mundoW = norm.w;
+      mundoH = norm.h;
+    } else if (layout === 'arco-estelar' && usarCoreCentral) {
+      const satelites = prelim.filter(s => s !== coreSetor);
+      const n = satelites.length;
+      const totalSatW = satelites.reduce((acc, s) => acc + s.w, 0) + 140 * Math.max(0, n - 1);
+      setores.push({
+        ...coreSetor,
+        x: -coreSetor.w / 2,
+        y: -coreSetor.h / 2,
+      });
+      const baseArcY = coreSetor.h / 2 + 190;
+      let xCur = -totalSatW / 2;
+      satelites.forEach((sat, idx) => {
+        const arcoY = Math.sin(((idx + 0.5) / Math.max(1, n)) * Math.PI) * 165;
+        setores.push({
+          ...sat,
+          x: xCur,
+          y: baseArcY + arcoY,
+        });
+        xCur += sat.w + 140;
+      });
+      const norm = separarENormalizar(setores, 0, 160, 110);
+      mundoW = norm.w;
+      mundoH = norm.h;
+    } else if (layout === 'constelacao-livre' && usarCoreCentral) {
+      const satelites = prelim.filter(s => s !== coreSetor);
+      setores.push({
+        ...coreSetor,
+        x: -coreSetor.w / 2,
+        y: -coreSetor.h / 2,
+      });
+      const distBase = Math.hypot(coreSetor.w, coreSetor.h) * 0.55 + 420;
+      satelites.forEach((sat, idx) => {
+        const ang = idx * 2.3999632 + 0.35;
+        const raioVar = distBase + (idx % 2 === 0 ? -90 : 140) + Math.sin(idx * 1.7) * 110;
+        const jitterX = Math.cos(idx * 3.1) * 90;
+        const jitterY = Math.sin(idx * 2.3) * 80;
+        setores.push({
+          ...sat,
+          x: Math.cos(ang) * raioVar + jitterX - sat.w / 2,
+          y: Math.sin(ang) * raioVar * 0.8 + jitterY - sat.h / 2,
+        });
+      });
+      const norm = separarENormalizar(setores, 0, 160, 130);
+      mundoW = norm.w;
+      mundoH = norm.h;
     } else if (layout === 'empilhado' || prelim.length === 1) {
       const maxW = Math.max(...prelim.map(s => s.w));
-      let yCur = PAD_MUNDO;
+      let yCur = 160;
       for (const s of prelim) {
-        const x = PAD_MUNDO + (maxW - s.w) / 2;
+        const x = 160 + (maxW - s.w) / 2;
         setores.push({ ...s, x, y: yCur });
         yCur += s.h + GAP_Y;
       }
-      mundoW = Math.max(1280, Math.ceil(maxW + PAD_MUNDO * 2));
-      mundoH = Math.max(820, Math.ceil(yCur - GAP_Y + PAD_MUNDO));
+      mundoW = Math.max(1280, Math.ceil(maxW + 320));
+      mundoH = Math.max(820, Math.ceil(yCur - GAP_Y + 160));
     } else {
       const cols = 2;
       const colMaxW = [0, 0];
@@ -360,29 +536,30 @@ export function TorreTodosView({
         colMaxW[c] = Math.max(colMaxW[c], s.w);
       });
       const totalRowW = colMaxW[0] + GAP_X + colMaxW[1];
-      let yCur = PAD_MUNDO;
+      let yCur = 160;
       for (let i = 0; i < prelim.length; i += cols) {
         const s0 = prelim[i];
         const s1 = prelim[i + 1];
         const rowH = Math.max(s0.h, s1?.h ?? 0);
-        const x0 = PAD_MUNDO + (colMaxW[0] - s0.w) / 2;
+        const x0 = 160 + (colMaxW[0] - s0.w) / 2;
         setores.push({ ...s0, x: x0, y: yCur + (rowH - s0.h) / 2 });
         if (s1) {
-          const x1 = PAD_MUNDO + colMaxW[0] + GAP_X + (colMaxW[1] - s1.w) / 2;
+          const x1 = 160 + colMaxW[0] + GAP_X + (colMaxW[1] - s1.w) / 2;
           setores.push({ ...s1, x: x1, y: yCur + (rowH - s1.h) / 2 });
         }
         yCur += rowH + GAP_Y;
       }
-      mundoW = Math.max(1280, Math.ceil(totalRowW + PAD_MUNDO * 2));
-      mundoH = Math.max(820, Math.ceil(yCur - GAP_Y + PAD_MUNDO));
+      mundoW = Math.max(1280, Math.ceil(totalRowW + 320));
+      mundoH = Math.max(820, Math.ceil(yCur - GAP_Y + 160));
     }
 
-    return { setores, mundoW, mundoH };
+    return { setores, mundoW, mundoH, orbitaInfo };
   }, [
     projetosFiltrados,
     swarms,
     projetoAtivoSlug,
     layout,
+    geometriaSetor,
     semMolduras,
     customizacao.estiloConexao,
     customizacao.formaConexao,
@@ -391,7 +568,7 @@ export function TorreTodosView({
     baseOpacity,
   ]);
 
-  const { setores, mundoW, mundoH } = constelacao;
+  const { setores, mundoW, mundoH, orbitaInfo } = constelacao;
 
   const enquadrarEspaco = useCallback(() => {
     const el = canvasRef.current;
@@ -773,39 +950,72 @@ export function TorreTodosView({
                 className="vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-v-muted hover:text-v-ivory hover:bg-v-card/70 text-[11px] transition-colors"
               >
                 <span>
-                  {layout === 'nucleo-central'
-                    ? 'Núcleo Central'
-                    : layout === 'lado-a-lado'
-                      ? 'Lado a Lado'
-                      : 'Empilhado'}
+                  {LAYOUTS_PROJETOS_OPCOES.find(l => l.id === layout)?.label ?? 'Sistema Orbital'}
                 </span>
                 <span className="text-[9px] text-v-dim">▾</span>
               </button>
               {menuLayoutAberto && (
-                <div className="v-hud-island v-fade-slide absolute right-0 mt-2 w-56 rounded-2xl p-1.5 z-30 text-xs">
-                  {(
-                    [
-                      ['nucleo-central', 'Núcleo Central'],
-                      ['lado-a-lado', 'Lado a Lado'],
-                      ['empilhado', 'Empilhado'],
-                    ] as const
-                  ).map(([id, label]) => (
+                <div className="v-hud-island v-fade-slide absolute right-0 mt-2 w-60 rounded-2xl p-2 z-30 text-xs max-h-[75vh] overflow-y-auto vitral-scroll">
+                  <div className="px-2 pb-1 text-[10px] uppercase tracking-wider text-v-dim">
+                    Disposição dos projetos
+                  </div>
+                  {LAYOUTS_PROJETOS_OPCOES.map(op => (
                     <button
-                      key={id}
+                      key={op.id}
                       type="button"
                       onClick={() => {
-                        setLayout(id);
+                        aoAlterarCustomizacao?.({ layoutProjetosTodos: op.id });
                         setMenuLayoutAberto(false);
                       }}
                       className={`vitral-focus w-full text-left px-3 py-1.5 rounded-xl flex items-center justify-between ${
-                        layout === id ? 'bg-v-elev text-v-accent font-medium' : 'text-v-muted hover:bg-v-card'
+                        layout === op.id ? 'bg-v-elev text-v-accent font-medium' : 'text-v-muted hover:bg-v-card'
                       }`}
                     >
-                      <span>{label}</span>
-                      {layout === id && <span className="text-[10px]">●</span>}
+                      <span>{op.label}</span>
+                      {layout === op.id && <span className="text-[10px]">●</span>}
                     </button>
                   ))}
-                  <div className="my-1 border-t border-v-subtle" />
+                  <div className="my-1.5 border-t border-v-subtle" />
+                  <div className="px-2 pb-1 text-[10px] uppercase tracking-wider text-v-dim">
+                    Geometria dos nós
+                  </div>
+                  {GEOMETRIAS_SETOR_OPCOES.map(op => (
+                    <button
+                      key={op.id}
+                      type="button"
+                      onClick={() => {
+                        aoAlterarCustomizacao?.({ geometriaSetorTodos: op.id });
+                        setMenuLayoutAberto(false);
+                      }}
+                      className={`vitral-focus w-full text-left px-3 py-1.5 rounded-xl flex items-center justify-between ${
+                        geometriaSetor === op.id ? 'bg-v-elev text-v-accent font-medium' : 'text-v-muted hover:bg-v-card'
+                      }`}
+                    >
+                      <span>{op.label}</span>
+                      {geometriaSetor === op.id && <span className="text-[10px]">●</span>}
+                    </button>
+                  ))}
+                  <div className="my-1.5 border-t border-v-subtle" />
+                  <div className="px-2 pb-1 text-[10px] uppercase tracking-wider text-v-dim">
+                    Aura / luz
+                  </div>
+                  {ESTILOS_AURA_OPCOES.map(op => (
+                    <button
+                      key={op.id}
+                      type="button"
+                      onClick={() => {
+                        aoAlterarCustomizacao?.({ estiloAuraProjeto: op.id });
+                        setMenuLayoutAberto(false);
+                      }}
+                      className={`vitral-focus w-full text-left px-3 py-1.5 rounded-xl flex items-center justify-between ${
+                        estiloAura === op.id ? 'bg-v-elev text-v-accent font-medium' : 'text-v-muted hover:bg-v-card'
+                      }`}
+                    >
+                      <span>{op.label}</span>
+                      {estiloAura === op.id && <span className="text-[10px]">●</span>}
+                    </button>
+                  ))}
+                  <div className="my-1.5 border-t border-v-subtle" />
                   <button
                     type="button"
                     onClick={() => {
@@ -887,6 +1097,187 @@ export function TorreTodosView({
           }}
           className="absolute top-0 left-0 will-change-transform"
         >
+          {semMolduras && estiloAura !== 'nenhuma' && setores.length > 0 && (
+            <svg
+              width={mundoW}
+              height={mundoH}
+              viewBox={`0 0 ${mundoW} ${mundoH}`}
+              overflow="visible"
+              style={{ overflow: 'visible' }}
+              className="absolute inset-0 pointer-events-none"
+            >
+              <defs>
+                <radialGradient id="aura-core" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stopColor="rgba(226,186,93,0.22)" />
+                  <stop offset="35%" stopColor="rgba(226,186,93,0.09)" />
+                  <stop offset="68%" stopColor="rgba(226,186,93,0.022)" />
+                  <stop offset="100%" stopColor="rgba(226,186,93,0)" />
+                </radialGradient>
+                <radialGradient id="aura-ok" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stopColor="rgba(74,222,128,0.19)" />
+                  <stop offset="35%" stopColor="rgba(74,222,128,0.075)" />
+                  <stop offset="68%" stopColor="rgba(74,222,128,0.018)" />
+                  <stop offset="100%" stopColor="rgba(74,222,128,0)" />
+                </radialGradient>
+                <radialGradient id="aura-err" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stopColor="rgba(180,45,60,0.22)" />
+                  <stop offset="35%" stopColor="rgba(180,45,60,0.08)" />
+                  <stop offset="68%" stopColor="rgba(180,45,60,0.02)" />
+                  <stop offset="100%" stopColor="rgba(180,45,60,0)" />
+                </radialGradient>
+                <radialGradient id="aura-idle" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stopColor="rgba(226,186,93,0.13)" />
+                  <stop offset="35%" stopColor="rgba(226,186,93,0.05)" />
+                  <stop offset="68%" stopColor="rgba(226,186,93,0.012)" />
+                  <stop offset="100%" stopColor="rgba(226,186,93,0)" />
+                </radialGradient>
+                <radialGradient id="aura-cyan" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stopColor="rgba(56,189,248,0.16)" />
+                  <stop offset="35%" stopColor="rgba(56,189,248,0.055)" />
+                  <stop offset="68%" stopColor="rgba(56,189,248,0.014)" />
+                  <stop offset="100%" stopColor="rgba(56,189,248,0)" />
+                </radialGradient>
+              </defs>
+
+              {estiloAura === 'aneis-orbitais' && orbitaInfo && (
+                <ellipse
+                  cx={orbitaInfo.cx}
+                  cy={orbitaInfo.cy}
+                  rx={orbitaInfo.rx}
+                  ry={orbitaInfo.ry}
+                  fill="none"
+                  stroke="var(--v-gold)"
+                  strokeWidth={1.4}
+                  strokeDasharray="6 14"
+                  opacity={0.18}
+                />
+              )}
+
+              {layout === 'galaxia-espiral' && setores.length > 1 && (() => {
+                const coreSet = setores.find(s => s.projeto.ehCore) ?? setores[0];
+                const ccx = coreSet.x + coreSet.geo.hubPos.x;
+                const ccy = coreSet.y + coreSet.headerH + coreSet.geo.hubPos.y;
+                return setores
+                  .filter(s => s !== coreSet)
+                  .map(sat => {
+                    const sx = sat.x + sat.geo.hubPos.x;
+                    const sy = sat.y + sat.headerH + sat.geo.hubPos.y;
+                    const mx = (ccx + sx) / 2;
+                    const my = (ccy + sy) / 2;
+                    const dx = sx - ccx;
+                    const dy = sy - ccy;
+                    const len = Math.max(1, Math.hypot(dx, dy));
+                    const nx = -dy / len;
+                    const ny = dx / len;
+                    const bend = Math.min(220, len * 0.24);
+                    return (
+                      <path
+                        key={`esp-${sat.projeto.slug}`}
+                        d={`M ${ccx} ${ccy} Q ${mx + nx * bend} ${my + ny * bend} ${sx} ${sy}`}
+                        fill="none"
+                        stroke="var(--v-gold)"
+                        strokeWidth={2}
+                        strokeDasharray="4 16"
+                        opacity={0.13}
+                      />
+                    );
+                  });
+              })()}
+
+              {setores.map(s => {
+                const cx = s.x + s.geo.hubPos.x;
+                const cy = s.y + s.headerH + s.geo.hubPos.y;
+                const r = Math.max(s.geo.mundoW, s.geo.mundoH) * 0.62;
+                const gradPrincipal =
+                  s.projeto.pendentesApr > 0
+                    ? 'url(#aura-err)'
+                    : s.projeto.ehCore
+                      ? 'url(#aura-core)'
+                      : s.projeto.runningCount > 0
+                        ? 'url(#aura-ok)'
+                        : 'url(#aura-idle)';
+                const corAnel =
+                  s.projeto.pendentesApr > 0
+                    ? 'var(--v-err)'
+                    : s.projeto.ehCore
+                      ? 'var(--v-gold)'
+                      : s.projeto.runningCount > 0
+                        ? 'var(--v-ok)'
+                        : 'var(--v-gold)';
+
+                if (estiloAura === 'aurora-dupla') {
+                  return (
+                    <g key={`aura-${s.projeto.slug}`}>
+                      <circle cx={cx - r * 0.14} cy={cy - r * 0.08} r={r} fill={gradPrincipal} />
+                      <circle
+                        cx={cx + r * 0.18}
+                        cy={cy + r * 0.12}
+                        r={r * 0.86}
+                        fill={s.projeto.runningCount > 0 ? 'url(#aura-cyan)' : 'url(#aura-ok)'}
+                        opacity={0.78}
+                      />
+                    </g>
+                  );
+                }
+
+                if (estiloAura === 'aneis-orbitais') {
+                  return (
+                    <g key={`aura-${s.projeto.slug}`}>
+                      <circle cx={cx} cy={cy} r={r} fill={gradPrincipal} />
+                      <circle
+                        cx={cx}
+                        cy={cy}
+                        r={r * 0.56}
+                        fill="none"
+                        stroke={corAnel}
+                        strokeWidth={1.3}
+                        strokeDasharray="5 10"
+                        opacity={0.22}
+                      />
+                      <circle
+                        cx={cx}
+                        cy={cy}
+                        r={r * 0.82}
+                        fill="none"
+                        stroke={corAnel}
+                        strokeWidth={1.1}
+                        strokeDasharray="3 14"
+                        opacity={0.14}
+                      />
+                    </g>
+                  );
+                }
+
+                if (estiloAura === 'pulso-estelar') {
+                  return (
+                    <g key={`aura-${s.projeto.slug}`}>
+                      <circle cx={cx} cy={cy} r={r * 0.72} fill={gradPrincipal} />
+                      {[0, 45, 90, 135, 180, 225, 270, 315].map(deg => {
+                        const rad = (deg * Math.PI) / 180;
+                        const r1 = r * 0.34;
+                        const r2 = r * 0.66;
+                        return (
+                          <line
+                            key={`ast-${s.projeto.slug}-${deg}`}
+                            x1={cx + Math.cos(rad) * r1}
+                            y1={cy + Math.sin(rad) * r1}
+                            x2={cx + Math.cos(rad) * r2}
+                            y2={cy + Math.sin(rad) * r2}
+                            stroke={corAnel}
+                            strokeWidth={1.2}
+                            strokeLinecap="round"
+                            opacity={0.18}
+                          />
+                        );
+                      })}
+                    </g>
+                  );
+                }
+
+                return <circle key={`aura-${s.projeto.slug}`} cx={cx} cy={cy} r={r} fill={gradPrincipal} />;
+              })}
+            </svg>
+          )}
           {setores.length > 1 && customizacao.estiloGrafoTorre !== 'oculto' && (() => {
             const core = setores.find(s => s.projeto.ehCore);
             if (!core) {
@@ -943,12 +1334,16 @@ export function TorreTodosView({
                 const satHubY = sat.y + sat.headerH + sat.geo.hubPos.y;
                 const dx = satHubX - coreHubX;
                 const dy = satHubY - coreHubY;
-                const cx1 = coreHubX + dx * 0.24;
-                const cy1 = coreHubY + dy * 0.56;
-                const cx2 = satHubX - dx * 0.16;
-                const cy2 = satHubY - dy * 0.42;
+                const dist = Math.max(1, Math.hypot(dx, dy));
+                const nx = -dy / dist;
+                const ny = dx / dist;
+                const curva = Math.min(180, dist * 0.16);
+                const cx1 = coreHubX + dx * 0.3 + nx * curva;
+                const cy1 = coreHubY + dy * 0.3 + ny * curva;
+                const cx2 = satHubX - dx * 0.3 + nx * curva * 0.6;
+                const cy2 = satHubY - dy * 0.3 + ny * curva * 0.6;
                 const d = `M ${coreHubX} ${coreHubY} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${satHubX} ${satHubY}`;
-                const t = 0.46;
+                const t = 0.5;
                 const u = 1 - t;
                 const badgeX =
                   u * u * u * coreHubX + 3 * u * u * t * cx1 + 3 * u * t * t * cx2 + t * t * t * satHubX;
@@ -974,28 +1369,34 @@ export function TorreTodosView({
                     width={mundoW}
                     height={mundoH}
                     viewBox={`0 0 ${mundoW} ${mundoH}`}
+                    overflow="visible"
+                    style={{ overflow: 'visible' }}
                     className="absolute inset-0 pointer-events-none"
                   >
-                    <circle
-                      cx={coreHubX}
-                      cy={coreHubY}
-                      r={rInterno}
-                      fill="none"
-                      stroke={corPadrao}
-                      strokeWidth={1.1}
-                      strokeDasharray="3 10"
-                      opacity={0.14}
-                    />
-                    <circle
-                      cx={coreHubX}
-                      cy={coreHubY}
-                      r={rOrbita}
-                      fill="none"
-                      stroke={corPadrao}
-                      strokeWidth={1.1}
-                      strokeDasharray="3 10"
-                      opacity={0.07}
-                    />
+                    {estiloAura === 'aneis-orbitais' && !orbitaInfo && (
+                      <>
+                        <circle
+                          cx={coreHubX}
+                          cy={coreHubY}
+                          r={rInterno}
+                          fill="none"
+                          stroke={corPadrao}
+                          strokeWidth={1.1}
+                          strokeDasharray="3 10"
+                          opacity={0.14}
+                        />
+                        <circle
+                          cx={coreHubX}
+                          cy={coreHubY}
+                          r={rOrbita}
+                          fill="none"
+                          stroke={corPadrao}
+                          strokeWidth={1.1}
+                          strokeDasharray="3 10"
+                          opacity={0.07}
+                        />
+                      </>
+                    )}
 
                     {conduitesEstrela.map(c => (
                       <g key={`estrela-core-${core.projeto.slug}-${c.id}`}>
@@ -1027,11 +1428,11 @@ export function TorreTodosView({
                         />
                         <g transform={`translate(${c.badgeX}, ${c.badgeY})`}>
                           <rect
-                            x={-26}
+                            x={-28}
                             y={-11}
-                            width={52}
+                            width={56}
                             height={22}
-                            rx={6}
+                            rx={11}
                             fill="var(--v-surface)"
                             fillOpacity={0.94}
                             stroke={c.cor}
@@ -1090,7 +1491,7 @@ export function TorreTodosView({
               );
             }
 
-            const ehEstrelaTopo = layout === 'nucleo-central';
+            const ehEstrelaTopo = layout === 'arco-estelar';
             const busX = core.x + core.w / 2;
             const yCoreBase = core.y + core.h;
             const busY = yCoreBase + 54;
@@ -1195,7 +1596,7 @@ export function TorreTodosView({
                           y={-11}
                           width={56}
                           height={22}
-                          rx={6}
+                          rx={11}
                           fill="var(--v-surface)"
                           fillOpacity={0.95}
                           stroke={c.cor}
@@ -1308,18 +1709,6 @@ export function TorreTodosView({
                 }
               }
 
-              const nebW = Math.round(geo.mundoW * 0.94);
-              const nebH = Math.round(geo.mundoH * 0.94);
-              const nebBg =
-                projeto.pendentesApr > 0
-                  ? 'radial-gradient(circle, rgba(150,27,38,0.16) 0%, rgba(150,27,38,0.04) 48%, transparent 72%)'
-                  : projeto.ehCore
-                    ? 'radial-gradient(circle, rgba(226,186,93,0.18) 0%, rgba(226,186,93,0.05) 50%, transparent 74%)'
-                    : projeto.runningCount > 0
-                      ? 'radial-gradient(circle, rgba(74,222,128,0.15) 0%, rgba(74,222,128,0.04) 48%, transparent 72%)'
-                      : 'radial-gradient(circle, rgba(226,186,93,0.09) 0%, rgba(226,186,93,0.02) 48%, transparent 72%)';
-              const ringCoreDiam = Math.round(Math.min(geo.mundoW, geo.mundoH) * 0.86);
-
               return (
                 <div
                   key={`setor-${projeto.slug}`}
@@ -1345,33 +1734,6 @@ export function TorreTodosView({
                         }`
                   }
                 >
-                  {semMolduras && (
-                    <>
-                      <div
-                        style={{
-                          left: `${geo.hubPos.x}px`,
-                          top: `${headerH + geo.hubPos.y}px`,
-                          width: `${nebW}px`,
-                          height: `${nebH}px`,
-                          transform: 'translate(-50%, -50%)',
-                          background: nebBg,
-                        }}
-                        className="pointer-events-none absolute rounded-full"
-                      />
-                      {projeto.ehCore && (
-                        <div
-                          style={{
-                            left: `${geo.hubPos.x}px`,
-                            top: `${headerH + geo.hubPos.y}px`,
-                            width: `${ringCoreDiam}px`,
-                            height: `${ringCoreDiam}px`,
-                            transform: 'translate(-50%, -50%)',
-                          }}
-                          className="pointer-events-none absolute rounded-full border border-dashed border-v-accent/20"
-                        />
-                      )}
-                    </>
-                  )}
 
                   {semMolduras ? (
                     <div
@@ -1588,7 +1950,7 @@ export function TorreTodosView({
                       viewBox={`0 0 ${geo.mundoW} ${geo.mundoH}`}
                       className="absolute inset-0 pointer-events-none"
                     >
-                      {widgets.mostrarRotulosCanvas && (
+                      {widgets.mostrarRotulosCanvas && geometriaSetor !== 'orbital' && (
                         <>
                           <text x={geo.hubTextoX.esq} y={36} textAnchor="middle" fill="var(--v-dim)" fontSize="12" letterSpacing="2">
                             TIMES ({projeto.nos.filter(n => n.tipo === 'time').length})
@@ -1702,7 +2064,8 @@ export function TorreTodosView({
                         const isSel = selecionado?.slug === projeto.slug && selecionado.noId === orq.id;
                         const expandido = hoveredKey === key || isSel;
                         const swHub = swarmsPorNoId.get(orq.id);
-                        const modoOrbeCompacto = ehOrbe && !expandido;
+                        const modoCircularCompacto = ehCircularCompacto && !expandido;
+                        const dimOrq = ehAnel ? 64 : 68;
                         return (
                           <div
                             key={key}
@@ -1722,30 +2085,46 @@ export function TorreTodosView({
                               }
                             }}
                             style={{
-                              width: modoOrbeCompacto ? '68px' : `${HUB_W}px`,
-                              height: modoOrbeCompacto ? '68px' : undefined,
+                              width: modoCircularCompacto ? `${dimOrq}px` : `${HUB_W}px`,
+                              height: modoCircularCompacto ? `${dimOrq}px` : undefined,
                               left: `${p.x}px`,
                               top: `${p.y}px`,
                               transform: 'translate(-50%, -50%)',
                             }}
                             className={`v-node-shell ${expandido ? 'v-node-expanded' : ''} pointer-events-auto vitral-focus absolute border-2 cursor-pointer transition-all ${
-                              modoOrbeCompacto ? 'flex items-center justify-center p-0 overflow-visible' : 'rounded-xl p-4'
+                              modoCircularCompacto ? 'flex items-center justify-center p-0 overflow-visible' : 'rounded-xl p-4'
                             } ${
                               hoveredKey === key || isSel
                                 ? 'bg-v-elev/95 border-v-accent z-30'
-                                : isRun
-                                  ? 'bg-v-card/90 border-v-ok z-10'
-                                  : 'bg-v-card/90 border-v-accent-dim z-10'
+                                : ehAnel && !expandido
+                                  ? isRun
+                                    ? 'bg-transparent border-v-ok z-10'
+                                    : 'bg-transparent border-v-accent z-10'
+                                  : isRun
+                                    ? 'bg-v-card/90 border-v-ok z-10'
+                                    : 'bg-v-card/90 border-v-accent-dim z-10'
                             }`}
                           >
-                            {modoOrbeCompacto ? (
+                            {modoCircularCompacto ? (
                               <>
-                                <span
-                                  className={`w-4 h-4 rounded-full ${isRun ? 'bg-v-ok v-pulse-dot' : 'bg-v-accent'}`}
-                                  style={{
-                                    boxShadow: isRun ? '0 0 18px var(--v-ok)' : '0 0 18px var(--v-gold)',
-                                  }}
-                                />
+                                {ehAnel ? (
+                                  <span
+                                    className={`w-8 h-8 rounded-full border flex items-center justify-center ${
+                                      isRun ? 'border-v-ok/70' : 'border-v-accent/70'
+                                    }`}
+                                  >
+                                    <span
+                                      className={`w-2.5 h-2.5 rounded-full ${isRun ? 'bg-v-ok v-pulse-dot' : 'bg-v-accent'}`}
+                                    />
+                                  </span>
+                                ) : (
+                                  <span
+                                    className={`w-4 h-4 rounded-full ${isRun ? 'bg-v-ok v-pulse-dot' : 'bg-v-accent'}`}
+                                    style={{
+                                      boxShadow: isRun ? '0 0 18px var(--v-ok)' : '0 0 18px var(--v-gold)',
+                                    }}
+                                  />
+                                )}
                                 <span className="absolute top-full mt-2 left-1/2 -translate-x-1/2 whitespace-nowrap font-serif-vitral text-xs text-v-accent tracking-wider drop-shadow pointer-events-none">
                                   {orq.nome}
                                 </span>
@@ -1820,7 +2199,8 @@ export function TorreTodosView({
                       const sw = swarmsPorNoId.get(no.id);
                       const vivos = sw ? sw.workers.filter(w => w.estado !== 'killed') : [];
                       const swW = vivos.filter(w => w.estado === 'working').length;
-                      const modoOrbeCompacto = ehOrbe && !expandido;
+                      const modoCircularCompacto = ehCircularCompacto && !expandido;
+                      const dimLat = ehAnel ? 44 : 46;
 
                       return (
                         <div
@@ -1841,44 +2221,74 @@ export function TorreTodosView({
                             }
                           }}
                           style={{
-                            width: modoOrbeCompacto ? '46px' : `${CARD_W}px`,
-                            height: modoOrbeCompacto ? '46px' : undefined,
+                            width: modoCircularCompacto ? `${dimLat}px` : `${CARD_W}px`,
+                            height: modoCircularCompacto ? `${dimLat}px` : undefined,
                             left: `${p.x}px`,
                             top: `${p.y}px`,
                             transform: 'translate(-50%, -50%)',
                           }}
                           className={`v-node-shell v-node-lateral ${expandido ? 'v-node-expanded' : ''} pointer-events-auto vitral-focus absolute border cursor-pointer transition-all ${
-                            modoOrbeCompacto ? 'flex items-center justify-center p-0 overflow-visible' : 'rounded-lg p-3'
+                            modoCircularCompacto ? 'flex items-center justify-center p-0 overflow-visible border-2' : 'rounded-lg p-3'
                           } ${
                             ehTemp ? 'v-card-temp' : ''
                           } ${
                             hoveredKey === key || isSel
                               ? 'bg-v-elev/95 border-v-accent z-30'
                               : hasAlert
-                                ? 'bg-v-card/90 border-v-crimson z-10'
+                                ? ehAnel && !expandido
+                                  ? 'bg-transparent border-v-crimson z-10'
+                                  : 'bg-v-card/90 border-v-crimson z-10'
                                 : isRun
-                                  ? ehTemp
-                                    ? 'bg-v-card/90 border-[var(--v-temp)] z-10'
-                                    : 'bg-v-card/90 border-v-ok/80 z-10'
-                                  : ehTemp
-                                    ? 'bg-v-card/85 border-[var(--v-temp-border)] z-10'
-                                    : 'bg-v-card/88 border-v-subtle z-10'
+                                  ? ehAnel && !expandido
+                                    ? ehTemp
+                                      ? 'bg-transparent border-[var(--v-temp)] z-10'
+                                      : 'bg-transparent border-v-ok z-10'
+                                    : ehTemp
+                                      ? 'bg-v-card/90 border-[var(--v-temp)] z-10'
+                                      : 'bg-v-card/90 border-v-ok/80 z-10'
+                                  : ehAnel && !expandido
+                                    ? ehTemp
+                                      ? 'bg-transparent border-[var(--v-temp-border)] z-10'
+                                      : 'bg-transparent border-v-accent-dim z-10'
+                                    : ehTemp
+                                      ? 'bg-v-card/85 border-[var(--v-temp-border)] z-10'
+                                      : 'bg-v-card/88 border-v-subtle z-10'
                           }`}
                         >
-                          {modoOrbeCompacto ? (
+                          {modoCircularCompacto ? (
                             <>
-                              <span
-                                className={`w-3 h-3 rounded-full ${
-                                  isRun ? 'bg-v-ok v-pulse-dot' : hasAlert ? 'bg-v-err' : ehTemp ? 'v-dot-temp' : 'bg-v-accent'
-                                }`}
-                                style={{
-                                  boxShadow: isRun
-                                    ? '0 0 12px var(--v-ok)'
-                                    : hasAlert
-                                      ? '0 0 12px var(--v-err)'
-                                      : '0 0 10px var(--v-gold)',
-                                }}
-                              />
+                              {ehAnel ? (
+                                <span
+                                  className={`w-5 h-5 rounded-full border flex items-center justify-center ${
+                                    isRun
+                                      ? 'border-v-ok/70'
+                                      : hasAlert
+                                        ? 'border-v-err/70'
+                                        : ehTemp
+                                          ? 'border-[var(--v-temp)]'
+                                          : 'border-v-accent/60'
+                                  }`}
+                                >
+                                  <span
+                                    className={`w-2 h-2 rounded-full ${
+                                      isRun ? 'bg-v-ok v-pulse-dot' : hasAlert ? 'bg-v-err' : ehTemp ? 'v-dot-temp' : 'bg-v-accent'
+                                    }`}
+                                  />
+                                </span>
+                              ) : (
+                                <span
+                                  className={`w-3 h-3 rounded-full ${
+                                    isRun ? 'bg-v-ok v-pulse-dot' : hasAlert ? 'bg-v-err' : ehTemp ? 'v-dot-temp' : 'bg-v-accent'
+                                  }`}
+                                  style={{
+                                    boxShadow: isRun
+                                      ? '0 0 12px var(--v-ok)'
+                                      : hasAlert
+                                        ? '0 0 12px var(--v-err)'
+                                        : '0 0 10px var(--v-gold)',
+                                  }}
+                                />
+                              )}
                               <span className="absolute top-full mt-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap text-[10px] font-medium text-v-ivory/90 drop-shadow pointer-events-none">
                                 {no.nome}
                               </span>

@@ -326,23 +326,27 @@ export function GrafoFundoTorre({
       height={altura}
       viewBox={`0 0 ${largura} ${altura}`}
       aria-hidden={!interativo}
+      overflow="visible"
       className="absolute inset-0 pointer-events-none select-none"
-      style={{ zIndex: 0 }}
+      style={{ zIndex: 0, overflow: 'visible' }}
     >
       <defs>
         <radialGradient id={`neb-gold-${uid}`} cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="var(--v-gold)" stopOpacity="0.34" />
-          <stop offset="60%" stopColor="var(--v-gold)" stopOpacity="0.08" />
+          <stop offset="0%" stopColor="var(--v-gold)" stopOpacity="0.26" />
+          <stop offset="45%" stopColor="var(--v-gold)" stopOpacity="0.08" />
+          <stop offset="78%" stopColor="var(--v-gold)" stopOpacity="0.015" />
           <stop offset="100%" stopColor="var(--v-gold)" stopOpacity="0" />
         </radialGradient>
         <radialGradient id={`neb-temp-${uid}`} cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="var(--v-temp)" stopOpacity="0.28" />
-          <stop offset="60%" stopColor="var(--v-temp)" stopOpacity="0.07" />
+          <stop offset="0%" stopColor="var(--v-temp)" stopOpacity="0.26" />
+          <stop offset="45%" stopColor="var(--v-temp)" stopOpacity="0.08" />
+          <stop offset="78%" stopColor="var(--v-temp)" stopOpacity="0.015" />
           <stop offset="100%" stopColor="var(--v-temp)" stopOpacity="0" />
         </radialGradient>
         <radialGradient id={`neb-ok-${uid}`} cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="var(--v-ok)" stopOpacity="0.32" />
-          <stop offset="60%" stopColor="var(--v-ok)" stopOpacity="0.08" />
+          <stop offset="0%" stopColor="var(--v-ok)" stopOpacity="0.26" />
+          <stop offset="45%" stopColor="var(--v-ok)" stopOpacity="0.08" />
+          <stop offset="78%" stopColor="var(--v-ok)" stopOpacity="0.015" />
           <stop offset="100%" stopColor="var(--v-ok)" stopOpacity="0" />
         </radialGradient>
       </defs>

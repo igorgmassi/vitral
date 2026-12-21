@@ -19,7 +19,24 @@ export type EstiloGrafoTorre = 'constelacao' | 'nebulosa' | 'blueprint' | 'orbit
 
 export type OpacidadeGrafoTorre = 'sutil' | 'equilibrado' | 'destaque';
 
-export type FormaNoTorre = 'capsula' | 'orbe' | 'cristal' | 'cartao';
+export type FormaNoTorre = 'capsula' | 'orbe' | 'holo' | 'anel' | 'cristal' | 'cartao';
+
+export type LayoutProjetosTodos =
+  | 'sistema-orbital'
+  | 'galaxia-espiral'
+  | 'arco-estelar'
+  | 'constelacao-livre'
+  | 'lado-a-lado'
+  | 'empilhado';
+
+export type GeometriaSetorTodos = 'orbital' | 'arco-organico' | 'colunas';
+
+export type EstiloAuraProjeto =
+  | 'nebulosa-suave'
+  | 'aneis-orbitais'
+  | 'aurora-dupla'
+  | 'pulso-estelar'
+  | 'nenhuma';
 
 export type EstiloHud = 'flutuante' | 'compacta' | 'classica';
 
@@ -75,7 +92,10 @@ export interface ConfigCustomizacao {
   estiloConexao: 'hover' | 'solida' | 'pulso' | 'tracejada' | 'oculta';
   formaConexao: 'curva' | 'reta' | 'ortogonal';
   opacidadeConexao: 'sutil' | 'normal' | 'forte';
-  layoutHub: 'hub-lateral' | 'orbital' | 'grade';
+  layoutHub: 'hub-lateral' | 'arco-organico' | 'orbital' | 'grade';
+  layoutProjetosTodos: LayoutProjetosTodos;
+  geometriaSetorTodos: GeometriaSetorTodos;
+  estiloAuraProjeto: EstiloAuraProjeto;
   modoCardHub: 'hover-expand' | 'detalhado' | 'compacto';
   espacamentoHub: EspacamentoHub;
   estiloGrafoTorre: EstiloGrafoTorre;
@@ -113,6 +133,9 @@ export const CUSTOMIZACAO_PADRAO: ConfigCustomizacao = {
   formaConexao: 'curva',
   opacidadeConexao: 'normal',
   layoutHub: 'hub-lateral',
+  layoutProjetosTodos: 'sistema-orbital',
+  geometriaSetorTodos: 'orbital',
+  estiloAuraProjeto: 'nebulosa-suave',
   modoCardHub: 'hover-expand',
   espacamentoHub: 'normal',
   estiloGrafoTorre: 'constelacao',
@@ -138,16 +161,21 @@ export const PRESETS_UI: PresetUiItem[] = [
   {
     id: 'constelacao-futurista',
     nome: 'Constelação Futurista',
-    descricao: 'Cápsulas translúcidas, campo estelar profundo, HUD em ilhas flutuantes e brilho calibrado.',
+    descricao: 'Sistema orbital orgânico com cápsulas translúcidas, nebulosa suave e HUD em ilhas flutuantes.',
     parcial: {
       ...CUSTOMIZACAO_PADRAO,
+      layoutProjetosTodos: 'sistema-orbital',
+      geometriaSetorTodos: 'orbital',
+      estiloAuraProjeto: 'nebulosa-suave',
+      formaNoTorre: 'capsula',
+      fundoEspaco: 'estelar',
       hudWidgets: { ...HUD_WIDGETS_PADRAO },
     },
   },
   {
     id: 'orbita-holografica',
     nome: 'Órbita Holográfica',
-    descricao: 'Tema Aurora Estelar com nós em orbe circular, anéis orbitais, glow intenso e HUD flutuante.',
+    descricao: 'Galáxia espiral em Aurora Estelar com nós em orbe, anéis orbitais luminosos e glow intenso.',
     parcial: {
       tema: 'aurora-estelar',
       acento: 'tema',
@@ -155,6 +183,9 @@ export const PRESETS_UI: PresetUiItem[] = [
       superficie: 'vidro',
       raioBorda: 'futurista',
       formaNoTorre: 'orbe',
+      layoutProjetosTodos: 'galaxia-espiral',
+      geometriaSetorTodos: 'orbital',
+      estiloAuraProjeto: 'aneis-orbitais',
       estiloHud: 'flutuante',
       intensidadeGlow: 'intenso',
       intensidadeVidro: 'forte',
@@ -165,20 +196,69 @@ export const PRESETS_UI: PresetUiItem[] = [
     },
   },
   {
-    id: 'cristal-tatico',
-    nome: 'Cristal Tático',
-    descricao: 'Cyber Vitral com nós octogonais em cristal, fundo nebulosa, rail lateral e telemetria ativa.',
+    id: 'holo-aurora',
+    nome: 'Holo Aurora',
+    descricao: 'Cyber Vitral com nós translúcidos em holograma, aurora dupla e sistema orbital limpo.',
     parcial: {
       tema: 'cyber-vitral',
       acento: 'tema',
       tipografia: 'tecnica',
       superficie: 'vidro',
       raioBorda: 'futurista',
+      formaNoTorre: 'holo',
+      layoutProjetosTodos: 'sistema-orbital',
+      geometriaSetorTodos: 'orbital',
+      estiloAuraProjeto: 'aurora-dupla',
+      estiloHud: 'flutuante',
+      intensidadeGlow: 'futurista',
+      intensidadeVidro: 'forte',
+      fundoEspaco: 'nebulosa',
+      estiloGrafoTorre: 'constelacao',
+      estiloConexao: 'hover',
+      hudWidgets: { ...HUD_WIDGETS_PADRAO },
+    },
+  },
+  {
+    id: 'anel-cosmico',
+    nome: 'Anel Cósmico',
+    descricao: 'Constelação livre com nós em anel orbital vazado, anéis concêntricos e estética Aurora Estelar.',
+    parcial: {
+      tema: 'aurora-estelar',
+      acento: 'tema',
+      tipografia: 'tecnica',
+      superficie: 'vidro',
+      raioBorda: 'futurista',
+      formaNoTorre: 'anel',
+      layoutProjetosTodos: 'constelacao-livre',
+      geometriaSetorTodos: 'orbital',
+      estiloAuraProjeto: 'aneis-orbitais',
+      estiloHud: 'flutuante',
+      intensidadeGlow: 'futurista',
+      intensidadeVidro: 'forte',
+      fundoEspaco: 'estelar',
+      estiloGrafoTorre: 'orbital',
+      estiloConexao: 'solida',
+      hudWidgets: { ...HUD_WIDGETS_PADRAO },
+    },
+  },
+  {
+    id: 'cristal-tatico',
+    nome: 'Cristal Tático',
+    descricao: 'Obsidiana Linear em arco estelar com nós em cristal, arco orgânico e pulso estelar.',
+    parcial: {
+      tema: 'obsidiana-linear',
+      acento: 'tema',
+      tipografia: 'tecnica',
+      superficie: 'vidro',
+      raioBorda: 'futurista',
       formaNoTorre: 'cristal',
+      layoutProjetosTodos: 'arco-estelar',
+      geometriaSetorTodos: 'arco-organico',
+      estiloAuraProjeto: 'pulso-estelar',
       estiloHud: 'flutuante',
       intensidadeGlow: 'futurista',
       intensidadeVidro: 'medio',
-      fundoEspaco: 'nebulosa',
+      fundoEspaco: 'estelar',
       modoNavegacao: 'rail-lateral',
       estiloGrafoTorre: 'blueprint',
       estiloConexao: 'solida',
@@ -261,6 +341,7 @@ export const PRESETS_UI: PresetUiItem[] = [
   },
 ];
 
+const CHAVE_STORAGE_V5 = 'vitral.customizacao.v5';
 const CHAVE_STORAGE_V4 = 'vitral.customizacao.v4';
 const CHAVE_STORAGE_V3 = 'vitral.customizacao.v3';
 const CHAVE_STORAGE_V2 = 'vitral.customizacao.v2';
@@ -307,7 +388,29 @@ const ESTILO_GRAFO_VALIDO = new Set<EstiloGrafoTorre>([
 ]);
 
 const OPACIDADE_GRAFO_VALIDA = new Set<OpacidadeGrafoTorre>(['sutil', 'equilibrado', 'destaque']);
-const FORMA_NO_VALIDA = new Set<FormaNoTorre>(['capsula', 'orbe', 'cristal', 'cartao']);
+const FORMA_NO_VALIDA = new Set<FormaNoTorre>(['capsula', 'orbe', 'holo', 'anel', 'cristal', 'cartao']);
+const LAYOUT_HUB_VALIDO = new Set<ConfigCustomizacao['layoutHub']>([
+  'hub-lateral',
+  'arco-organico',
+  'orbital',
+  'grade',
+]);
+const LAYOUT_PROJETOS_VALIDO = new Set<LayoutProjetosTodos>([
+  'sistema-orbital',
+  'galaxia-espiral',
+  'arco-estelar',
+  'constelacao-livre',
+  'lado-a-lado',
+  'empilhado',
+]);
+const GEOMETRIA_SETOR_VALIDA = new Set<GeometriaSetorTodos>(['orbital', 'arco-organico', 'colunas']);
+const ESTILO_AURA_VALIDO = new Set<EstiloAuraProjeto>([
+  'nebulosa-suave',
+  'aneis-orbitais',
+  'aurora-dupla',
+  'pulso-estelar',
+  'nenhuma',
+]);
 const ESTILO_HUD_VALIDO = new Set<EstiloHud>(['flutuante', 'compacta', 'classica']);
 const GLOW_VALIDO = new Set<IntensidadeGlow>(['desligado', 'sutil', 'futurista', 'intenso']);
 const VIDRO_VALIDO = new Set<IntensidadeVidro>(['leve', 'medio', 'forte']);
@@ -403,6 +506,25 @@ function normalizarConfig(parsed: Partial<ConfigCustomizacao> | null | undefined
     typeof parsed.raioBorda === 'string' && RAIO_VALIDO.has(parsed.raioBorda as ConfigCustomizacao['raioBorda'])
       ? (parsed.raioBorda as ConfigCustomizacao['raioBorda'])
       : CUSTOMIZACAO_PADRAO.raioBorda;
+  const layoutHub =
+    typeof parsed.layoutHub === 'string' && LAYOUT_HUB_VALIDO.has(parsed.layoutHub as ConfigCustomizacao['layoutHub'])
+      ? (parsed.layoutHub as ConfigCustomizacao['layoutHub'])
+      : CUSTOMIZACAO_PADRAO.layoutHub;
+  const layoutProjetosTodos =
+    typeof parsed.layoutProjetosTodos === 'string' &&
+    LAYOUT_PROJETOS_VALIDO.has(parsed.layoutProjetosTodos as LayoutProjetosTodos)
+      ? (parsed.layoutProjetosTodos as LayoutProjetosTodos)
+      : CUSTOMIZACAO_PADRAO.layoutProjetosTodos;
+  const geometriaSetorTodos =
+    typeof parsed.geometriaSetorTodos === 'string' &&
+    GEOMETRIA_SETOR_VALIDA.has(parsed.geometriaSetorTodos as GeometriaSetorTodos)
+      ? (parsed.geometriaSetorTodos as GeometriaSetorTodos)
+      : CUSTOMIZACAO_PADRAO.geometriaSetorTodos;
+  const estiloAuraProjeto =
+    typeof parsed.estiloAuraProjeto === 'string' &&
+    ESTILO_AURA_VALIDO.has(parsed.estiloAuraProjeto as EstiloAuraProjeto)
+      ? (parsed.estiloAuraProjeto as EstiloAuraProjeto)
+      : CUSTOMIZACAO_PADRAO.estiloAuraProjeto;
 
   return {
     ...CUSTOMIZACAO_PADRAO,
@@ -415,6 +537,10 @@ function normalizarConfig(parsed: Partial<ConfigCustomizacao> | null | undefined
     estiloGrafoTorre,
     opacidadeGrafoTorre,
     formaNoTorre,
+    layoutHub,
+    layoutProjetosTodos,
+    geometriaSetorTodos,
+    estiloAuraProjeto,
     estiloHud,
     intensidadeGlow,
     intensidadeVidro,
@@ -426,9 +552,21 @@ function normalizarConfig(parsed: Partial<ConfigCustomizacao> | null | undefined
 
 export function carregarCustomizacao(): ConfigCustomizacao {
   try {
+    const brutoV5 = localStorage.getItem(CHAVE_STORAGE_V5);
+    if (brutoV5) {
+      return normalizarConfig(JSON.parse(brutoV5) as Partial<ConfigCustomizacao>);
+    }
     const brutoV4 = localStorage.getItem(CHAVE_STORAGE_V4);
     if (brutoV4) {
-      return normalizarConfig(JSON.parse(brutoV4) as Partial<ConfigCustomizacao>);
+      const baseV4 = JSON.parse(brutoV4) as Partial<ConfigCustomizacao>;
+      const migrada = normalizarConfig({
+        ...baseV4,
+        layoutProjetosTodos: 'sistema-orbital',
+        geometriaSetorTodos: 'orbital',
+        estiloAuraProjeto: 'nebulosa-suave',
+      });
+      salvarCustomizacao(migrada);
+      return migrada;
     }
     const brutoV3 = localStorage.getItem(CHAVE_STORAGE_V3);
     if (brutoV3) {
@@ -437,6 +575,9 @@ export function carregarCustomizacao(): ConfigCustomizacao {
         ...baseV3,
         raioBorda: 'futurista',
         formaNoTorre: 'capsula',
+        layoutProjetosTodos: 'sistema-orbital',
+        geometriaSetorTodos: 'orbital',
+        estiloAuraProjeto: 'nebulosa-suave',
         estiloHud: 'flutuante',
         intensidadeGlow: 'futurista',
         intensidadeVidro: 'forte',
@@ -455,6 +596,9 @@ export function carregarCustomizacao(): ConfigCustomizacao {
         modoCardHub: 'hover-expand',
         raioBorda: 'futurista',
         formaNoTorre: 'capsula',
+        layoutProjetosTodos: 'sistema-orbital',
+        geometriaSetorTodos: 'orbital',
+        estiloAuraProjeto: 'nebulosa-suave',
         estiloHud: 'flutuante',
         intensidadeGlow: 'futurista',
         intensidadeVidro: 'forte',
@@ -476,7 +620,7 @@ export function carregarCustomizacao(): ConfigCustomizacao {
 
 export function salvarCustomizacao(cfg: ConfigCustomizacao): void {
   try {
-    localStorage.setItem(CHAVE_STORAGE_V4, JSON.stringify(cfg));
+    localStorage.setItem(CHAVE_STORAGE_V5, JSON.stringify(cfg));
   } catch {
   }
 }

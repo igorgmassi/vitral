@@ -649,6 +649,8 @@ export function TorreView({
   const widgets = customizacao.hudWidgets;
   const formaNo = customizacao.formaNoTorre;
   const ehOrbe = formaNo === 'orbe';
+  const ehAnel = formaNo === 'anel';
+  const ehCircularCompacto = ehOrbe || ehAnel;
 
   const classeFundo =
     customizacao.fundoEspaco === 'liso'
@@ -1338,7 +1340,8 @@ export function TorreView({
             viewBox={`0 0 ${mundoWReal} ${mundoHReal}`}
             className="absolute inset-0 pointer-events-none"
           >
-            {widgets.mostrarRotulosCanvas && customizacao.layoutHub === 'hub-lateral' && (
+            {widgets.mostrarRotulosCanvas &&
+              (customizacao.layoutHub === 'hub-lateral' || customizacao.layoutHub === 'arco-organico') && (
               <>
                 <text
                   x={hubTextoX.esq}
@@ -1543,7 +1546,8 @@ export function TorreView({
                 customizacao.modoCardHub === 'detalhado' ||
                 (customizacao.modoCardHub === 'hover-expand' && (hoveredId === orq.id || isSel));
               const mostrarGradeSwHub = expandido || swHubW > 0 || customizacao.modoCardHub === 'detalhado';
-              const modoOrbeCompactoHub = ehOrbe && !expandido && !emCluster;
+              const modoCircularCompactoHub = ehCircularCompacto && !expandido && !emCluster;
+              const dimHub = ehAnel ? 68 : 72;
 
               const cardEl = (
                 <div
@@ -1568,15 +1572,15 @@ export function TorreView({
                     emCluster
                       ? undefined
                       : {
-                          width: modoOrbeCompactoHub ? '72px' : `${HUB_W}px`,
-                          height: modoOrbeCompactoHub ? '72px' : undefined,
+                          width: modoCircularCompactoHub ? `${dimHub}px` : `${HUB_W}px`,
+                          height: modoCircularCompactoHub ? `${dimHub}px` : undefined,
                           left: `${p.x}px`,
                           top: `${p.y}px`,
                           transform: 'translate(-50%, -50%)',
                         }
                   }
                   className={`v-node-shell ${expandido ? 'v-node-expanded' : ''} vitral-focus border-2 cursor-pointer transition-all ${
-                    modoOrbeCompactoHub ? 'flex items-center justify-center p-0 overflow-visible' : 'rounded-xl p-4'
+                    modoCircularCompactoHub ? 'flex items-center justify-center p-0 overflow-visible' : 'rounded-xl p-4'
                   } ${
                     emCluster ? 'relative w-full' : 'absolute'
                   } ${
@@ -1584,19 +1588,33 @@ export function TorreView({
                       ? 'bg-v-elev/95 border-v-accent z-30'
                       : isSel
                         ? 'bg-v-elev/95 border-v-accent z-20'
-                        : isRun
-                          ? 'bg-v-card/90 border-v-ok z-10'
-                          : 'bg-v-card/90 border-v-accent-dim z-10'
+                        : ehAnel && !expandido && !emCluster
+                          ? isRun
+                            ? 'bg-transparent border-v-ok z-10'
+                            : 'bg-transparent border-v-accent z-10'
+                          : isRun
+                            ? 'bg-v-card/90 border-v-ok z-10'
+                            : 'bg-v-card/90 border-v-accent-dim z-10'
                   }`}
                 >
-                  {modoOrbeCompactoHub ? (
+                  {modoCircularCompactoHub ? (
                     <>
-                      <span
-                        className={`w-4 h-4 rounded-full ${isRun ? 'bg-v-ok v-pulse-dot' : 'bg-v-accent'}`}
-                        style={{
-                          boxShadow: isRun ? '0 0 20px var(--v-ok)' : '0 0 20px var(--v-gold)',
-                        }}
-                      />
+                      {ehAnel ? (
+                        <span
+                          className={`w-9 h-9 rounded-full border flex items-center justify-center ${
+                            isRun ? 'border-v-ok/70' : 'border-v-accent/70'
+                          }`}
+                        >
+                          <span className={`w-2.5 h-2.5 rounded-full ${isRun ? 'bg-v-ok v-pulse-dot' : 'bg-v-accent'}`} />
+                        </span>
+                      ) : (
+                        <span
+                          className={`w-4 h-4 rounded-full ${isRun ? 'bg-v-ok v-pulse-dot' : 'bg-v-accent'}`}
+                          style={{
+                            boxShadow: isRun ? '0 0 20px var(--v-ok)' : '0 0 20px var(--v-gold)',
+                          }}
+                        />
+                      )}
                       <span className="absolute top-full mt-2 left-1/2 -translate-x-1/2 whitespace-nowrap font-serif-vitral text-sm text-v-accent tracking-wider drop-shadow pointer-events-none">
                         {orq.nome}
                       </span>
@@ -1784,7 +1802,8 @@ export function TorreView({
               customizacao.modoCardHub === 'detalhado' ||
               (customizacao.modoCardHub === 'hover-expand' && (hoveredId === no.id || isSel));
             const mostrarGradeSw = expandido || swW > 0 || customizacao.modoCardHub === 'detalhado';
-            const modoOrbeCompacto = ehOrbe && !expandido && !emCluster;
+            const modoCircularCompacto = ehCircularCompacto && !expandido && !emCluster;
+            const dimLat = ehAnel ? 46 : 48;
 
             const cardEl = (
               <div
@@ -1809,8 +1828,8 @@ export function TorreView({
                   emCluster
                     ? { opacity: dimmed ? 0.52 : 1 }
                     : {
-                        width: modoOrbeCompacto ? '48px' : `${CARD_W}px`,
-                        height: modoOrbeCompacto ? '48px' : undefined,
+                        width: modoCircularCompacto ? `${dimLat}px` : `${CARD_W}px`,
+                        height: modoCircularCompacto ? `${dimLat}px` : undefined,
                         left: `${p.x}px`,
                         top: `${p.y}px`,
                         transform: 'translate(-50%, -50%)',
@@ -1818,7 +1837,7 @@ export function TorreView({
                       }
                 }
                 className={`v-node-shell v-node-lateral ${expandido ? 'v-node-expanded' : ''} vitral-focus border cursor-pointer transition-all ${
-                  modoOrbeCompacto ? 'flex items-center justify-center p-0 overflow-visible' : 'rounded-lg p-3.5'
+                  modoCircularCompacto ? 'flex items-center justify-center p-0 overflow-visible border-2' : 'rounded-lg p-3.5'
                 } ${
                   emCluster ? 'relative w-full' : 'absolute'
                 } ${ehTemp ? 'v-card-temp' : ''} ${
@@ -1827,30 +1846,60 @@ export function TorreView({
                     : isSel
                       ? 'bg-v-elev/95 border-v-accent z-20'
                       : hasAlert
-                        ? 'bg-v-card/90 border-v-crimson z-10'
+                        ? ehAnel && !expandido && !emCluster
+                          ? 'bg-transparent border-v-crimson z-10'
+                          : 'bg-v-card/90 border-v-crimson z-10'
                         : isRun
-                          ? ehTemp
-                            ? 'bg-v-card/90 border-[var(--v-temp)] z-10'
-                            : 'bg-v-card/90 border-v-ok/80 z-10'
-                          : ehTemp
-                            ? 'bg-v-card/85 border-[var(--v-temp-border)] z-10'
-                            : 'bg-v-card/88 border-v-subtle z-10'
+                          ? ehAnel && !expandido && !emCluster
+                            ? ehTemp
+                              ? 'bg-transparent border-[var(--v-temp)] z-10'
+                              : 'bg-transparent border-v-ok z-10'
+                            : ehTemp
+                              ? 'bg-v-card/90 border-[var(--v-temp)] z-10'
+                              : 'bg-v-card/90 border-v-ok/80 z-10'
+                          : ehAnel && !expandido && !emCluster
+                            ? ehTemp
+                              ? 'bg-transparent border-[var(--v-temp-border)] z-10'
+                              : 'bg-transparent border-v-accent-dim z-10'
+                            : ehTemp
+                              ? 'bg-v-card/85 border-[var(--v-temp-border)] z-10'
+                              : 'bg-v-card/88 border-v-subtle z-10'
                 }`}
               >
-                {modoOrbeCompacto ? (
+                {modoCircularCompacto ? (
                   <>
-                    <span
-                      className={`w-3 h-3 rounded-full ${
-                        isRun ? 'bg-v-ok v-pulse-dot' : hasAlert ? 'bg-v-err' : ehTemp ? 'v-dot-temp' : 'bg-v-accent'
-                      }`}
-                      style={{
-                        boxShadow: isRun
-                          ? '0 0 14px var(--v-ok)'
-                          : hasAlert
-                            ? '0 0 14px var(--v-err)'
-                            : '0 0 10px var(--v-gold)',
-                      }}
-                    />
+                    {ehAnel ? (
+                      <span
+                        className={`w-6 h-6 rounded-full border flex items-center justify-center ${
+                          isRun
+                            ? 'border-v-ok/70'
+                            : hasAlert
+                              ? 'border-v-err/70'
+                              : ehTemp
+                                ? 'border-[var(--v-temp)]'
+                                : 'border-v-accent/60'
+                        }`}
+                      >
+                        <span
+                          className={`w-2 h-2 rounded-full ${
+                            isRun ? 'bg-v-ok v-pulse-dot' : hasAlert ? 'bg-v-err' : ehTemp ? 'v-dot-temp' : 'bg-v-accent'
+                          }`}
+                        />
+                      </span>
+                    ) : (
+                      <span
+                        className={`w-3 h-3 rounded-full ${
+                          isRun ? 'bg-v-ok v-pulse-dot' : hasAlert ? 'bg-v-err' : ehTemp ? 'v-dot-temp' : 'bg-v-accent'
+                        }`}
+                        style={{
+                          boxShadow: isRun
+                            ? '0 0 14px var(--v-ok)'
+                            : hasAlert
+                              ? '0 0 14px var(--v-err)'
+                              : '0 0 10px var(--v-gold)',
+                        }}
+                      />
+                    )}
                     <span className="absolute top-full mt-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap text-[11px] font-medium text-v-ivory/90 drop-shadow pointer-events-none">
                       {no.nome}
                     </span>
