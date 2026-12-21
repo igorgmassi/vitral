@@ -44,9 +44,61 @@
   --v-temp-bg: rgba(103, 212, 242, 0.085);
   --v-temp-border: rgba(103, 212, 242, 0.5);
   --v-radius-scale: 1;
+  --v-glow-alpha: 0.24;
+  --v-glass-blur: 22px;
   --v-font-serif: 'Cinzel', 'Trajan Pro', 'Palatino Linotype', Georgia, serif;
   --v-font-sans: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
   --v-font-mono: 'JetBrains Mono', 'Cascadia Code', Consolas, monospace;
+}
+
+[data-vitral-tema="aurora-estelar"] {
+  --v-bg: #04070f;
+  --v-surface: #090f1e;
+  --v-card: #10182b;
+  --v-card-elev: #17233d;
+  --v-border: #253659;
+  --v-border-subtle: rgba(148, 197, 255, 0.14);
+  --v-border-gold: #2f96a4;
+  --v-gold: #5ce1e6;
+  --v-gold-dim: #2f96a4;
+  --v-accent-rgb: 92, 225, 230;
+  --v-crimson: #c23357;
+  --v-blood: #320c1a;
+  --v-ivory: #edf6ff;
+  --v-text-soft: #c9ddf5;
+  --v-muted: #9eb9db;
+  --v-dim: #7390b8;
+  --v-ok: #4ade80;
+  --v-err: #ff7f9d;
+  --v-info: #7ab8ff;
+  --v-temp: #9d8cff;
+  --v-temp-bg: rgba(157, 140, 255, 0.1);
+  --v-temp-border: rgba(157, 140, 255, 0.55);
+}
+
+[data-vitral-tema="cyber-vitral"] {
+  --v-bg: #06060b;
+  --v-surface: #0d0e18;
+  --v-card: #151726;
+  --v-card-elev: #1f2238;
+  --v-border: #323759;
+  --v-border-subtle: rgba(243, 201, 105, 0.12);
+  --v-border-gold: #9a7a2e;
+  --v-gold: #f3c969;
+  --v-gold-dim: #9a7a2e;
+  --v-accent-rgb: 243, 201, 105;
+  --v-crimson: #d43757;
+  --v-blood: #3c0c19;
+  --v-ivory: #f8f3e6;
+  --v-text-soft: #ded6c6;
+  --v-muted: #b6b1c4;
+  --v-dim: #8a87a3;
+  --v-ok: #5ef2a0;
+  --v-err: #ff7d99;
+  --v-info: #76b9ff;
+  --v-temp: #76d8ff;
+  --v-temp-bg: rgba(118, 216, 255, 0.1);
+  --v-temp-border: rgba(118, 216, 255, 0.55);
 }
 
 [data-vitral-tema="obsidiana-linear"] {
@@ -273,8 +325,135 @@ body {
   border-radius: 0.85rem !important;
 }
 
+[data-vitral-glow="desligado"] {
+  --v-glow-alpha: 0;
+}
+
+[data-vitral-glow="sutil"] {
+  --v-glow-alpha: 0.12;
+}
+
+[data-vitral-glow="futurista"] {
+  --v-glow-alpha: 0.24;
+}
+
+[data-vitral-glow="intenso"] {
+  --v-glow-alpha: 0.38;
+}
+
+[data-vitral-vidro="leve"] {
+  --v-glass-blur: 6px;
+}
+
+[data-vitral-vidro="medio"] {
+  --v-glass-blur: 14px;
+}
+
+[data-vitral-vidro="forte"] {
+  --v-glass-blur: 22px;
+}
+
 [data-vitral-raio="suave"] .rounded-md {
   border-radius: 0.6rem !important;
+}
+
+[data-vitral-raio="futurista"] {
+  --v-radius-scale: 1.45;
+}
+
+[data-vitral-raio="futurista"] .rounded-xl {
+  border-radius: 1.35rem !important;
+}
+
+[data-vitral-raio="futurista"] .rounded-lg {
+  border-radius: 1.05rem !important;
+}
+
+[data-vitral-raio="futurista"] .rounded-md {
+  border-radius: 0.85rem !important;
+}
+
+[data-vitral-raio="futurista"] .rounded {
+  border-radius: 0.65rem !important;
+}
+
+.v-hud-island {
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--v-surface) 84%, transparent) 0%,
+    color-mix(in srgb, var(--v-bg) 76%, transparent) 100%
+  );
+  border: 1px solid rgba(var(--v-accent-rgb), 0.22);
+  -webkit-backdrop-filter: blur(var(--v-glass-blur));
+  backdrop-filter: blur(var(--v-glass-blur));
+  box-shadow:
+    0 10px 32px rgba(0, 0, 0, 0.45),
+    0 0 24px rgba(var(--v-accent-rgb), calc(var(--v-glow-alpha) * 0.45)),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+[data-vitral-superficie="solido"] .v-hud-island {
+  background: var(--v-surface);
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+[data-vitral-superficie="minimal"] .v-hud-island {
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.2);
+}
+
+.v-node-shell {
+  -webkit-backdrop-filter: blur(calc(var(--v-glass-blur) * 0.72));
+  backdrop-filter: blur(calc(var(--v-glass-blur) * 0.72));
+  box-shadow:
+    0 12px 28px rgba(0, 0, 0, 0.4),
+    0 0 22px rgba(var(--v-accent-rgb), calc(var(--v-glow-alpha) * 0.35)),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+[data-vitral-no="capsula"] .v-node-shell {
+  border-radius: 26px !important;
+}
+
+[data-vitral-no="capsula"] .v-node-lateral {
+  border-radius: 9999px !important;
+  padding-left: 14px !important;
+  padding-right: 14px !important;
+}
+
+[data-vitral-no="capsula"] .v-node-lateral.v-node-expanded {
+  border-radius: 22px !important;
+}
+
+[data-vitral-no="cristal"] .v-node-shell {
+  border-radius: 4px !important;
+  clip-path: polygon(
+    14px 0%,
+    calc(100% - 14px) 0%,
+    100% 14px,
+    100% calc(100% - 14px),
+    calc(100% - 14px) 100%,
+    14px 100%,
+    0% calc(100% - 14px),
+    0% 14px
+  );
+}
+
+[data-vitral-no="orbe"] .v-node-shell {
+  border-radius: 9999px !important;
+}
+
+[data-vitral-no="orbe"] .v-node-shell.v-node-expanded {
+  border-radius: 26px !important;
+}
+
+.v-scroll-hidden {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.v-scroll-hidden::-webkit-scrollbar {
+  display: none;
 }
 
 .vitral-scroll::-webkit-scrollbar {
@@ -302,6 +481,46 @@ body {
 
 .vitral-glow-top {
   background-image: radial-gradient(ellipse 70% 160px at 50% 0%, rgba(var(--v-accent-rgb), 0.065), transparent 70%);
+}
+
+.vitral-space-estelar {
+  background-color: var(--v-bg);
+  background-image:
+    radial-gradient(ellipse 68% 54% at 50% 34%, rgba(var(--v-accent-rgb), 0.11), transparent 72%),
+    radial-gradient(ellipse 46% 42% at 18% 76%, rgba(var(--v-accent-rgb), 0.07), transparent 74%),
+    radial-gradient(ellipse 44% 40% at 84% 72%, rgba(103, 212, 242, 0.065), transparent 74%),
+    radial-gradient(1.2px 1.2px at 14% 22%, rgba(255, 255, 255, 0.55), transparent),
+    radial-gradient(1px 1px at 31% 14%, rgba(var(--v-accent-rgb), 0.65), transparent),
+    radial-gradient(1.5px 1.5px at 56% 18%, rgba(255, 255, 255, 0.45), transparent),
+    radial-gradient(1px 1px at 78% 26%, rgba(var(--v-accent-rgb), 0.5), transparent),
+    radial-gradient(1.2px 1.2px at 89% 44%, rgba(255, 255, 255, 0.48), transparent),
+    radial-gradient(1px 1px at 22% 58%, rgba(255, 255, 255, 0.4), transparent),
+    radial-gradient(1.3px 1.3px at 67% 62%, rgba(var(--v-accent-rgb), 0.52), transparent),
+    radial-gradient(1px 1px at 42% 82%, rgba(255, 255, 255, 0.42), transparent),
+    radial-gradient(1.2px 1.2px at 9% 88%, rgba(var(--v-accent-rgb), 0.46), transparent),
+    radial-gradient(1px 1px at 91% 84%, rgba(255, 255, 255, 0.42), transparent);
+  background-size:
+    100% 100%,
+    100% 100%,
+    100% 100%,
+    320px 260px,
+    410px 330px,
+    370px 290px,
+    440px 310px,
+    390px 280px,
+    360px 340px,
+    420px 300px,
+    380px 320px,
+    340px 260px,
+    450px 350px;
+}
+
+.vitral-space-nebulosa {
+  background-color: var(--v-bg);
+  background-image:
+    radial-gradient(ellipse 62% 52% at 28% 30%, rgba(var(--v-accent-rgb), 0.14), transparent 72%),
+    radial-gradient(ellipse 58% 48% at 76% 68%, rgba(103, 212, 242, 0.11), transparent 72%),
+    radial-gradient(ellipse 46% 36% at 52% 88%, rgba(var(--v-accent-rgb), 0.08), transparent 74%);
 }
 
 .vitral-space-bg {

@@ -27,7 +27,7 @@ import {
   salvarCustomizacao,
   type ConfigCustomizacao,
 } from './customizacao';
-import { notificarNavegador, tocarSinoDiscreto } from './notificacoes';
+import { formatarTokensCurtos, notificarNavegador, tocarSinoDiscreto } from './notificacoes';
 import type { FavoritoProjeto, NoGrafoConhecimento, SnapshotSidecar, VisaoAtiva } from './types';
 
 interface AlertaSessao {
@@ -194,6 +194,16 @@ export function App() {
   const [toast, setToast] = useState<string | null>(null);
   const [sseAtivo, setSseAtivo] = useState(false);
   const [erroCarga, setErroCarga] = useState<string | null>(null);
+  const [horaAtual, setHoraAtual] = useState(() =>
+    new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+  );
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setHoraAtual(new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }));
+    }, 30000);
+    return () => clearInterval(timer);
+  }, []);
 
   const notificar = useCallback((msg: string) => {
     setToast(msg);
@@ -553,6 +563,22 @@ export function App() {
   }
 
   const visoesVisiveis = VISOES.filter(v => !customizacao.abasOcultas.includes(v.id));
+  const ehHudFlutuante = customizacao.estiloHud === 'flutuante';
+  const ehHudCompacta = customizacao.estiloHud === 'compacta';
+  const widgets = customizacao.hudWidgets;
+
+  const totalAtivosGlobal = projetosVivos.reduce((acc, p) => acc + p.runningCount, 0);
+  const totalOrdGlobal = projetosVivos.reduce((acc, p) => acc + p.ordensAtivas, 0);
+  const totalAprGlobal = projetosVivos.reduce((acc, p) => acc + p.pendentesApr, 0);
+  let entradaHojeHud = 0;
+  let cacheHojeHud = 0;
+  const fonteTokensHud = projetosVivos.length > 0 ? projetosVivos.flatMap(p => p.nos) : nosLista;
+  for (const n of fonteTokensHud) {
+    entradaHojeHud += n.tokens?.entradaHoje ?? 0;
+    cacheHojeHud += n.tokens?.cacheLeituraHoje ?? 0;
+  }
+  const taxaCacheHud =
+    entradaHojeHud + cacheHojeHud > 0 ? Math.round((cacheHojeHud / (entradaHojeHud + cacheHojeHud)) * 100) : 0;
 
   function renderBadgeVisao(id: VisaoAtiva): ReactElement | null {
     if (id === 'aprovacoes' && pendentesApr > 0) {
@@ -618,11 +644,23 @@ export function App() {
       )}
 
       {!customizacao.modoZen && (
-        <header className="shrink-0 z-30 border-b border-v-subtle bg-v-surface/95 backdrop-blur">
-          <div className="px-3 sm:px-5 py-1.5 flex flex-wrap items-center justify-between gap-2 border-b border-v-subtle">
+        <header
+          className={
+            ehHudFlutuante
+              ? 'shrink-0 z-30 px-3 sm:px-4 pt-2 pb-1.5 flex flex-col gap-1.5 items-center bg-transparent'
+              : 'shrink-0 z-30 border-b border-v-subtle bg-v-surface/95 backdrop-blur'
+          }
+        >
+          <div
+            className={
+              ehHudFlutuante
+                ? 'w-full px-3 sm:px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 rounded-3xl xl:rounded-full v-hud-island'
+                : `px-3 sm:px-5 ${ehHudCompacta ? 'py-1' : 'py-1.5'} flex flex-wrap items-center justify-between gap-2 border-b border-v-subtle`
+            }
+          >
             <div className="flex flex-wrap items-center gap-2 min-w-0">
               <div className="flex items-center gap-2 pr-2 border-r border-v-subtle">
-                <div className="w-7 h-7 shrink-0 rounded-md border border-v-accent-dim/80 bg-v-card flex items-center justify-center">
+                <div className="w-7 h-7 shrink-0 rounded-full border border-v-accent/70 bg-v-card/80 flex items-center justify-center shadow-[0_0_14px_rgba(var(--v-accent-rgb),var(--v-glow-alpha))]">
                   <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none">
                     <path
                       d="M12 2L20 9L12 22L4 9L12 2Z"
@@ -637,11 +675,12 @@ export function App() {
                 <span className="font-serif-vitral text-sm tracking-[0.2em] text-v-accent font-semibold">
                   VITRAL
                 </span>
-                <span className="font-mono-vitral text-[11px] px-1.5 rounded bg-v-elev border border-v-border text-v-muted">
-                  2.0
+                <span className="font-mono-vitral text-[10px] px-1.5 py-0.5 rounded-full bg-v-elev/90 border border-v-accent-dim/60 text-v-accent">
+                  3.0
                 </span>
               </div>
 
+              {widgets.mostrarBarraProjetos && (
               <div data-projeto-popover="true" className="relative flex items-center gap-1">
                 {projetos.length === 0 ? (
                   <button
@@ -828,14 +867,15 @@ export function App() {
                   </div>
                 )}
               </div>
+              )}
 
               <button
                 type="button"
                 onClick={() => setCmdkAberto(true)}
-                className="vitral-focus inline-flex items-center gap-2 px-2.5 py-1 rounded-md border border-v-subtle bg-v-card/75 hover:border-v-accent-dim/70 text-xs text-v-dim"
+                className="vitral-focus inline-flex items-center gap-2 px-2.5 py-1 rounded-full border border-v-subtle bg-v-card/65 hover:border-v-accent-dim/70 text-xs text-v-dim"
               >
                 <span className="hidden md:inline">Comandos...</span>
-                <kbd className="font-mono-vitral text-[11px] px-1.5 rounded bg-v-surface border border-v-border text-v-muted">
+                <kbd className="font-mono-vitral text-[10px] px-1.5 rounded-full bg-v-surface border border-v-border text-v-muted">
                   Ctrl+K
                 </kbd>
               </button>
@@ -889,7 +929,38 @@ export function App() {
               )}
             </div>
 
-            <div className="flex items-center gap-1.5 text-xs">
+            <div className="flex items-center gap-1.5 text-xs flex-wrap">
+              {(widgets.mostrarContadoresProjetos || widgets.mostrarTelemetriaTokens || widgets.mostrarRelogio) && (
+                <div className="hidden lg:inline-flex items-center gap-2 px-3 py-1 rounded-full border border-v-subtle bg-v-card/65 font-mono-vitral text-[11px] text-v-muted">
+                  {widgets.mostrarContadoresProjetos && (
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className={totalAtivosGlobal > 0 ? 'text-v-ok font-medium' : 'text-v-ivory'}>
+                        {totalAtivosGlobal} on
+                      </span>
+                      <span className="text-v-dim">·</span>
+                      <span>{totalOrdGlobal} ORD</span>
+                      <span className="text-v-dim">·</span>
+                      <span className={totalAprGlobal > 0 ? 'text-v-err font-medium' : 'text-v-dim'}>
+                        {totalAprGlobal} APR
+                      </span>
+                    </span>
+                  )}
+                  {widgets.mostrarContadoresProjetos && (widgets.mostrarTelemetriaTokens || widgets.mostrarRelogio) && (
+                    <span className="text-v-border">|</span>
+                  )}
+                  {widgets.mostrarTelemetriaTokens && (
+                    <span className="inline-flex items-center gap-1">
+                      <span className="text-v-accent">{formatarTokensCurtos(entradaHojeHud)}</span>
+                      <span className="text-v-ok">({taxaCacheHud}%)</span>
+                    </span>
+                  )}
+                  {widgets.mostrarTelemetriaTokens && widgets.mostrarRelogio && (
+                    <span className="text-v-border">|</span>
+                  )}
+                  {widgets.mostrarRelogio && <span className="text-v-ivory">{horaAtual}</span>}
+                </div>
+              )}
+
               <button
                 type="button"
                 disabled={!estado}
@@ -1028,47 +1099,39 @@ export function App() {
               <span>{pendentesApr} APR</span>
             </button>
 
-            <button
-              type="button"
-              title="Terminal tmux embarcado"
-              aria-label="Terminal tmux"
-              onClick={() => setTerminalAberto(true)}
-              className="vitral-focus hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-v-subtle hover:border-v-accent-dim bg-v-card/75 font-mono-vitral text-[11px] text-v-muted hover:text-v-ivory"
-            >
-              <span>tmux</span>
-            </button>
+            {widgets.mostrarBotaoTmux && (
+              <button
+                type="button"
+                title="Terminal tmux embarcado"
+                aria-label="Terminal tmux"
+                onClick={() => setTerminalAberto(true)}
+                className="vitral-focus hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-v-subtle hover:border-v-accent-dim bg-v-card/70 font-mono-vitral text-[11px] text-v-muted hover:text-v-ivory"
+              >
+                <span>tmux</span>
+              </button>
+            )}
+
+            {widgets.mostrarBotaoPwa && (
+              <button
+                type="button"
+                title="Acesso Remoto & Push Mobile (PWA)"
+                aria-label="Acesso Remoto e PWA"
+                onClick={() => setRemotoAberto(true)}
+                className="vitral-focus hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-v-subtle hover:border-v-accent-dim bg-v-card/70 font-mono-vitral text-[11px] text-v-muted hover:text-v-ivory"
+              >
+                <span>PWA</span>
+              </button>
+            )}
 
             <button
               type="button"
-              title="Acesso Remoto & Push Mobile (PWA)"
-              aria-label="Acesso Remoto e PWA"
-              onClick={() => setRemotoAberto(true)}
-              className="vitral-focus hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-v-subtle hover:border-v-accent-dim bg-v-card/75 font-mono-vitral text-[11px] text-v-muted hover:text-v-ivory"
-            >
-              <span>PWA</span>
-            </button>
-
-            <button
-              type="button"
-              title="Abrir Studio de Customização (,)"
+              title="Abrir Studio UI (Ctrl+,)"
               aria-label="Customizar interface"
               onClick={() => setCustomizacaoAberta(true)}
-              className="vitral-focus inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-v-subtle hover:border-v-accent-dim bg-v-card/75 text-v-accent"
+              className="vitral-focus inline-flex items-center gap-1.5 px-3 py-1 rounded-full border border-v-accent/60 bg-v-accent/10 hover:bg-v-accent/20 text-v-accent font-medium"
             >
-              <svg
-                viewBox="0 0 20 20"
-                className="w-3.5 h-3.5 shrink-0"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.5"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="M4 6h12M4 14h12" />
-                <circle cx="7.5" cy="6" r="1.6" fill="currentColor" />
-                <circle cx="12.5" cy="14" r="1.6" fill="currentColor" />
-              </svg>
-              <span className="font-mono-vitral text-[11px]">UI</span>
+              <span className="text-[11px]">✦</span>
+              <span className="font-mono-vitral text-[11px]">Studio UI</span>
             </button>
 
             <button
@@ -1097,7 +1160,11 @@ export function App() {
             <nav
               role="tablist"
               aria-label="Visões principais"
-              className="px-3 sm:px-5 pt-1.5 flex items-center gap-1 overflow-x-auto vitral-scroll"
+              className={
+                ehHudFlutuante
+                  ? 'max-w-full px-1.5 py-1 flex items-center gap-1 overflow-x-auto v-scroll-hidden rounded-full v-hud-island'
+                  : 'px-3 sm:px-5 pt-1.5 flex items-center gap-1 overflow-x-auto v-scroll-hidden'
+              }
             >
               {visoesVisiveis.map(v => {
                 const ativo = visao === v.id;
@@ -1110,11 +1177,19 @@ export function App() {
                     aria-selected={ativo}
                     title={`${v.label} (atalho ${v.shortcut})`}
                     onClick={() => setVisao(v.id)}
-                    className={`vitral-focus inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium whitespace-nowrap rounded-t-md border border-b-0 transition-colors shrink-0 ${
-                      ativo
-                        ? 'bg-v-bg border-v-accent-dim/80 text-v-accent'
-                        : 'bg-transparent border-transparent text-v-muted hover:text-v-ivory hover:bg-v-card/70'
-                    }`}
+                    className={
+                      ehHudFlutuante
+                        ? `vitral-focus inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium whitespace-nowrap rounded-full border transition-all shrink-0 ${
+                            ativo
+                              ? 'bg-v-elev border-v-accent/70 text-v-accent shadow-[0_0_14px_rgba(var(--v-accent-rgb),var(--v-glow-alpha))]'
+                              : 'bg-transparent border-transparent text-v-muted hover:text-v-ivory hover:bg-v-card/70'
+                          }`
+                        : `vitral-focus inline-flex items-center gap-1.5 px-3 ${ehHudCompacta ? 'py-1.5' : 'py-2'} text-xs font-medium whitespace-nowrap rounded-t-md border border-b-0 transition-colors shrink-0 ${
+                            ativo
+                              ? 'bg-v-bg border-v-accent-dim/80 text-v-accent'
+                              : 'bg-transparent border-transparent text-v-muted hover:text-v-ivory hover:bg-v-card/70'
+                          }`
+                    }
                   >
                     <svg
                       viewBox="0 0 20 20"
@@ -1469,6 +1544,8 @@ export function App() {
         <DockOperacao
           estado={estado}
           expandirNoHover={customizacao.dockHover}
+          mostrarTelemetria={widgets.mostrarTelemetriaTokens}
+          estiloHud={customizacao.estiloHud}
           aoNavegar={setVisao}
         />
       )}

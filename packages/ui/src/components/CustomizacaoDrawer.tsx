@@ -5,6 +5,7 @@ import {
   importarCustomizacaoJson,
   type AcentoVitral,
   type ConfigCustomizacao,
+  type HudWidgetsConfig,
   type TemaVitral,
 } from '../customizacao';
 import type { VisaoAtiva } from '../types';
@@ -18,7 +19,7 @@ interface Props {
   aoNotificar?: (msg: string) => void;
 }
 
-type AbaStudio = 'aparencia' | 'layout' | 'hub' | 'presets';
+type AbaStudio = 'aparencia' | 'hud' | 'layout' | 'hub' | 'presets';
 
 const TEMAS_CATALOGO: Array<{
   id: TemaVitral;
@@ -27,7 +28,6 @@ const TEMAS_CATALOGO: Array<{
   swatchBg: string;
   swatchCard: string;
   swatchAccent: string;
-  swatchText: string;
 }> = [
   {
     id: 'vitral-classico',
@@ -36,7 +36,22 @@ const TEMAS_CATALOGO: Array<{
     swatchBg: '#080607',
     swatchCard: '#1c1616',
     swatchAccent: '#e2ba5d',
-    swatchText: '#f2e7ce',
+  },
+  {
+    id: 'aurora-estelar',
+    nome: 'Aurora Estelar',
+    descricao: 'Cósmico azul & ciano aurora',
+    swatchBg: '#04070f',
+    swatchCard: '#10182b',
+    swatchAccent: '#5ce1e6',
+  },
+  {
+    id: 'cyber-vitral',
+    nome: 'Cyber Vitral',
+    descricao: 'Ônix profundo & ouro solar',
+    swatchBg: '#06060b',
+    swatchCard: '#151726',
+    swatchAccent: '#f3c969',
   },
   {
     id: 'obsidiana-linear',
@@ -45,7 +60,6 @@ const TEMAS_CATALOGO: Array<{
     swatchBg: '#09090b',
     swatchCard: '#18181c',
     swatchAccent: '#a78bfa',
-    swatchText: '#f4f4f6',
   },
   {
     id: 'esmeralda-comando',
@@ -54,7 +68,6 @@ const TEMAS_CATALOGO: Array<{
     swatchBg: '#050a09',
     swatchCard: '#111f1c',
     swatchAccent: '#4ade80',
-    swatchText: '#ecfdf5',
   },
   {
     id: 'pergaminho-claro',
@@ -63,7 +76,6 @@ const TEMAS_CATALOGO: Array<{
     swatchBg: '#f5f1e8',
     swatchCard: '#ffffff',
     swatchAccent: '#8f6216',
-    swatchText: '#1c1613',
   },
   {
     id: 'alto-contraste',
@@ -72,7 +84,6 @@ const TEMAS_CATALOGO: Array<{
     swatchBg: '#000000',
     swatchCard: '#121212',
     swatchAccent: '#ffd452',
-    swatchText: '#ffffff',
   },
 ];
 
@@ -119,7 +130,7 @@ function GrupoOpcoes<T extends string>({
             key={op.id}
             type="button"
             onClick={() => aoSelecionar(op.id)}
-            className={`vitral-focus px-2.5 py-1 rounded border text-xs transition-colors ${
+            className={`vitral-focus px-2.5 py-1 rounded-full border text-xs transition-colors ${
               valor === op.id
                 ? 'border-v-accent bg-v-elev text-v-accent font-medium'
                 : 'border-v-border bg-v-card text-v-muted hover:border-v-accent-dim hover:text-v-ivory'
@@ -148,14 +159,14 @@ function ToggleOpcao({
     <button
       type="button"
       onClick={() => aoAlternar(!ativo)}
-      className="vitral-focus w-full text-left p-2.5 rounded-md border border-v-subtle bg-v-card hover:border-v-accent-dim flex items-center justify-between gap-3"
+      className="vitral-focus w-full text-left p-2.5 rounded-xl border border-v-subtle bg-v-card hover:border-v-accent-dim flex items-center justify-between gap-3 transition-colors"
     >
       <div className="min-w-0">
         <div className="text-xs font-medium text-v-ivory">{titulo}</div>
         <div className="text-[11px] text-v-dim">{descricao}</div>
       </div>
       <span
-        className={`font-mono-vitral text-[11px] px-2 py-0.5 rounded border shrink-0 ${
+        className={`font-mono-vitral text-[10px] px-2.5 py-0.5 rounded-full border shrink-0 ${
           ativo
             ? 'border-v-ok/60 bg-v-ok/15 text-v-ok'
             : 'border-v-border bg-v-surface text-v-dim'
@@ -191,6 +202,15 @@ export function CustomizacaoDrawer({
     aoAlterar({ abasOcultas: lista, abaInicial: proxInicial });
   }
 
+  function atualizarWidget<K extends keyof HudWidgetsConfig>(chave: K, valor: HudWidgetsConfig[K]) {
+    aoAlterar({
+      hudWidgets: {
+        ...config.hudWidgets,
+        [chave]: valor,
+      },
+    });
+  }
+
   async function copiarJson() {
     const payload = exportarCustomizacaoJson(config);
     try {
@@ -216,22 +236,22 @@ export function CustomizacaoDrawer({
 
   return (
     <>
-      <div onClick={aoFechar} className="fixed inset-0 z-40 bg-black/15" />
+      <div onClick={aoFechar} className="fixed inset-0 z-40 bg-black/25 backdrop-blur-[2px]" />
       <aside
         role="dialog"
         aria-modal="true"
         aria-label="Studio de Customização do Vitral"
-        className="v-drawer-in fixed top-0 right-0 bottom-0 z-50 w-full max-w-lg bg-v-surface/95 backdrop-blur border-l border-v-accent-dim shadow-2xl flex flex-col"
+        className="v-drawer-in fixed top-2 right-2 bottom-2 z-50 w-full max-w-lg rounded-3xl v-hud-island flex flex-col overflow-hidden"
       >
-        <div className="px-5 py-3.5 border-b border-v-subtle bg-v-card flex items-center justify-between gap-3">
+        <div className="px-5 py-3.5 border-b border-v-subtle bg-v-card/70 flex items-center justify-between gap-3">
           <div>
-            <h2 className="font-serif-vitral text-base text-v-accent tracking-wider">Studio de Customização</h2>
-            <p className="text-xs text-v-dim">Personalize tema, layout, abas e Hub ao vivo.</p>
+            <h2 className="font-serif-vitral text-base text-v-accent tracking-wider">✦ Studio UI</h2>
+            <p className="text-xs text-v-dim">Personalize absolutamente tudo: HUD, formas, brilho, temas e nós.</p>
           </div>
           <button
             type="button"
             onClick={aoFechar}
-            className="vitral-focus px-2.5 py-1 rounded border border-v-border hover:border-v-accent-dim text-xs text-v-muted"
+            className="vitral-focus px-3 py-1 rounded-full border border-v-border hover:border-v-accent-dim text-xs text-v-muted"
           >
             Fechar
           </button>
@@ -240,13 +260,14 @@ export function CustomizacaoDrawer({
         <div
           role="tablist"
           aria-label="Seções de customização"
-          className="px-4 py-2 border-b border-v-subtle bg-v-surface flex items-center gap-1.5 overflow-x-auto vitral-scroll text-xs"
+          className="px-4 py-2 border-b border-v-subtle bg-v-surface/60 flex items-center gap-1.5 overflow-x-auto v-scroll-hidden text-xs"
         >
           {(
             [
               ['aparencia', 'Aparência'],
-              ['layout', 'Layout & Abas'],
-              ['hub', 'Hub Espacial'],
+              ['hud', 'HUD & Widgets'],
+              ['layout', 'Layout'],
+              ['hub', 'Torre & Nós'],
               ['presets', 'Presets'],
             ] as const
           ).map(([id, label]) => (
@@ -256,10 +277,10 @@ export function CustomizacaoDrawer({
               role="tab"
               aria-selected={aba === id}
               onClick={() => setAba(id)}
-              className={`vitral-focus px-3 py-1.5 rounded border whitespace-nowrap transition-colors ${
+              className={`vitral-focus px-3 py-1.5 rounded-full border whitespace-nowrap transition-colors ${
                 aba === id
                   ? 'border-v-accent bg-v-elev text-v-accent font-medium'
-                  : 'border-v-border bg-v-card text-v-muted hover:text-v-ivory'
+                  : 'border-v-border/70 bg-v-card/70 text-v-muted hover:text-v-ivory'
               }`}
             >
               {label}
@@ -270,9 +291,9 @@ export function CustomizacaoDrawer({
         <div className="flex-1 overflow-y-auto vitral-scroll p-4 space-y-4">
           {aba === 'aparencia' && (
             <>
-              <section className="space-y-2.5 p-3.5 rounded-lg border border-v-subtle bg-v-surface">
+              <section className="space-y-2.5 p-3.5 rounded-2xl border border-v-subtle bg-v-surface/75">
                 <h3 className="font-serif-vitral text-xs text-v-accent uppercase tracking-wider">
-                  Tema da Interface
+                  Tema da Interface (7 estilos)
                 </h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {TEMAS_CATALOGO.map(t => {
@@ -282,18 +303,18 @@ export function CustomizacaoDrawer({
                         key={t.id}
                         type="button"
                         onClick={() => aoAlterar({ tema: t.id })}
-                        className={`vitral-focus text-left p-2.5 rounded-md border flex items-center gap-2.5 transition-colors ${
+                        className={`vitral-focus text-left p-2.5 rounded-xl border flex items-center gap-2.5 transition-colors ${
                           ativo
                             ? 'border-v-accent bg-v-elev'
-                            : 'border-v-subtle bg-v-card hover:border-v-accent-dim'
+                            : 'border-v-subtle bg-v-card/80 hover:border-v-accent-dim'
                         }`}
                       >
                         <span
-                          className="w-8 h-8 rounded border border-white/15 shrink-0 flex items-center justify-center"
+                          className="w-8 h-8 rounded-full border border-white/15 shrink-0 flex items-center justify-center"
                           style={{ backgroundColor: t.swatchBg }}
                         >
                           <span
-                            className="w-4 h-4 rounded-sm border"
+                            className="w-4 h-4 rounded-full border"
                             style={{ backgroundColor: t.swatchCard, borderColor: t.swatchAccent }}
                           />
                         </span>
@@ -307,9 +328,9 @@ export function CustomizacaoDrawer({
                 </div>
               </section>
 
-              <section className="space-y-3 p-3.5 rounded-lg border border-v-subtle bg-v-surface">
+              <section className="space-y-3 p-3.5 rounded-2xl border border-v-subtle bg-v-surface/75">
                 <h3 className="font-serif-vitral text-xs text-v-accent uppercase tracking-wider">
-                  Cor de Acento &amp; Tipografia
+                  Cor de Acento, Glow &amp; Vidro
                 </h3>
                 <div className="space-y-1.5">
                   <div className="text-[11px] uppercase tracking-wider text-v-dim">Cor de Destaque</div>
@@ -319,7 +340,7 @@ export function CustomizacaoDrawer({
                         key={ac.id}
                         type="button"
                         onClick={() => aoAlterar({ acento: ac.id })}
-                        className={`vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded border text-xs ${
+                        className={`vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs ${
                           config.acento === ac.id
                             ? 'border-v-accent bg-v-elev text-v-accent font-medium'
                             : 'border-v-border bg-v-card text-v-muted hover:text-v-ivory'
@@ -335,7 +356,7 @@ export function CustomizacaoDrawer({
                       </button>
                     ))}
                     {config.acento === 'custom' && (
-                      <label className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded border border-v-accent-dim bg-v-card text-xs text-v-ivory cursor-pointer">
+                      <label className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border border-v-accent-dim bg-v-card text-xs text-v-ivory cursor-pointer">
                         <input
                           type="color"
                           value={config.acentoCustomHex}
@@ -350,15 +371,54 @@ export function CustomizacaoDrawer({
                 </div>
 
                 <GrupoOpcoes
+                  titulo="Intensidade de Glow"
+                  valor={config.intensidadeGlow}
+                  opcoes={[
+                    { id: 'desligado', label: 'Desligado' },
+                    { id: 'sutil', label: 'Sutil' },
+                    { id: 'futurista', label: 'Futurista' },
+                    { id: 'intenso', label: 'Intenso' },
+                  ]}
+                  aoSelecionar={v => aoAlterar({ intensidadeGlow: v })}
+                />
+
+                <GrupoOpcoes
+                  titulo="Vidro / Blur"
+                  valor={config.intensidadeVidro}
+                  opcoes={[
+                    { id: 'leve', label: 'Leve' },
+                    { id: 'medio', label: 'Médio' },
+                    { id: 'forte', label: 'Forte' },
+                  ]}
+                  aoSelecionar={v => aoAlterar({ intensidadeVidro: v })}
+                />
+
+                <GrupoOpcoes
+                  titulo="Cantos e Bordas"
+                  valor={config.raioBorda}
+                  opcoes={[
+                    { id: 'reto', label: 'Reto' },
+                    { id: 'padrao', label: 'Padrão' },
+                    { id: 'suave', label: 'Suave' },
+                    { id: 'futurista', label: 'Futurista' },
+                  ]}
+                  aoSelecionar={v => aoAlterar({ raioBorda: v })}
+                />
+              </section>
+
+              <section className="space-y-3 p-3.5 rounded-2xl border border-v-subtle bg-v-surface/75">
+                <h3 className="font-serif-vitral text-xs text-v-accent uppercase tracking-wider">
+                  Tipografia, Densidade &amp; Movimento
+                </h3>
+                <GrupoOpcoes
                   titulo="Estilo Tipográfico"
                   valor={config.tipografia}
                   opcoes={[
-                    { id: 'editorial', label: 'Editorial Vitral (Cinzel)' },
-                    { id: 'tecnica', label: 'Técnico Limpo (Sans)' },
+                    { id: 'editorial', label: 'Editorial (Cinzel)' },
+                    { id: 'tecnica', label: 'Técnico (Sans)' },
                   ]}
                   aoSelecionar={v => aoAlterar({ tipografia: v })}
                 />
-
                 <GrupoOpcoes
                   titulo="Escala de Fonte"
                   valor={config.escalaFonte}
@@ -369,12 +429,6 @@ export function CustomizacaoDrawer({
                   ]}
                   aoSelecionar={v => aoAlterar({ escalaFonte: v })}
                 />
-              </section>
-
-              <section className="space-y-3 p-3.5 rounded-lg border border-v-subtle bg-v-surface">
-                <h3 className="font-serif-vitral text-xs text-v-accent uppercase tracking-wider">
-                  Superfícies, Densidade &amp; Movimento
-                </h3>
                 <GrupoOpcoes
                   titulo="Densidade"
                   valor={config.densidade}
@@ -396,16 +450,6 @@ export function CustomizacaoDrawer({
                   aoSelecionar={v => aoAlterar({ superficie: v })}
                 />
                 <GrupoOpcoes
-                  titulo="Cantos e Bordas"
-                  valor={config.raioBorda}
-                  opcoes={[
-                    { id: 'reto', label: 'Reto' },
-                    { id: 'padrao', label: 'Padrão' },
-                    { id: 'suave', label: 'Suave' },
-                  ]}
-                  aoSelecionar={v => aoAlterar({ raioBorda: v })}
-                />
-                <GrupoOpcoes
                   titulo="Animações"
                   valor={config.animacoes}
                   opcoes={[
@@ -418,9 +462,89 @@ export function CustomizacaoDrawer({
             </>
           )}
 
+          {aba === 'hud' && (
+            <>
+              <section className="space-y-3 p-3.5 rounded-2xl border border-v-subtle bg-v-surface/75">
+                <h3 className="font-serif-vitral text-xs text-v-accent uppercase tracking-wider">
+                  Formato da HUD Principal
+                </h3>
+                <GrupoOpcoes
+                  titulo="Estilo da HUD"
+                  valor={config.estiloHud}
+                  opcoes={[
+                    { id: 'flutuante', label: 'Flutuante (Ilhas)' },
+                    { id: 'compacta', label: 'Compacta' },
+                    { id: 'classica', label: 'Clássica' },
+                  ]}
+                  aoSelecionar={v => aoAlterar({ estiloHud: v })}
+                />
+              </section>
+
+              <section className="space-y-2 p-3.5 rounded-2xl border border-v-subtle bg-v-surface/75">
+                <h3 className="font-serif-vitral text-xs text-v-accent uppercase tracking-wider mb-1">
+                  Widgets &amp; Informações Visíveis
+                </h3>
+                <ToggleOpcao
+                  titulo="Relógio ao vivo na HUD"
+                  descricao="Exibe a hora atual (HH:MM) no chip de telemetria."
+                  ativo={config.hudWidgets.mostrarRelogio}
+                  aoAlternar={v => atualizarWidget('mostrarRelogio', v)}
+                />
+                <ToggleOpcao
+                  titulo="Telemetria de Tokens &amp; Cache"
+                  descricao="Mostra consumo de entrada e taxa de cache na HUD e rodapé."
+                  ativo={config.hudWidgets.mostrarTelemetriaTokens}
+                  aoAlternar={v => atualizarWidget('mostrarTelemetriaTokens', v)}
+                />
+                <ToggleOpcao
+                  titulo="Contadores globais (ativos / ORD / APR)"
+                  descricao="Exibe o resumo vivo de agentes, ordens e aprovações."
+                  ativo={config.hudWidgets.mostrarContadoresProjetos}
+                  aoAlternar={v => atualizarWidget('mostrarContadoresProjetos', v)}
+                />
+                <ToggleOpcao
+                  titulo="Seletor rápido de projetos"
+                  descricao="Mostra a pílula de projetos anexados diretamente na HUD."
+                  ativo={config.hudWidgets.mostrarBarraProjetos}
+                  aoAlternar={v => atualizarWidget('mostrarBarraProjetos', v)}
+                />
+                <ToggleOpcao
+                  titulo="Botão tmux"
+                  descricao="Atalho para abrir o terminal tmux embarcado na HUD."
+                  ativo={config.hudWidgets.mostrarBotaoTmux}
+                  aoAlternar={v => atualizarWidget('mostrarBotaoTmux', v)}
+                />
+                <ToggleOpcao
+                  titulo="Botão PWA"
+                  descricao="Atalho para pareamento remoto e notificações mobile."
+                  ativo={config.hudWidgets.mostrarBotaoPwa}
+                  aoAlternar={v => atualizarWidget('mostrarBotaoPwa', v)}
+                />
+                <ToggleOpcao
+                  titulo="Botões do Core (Painel Core / Despachar)"
+                  descricao="Controles rápidos de governança estrela na Torre multi-projetos."
+                  ativo={config.hudWidgets.mostrarBotaoCore}
+                  aoAlternar={v => atualizarWidget('mostrarBotaoCore', v)}
+                />
+                <ToggleOpcao
+                  titulo="Rótulos de seção no canvas"
+                  descricao="Exibe textos guia TIMES, HUB CENTRAL e NÚCLEOS no espaço."
+                  ativo={config.hudWidgets.mostrarRotulosCanvas}
+                  aoAlternar={v => atualizarWidget('mostrarRotulosCanvas', v)}
+                />
+                <ToggleOpcao
+                  titulo="Constelação livre sem molduras (Todos)"
+                  descricao="Remove os retângulos dos projetos exibindo clusters orgânicos."
+                  ativo={config.hudWidgets.semMoldurasTodos}
+                  aoAlternar={v => atualizarWidget('semMoldurasTodos', v)}
+                />
+              </section>
+            </>
+          )}
+
           {aba === 'layout' && (
             <>
-              <section className="space-y-3 p-3.5 rounded-lg border border-v-subtle bg-v-surface">
+              <section className="space-y-3 p-3.5 rounded-2xl border border-v-subtle bg-v-surface/75">
                 <h3 className="font-serif-vitral text-xs text-v-accent uppercase tracking-wider">
                   Navegação &amp; Favoritos
                 </h3>
@@ -428,7 +552,7 @@ export function CustomizacaoDrawer({
                   titulo="Estilo da Barra de Navegação"
                   valor={config.modoNavegacao}
                   opcoes={[
-                    { id: 'abas-topo', label: 'Abas fixas no topo' },
+                    { id: 'abas-topo', label: 'Abas no topo' },
                     { id: 'rail-lateral', label: 'Rail lateral no hover' },
                   ]}
                   aoSelecionar={v => aoAlterar({ modoNavegacao: v })}
@@ -448,7 +572,7 @@ export function CustomizacaoDrawer({
                   <select
                     value={config.abaInicial}
                     onChange={e => aoAlterar({ abaInicial: e.target.value as VisaoAtiva })}
-                    className="vitral-focus w-full bg-v-card border border-v-border rounded px-2.5 py-1.5 text-xs text-v-ivory"
+                    className="vitral-focus w-full bg-v-card border border-v-border rounded-xl px-2.5 py-1.5 text-xs text-v-ivory"
                   >
                     {ABAS_DISPONIVEIS.filter(a => !config.abasOcultas.includes(a.id)).map(a => (
                       <option key={a.id} value={a.id}>
@@ -459,7 +583,7 @@ export function CustomizacaoDrawer({
                 </div>
               </section>
 
-              <section className="space-y-2.5 p-3.5 rounded-lg border border-v-subtle bg-v-surface">
+              <section className="space-y-2.5 p-3.5 rounded-2xl border border-v-subtle bg-v-surface/75">
                 <h3 className="font-serif-vitral text-xs text-v-accent uppercase tracking-wider">
                   Abas Visíveis
                 </h3>
@@ -470,7 +594,7 @@ export function CustomizacaoDrawer({
                     return (
                       <label
                         key={a.id}
-                        className={`flex items-center justify-between gap-2 px-2.5 py-1.5 rounded border text-xs ${
+                        className={`flex items-center justify-between gap-2 px-3 py-1.5 rounded-xl border text-xs ${
                           fixa
                             ? 'border-v-subtle bg-v-card/50 text-v-dim cursor-not-allowed'
                             : 'border-v-subtle bg-v-card text-v-ivory cursor-pointer hover:border-v-accent-dim'
@@ -490,7 +614,7 @@ export function CustomizacaoDrawer({
                 </div>
               </section>
 
-              <section className="space-y-2.5 p-3.5 rounded-lg border border-v-subtle bg-v-surface">
+              <section className="space-y-2.5 p-3.5 rounded-2xl border border-v-subtle bg-v-surface/75">
                 <h3 className="font-serif-vitral text-xs text-v-accent uppercase tracking-wider">
                   Comportamento &amp; Foco
                 </h3>
@@ -518,7 +642,79 @@ export function CustomizacaoDrawer({
 
           {aba === 'hub' && (
             <>
-              <section className="space-y-3 p-3.5 rounded-lg border border-v-subtle bg-v-surface">
+              <section className="space-y-3 p-3.5 rounded-2xl border border-v-subtle bg-v-surface/75">
+                <h3 className="font-serif-vitral text-xs text-v-accent uppercase tracking-wider">
+                  Forma dos Nós &amp; Fundo Cósmico
+                </h3>
+                <GrupoOpcoes
+                  titulo="Forma dos Nós na Torre"
+                  valor={config.formaNoTorre}
+                  opcoes={[
+                    { id: 'capsula', label: 'Cápsula' },
+                    { id: 'orbe', label: 'Orbe Estelar' },
+                    { id: 'cristal', label: 'Cristal' },
+                    { id: 'cartao', label: 'Cartão' },
+                  ]}
+                  aoSelecionar={v => aoAlterar({ formaNoTorre: v })}
+                />
+                <GrupoOpcoes
+                  titulo="Fundo do Espaço"
+                  valor={config.fundoEspaco}
+                  opcoes={[
+                    { id: 'estelar', label: 'Estelar' },
+                    { id: 'nebulosa', label: 'Nebulosa' },
+                    { id: 'pontos', label: 'Pontos' },
+                    { id: 'grade', label: 'Grade' },
+                    { id: 'liso', label: 'Liso' },
+                  ]}
+                  aoSelecionar={v => aoAlterar({ fundoEspaco: v })}
+                />
+                <GrupoOpcoes
+                  titulo="Visualização do Swarm na Torre"
+                  valor={config.modoSwarmTorre}
+                  opcoes={[
+                    { id: 'satelites', label: 'Satélites Orbitais' },
+                    { id: 'colmeia', label: 'Colmeia no Card' },
+                    { id: 'arvore', label: 'Árvore Ramificada' },
+                    { id: 'cluster', label: 'Zona / Enclave' },
+                    { id: 'faixa-viva', label: 'Painel HUD' },
+                    { id: 'oculto', label: 'Só Badge' },
+                  ]}
+                  aoSelecionar={v => aoAlterar({ modoSwarmTorre: v })}
+                />
+                <GrupoOpcoes
+                  titulo="Organização dos Nós"
+                  valor={config.layoutHub}
+                  opcoes={[
+                    { id: 'hub-lateral', label: 'Hub Lateral' },
+                    { id: 'orbital', label: 'Orbital' },
+                    { id: 'grade', label: 'Grade Organizada' },
+                  ]}
+                  aoSelecionar={v => aoAlterar({ layoutHub: v })}
+                />
+                <GrupoOpcoes
+                  titulo="Cards no Espaço"
+                  valor={config.modoCardHub}
+                  opcoes={[
+                    { id: 'hover-expand', label: 'Expandir no hover' },
+                    { id: 'detalhado', label: 'Sempre detalhado' },
+                    { id: 'compacto', label: 'Sempre limpo' },
+                  ]}
+                  aoSelecionar={v => aoAlterar({ modoCardHub: v })}
+                />
+                <GrupoOpcoes
+                  titulo="Espaçamento entre Nós"
+                  valor={config.espacamentoHub}
+                  opcoes={[
+                    { id: 'compacto', label: 'Compacto' },
+                    { id: 'normal', label: 'Normal' },
+                    { id: 'amplo', label: 'Amplo' },
+                  ]}
+                  aoSelecionar={v => aoAlterar({ espacamentoHub: v })}
+                />
+              </section>
+
+              <section className="space-y-3 p-3.5 rounded-2xl border border-v-subtle bg-v-surface/75">
                 <h3 className="font-serif-vitral text-xs text-v-accent uppercase tracking-wider">
                   Conexões do Orquestrador
                 </h3>
@@ -554,68 +750,9 @@ export function CustomizacaoDrawer({
                   ]}
                   aoSelecionar={v => aoAlterar({ opacidadeConexao: v })}
                 />
-              </section>
-
-              <section className="space-y-3 p-3.5 rounded-lg border border-v-subtle bg-v-surface">
-                <h3 className="font-serif-vitral text-xs text-v-accent uppercase tracking-wider">
-                  Espaço &amp; Cards
-                </h3>
-                <GrupoOpcoes
-                  titulo="Visualização do Swarm na Torre"
-                  valor={config.modoSwarmTorre}
-                  opcoes={[
-                    { id: 'satelites', label: 'Satélites Orbitais' },
-                    { id: 'colmeia', label: 'Colmeia no Card' },
-                    { id: 'arvore', label: 'Árvore Ramificada' },
-                    { id: 'cluster', label: 'Zona / Enclave' },
-                    { id: 'faixa-viva', label: 'Painel HUD' },
-                    { id: 'oculto', label: 'Só Badge' },
-                  ]}
-                  aoSelecionar={v => aoAlterar({ modoSwarmTorre: v })}
-                />
-                <GrupoOpcoes
-                  titulo="Organização dos Nós"
-                  valor={config.layoutHub}
-                  opcoes={[
-                    { id: 'hub-lateral', label: 'Hub Lateral' },
-                    { id: 'orbital', label: 'Orbital' },
-                    { id: 'grade', label: 'Grade Organizada' },
-                  ]}
-                  aoSelecionar={v => aoAlterar({ layoutHub: v })}
-                />
-                <GrupoOpcoes
-                  titulo="Cards no Espaço"
-                  valor={config.modoCardHub}
-                  opcoes={[
-                    { id: 'hover-expand', label: 'Expandir ao passar mouse' },
-                    { id: 'detalhado', label: 'Sempre detalhado' },
-                    { id: 'compacto', label: 'Sempre limpo' },
-                  ]}
-                  aoSelecionar={v => aoAlterar({ modoCardHub: v })}
-                />
-                <GrupoOpcoes
-                  titulo="Espaçamento entre Cards"
-                  valor={config.espacamentoHub}
-                  opcoes={[
-                    { id: 'compacto', label: 'Compacto' },
-                    { id: 'normal', label: 'Normal' },
-                    { id: 'amplo', label: 'Amplo' },
-                  ]}
-                  aoSelecionar={v => aoAlterar({ espacamentoHub: v })}
-                />
-                <GrupoOpcoes
-                  titulo="Fundo do Espaço"
-                  valor={config.fundoEspaco}
-                  opcoes={[
-                    { id: 'pontos', label: 'Pontos sutis' },
-                    { id: 'grade', label: 'Grade fina' },
-                    { id: 'liso', label: 'Liso' },
-                  ]}
-                  aoSelecionar={v => aoAlterar({ fundoEspaco: v })}
-                />
                 <ToggleOpcao
-                  titulo="Exibir Minimapa no canto direito"
-                  descricao="Permite enxergar todo o mapa e navegar clicando."
+                  titulo="Exibir Radar / Minimapa no canto direito"
+                  descricao="Permite enxergar toda a constelação e navegar clicando."
                   ativo={config.mostrarMinimapa}
                   aoAlternar={v => aoAlterar({ mostrarMinimapa: v })}
                 />
@@ -627,7 +764,7 @@ export function CustomizacaoDrawer({
                 />
               </section>
 
-              <section className="space-y-3 p-3.5 rounded-lg border border-v-subtle bg-v-surface">
+              <section className="space-y-3 p-3.5 rounded-2xl border border-v-subtle bg-v-surface/75">
                 <h3 className="font-serif-vitral text-xs text-v-accent uppercase tracking-wider">
                   Grafo de Conhecimento (Obsidian)
                 </h3>
@@ -665,7 +802,7 @@ export function CustomizacaoDrawer({
 
           {aba === 'presets' && (
             <>
-              <section className="space-y-2.5 p-3.5 rounded-lg border border-v-subtle bg-v-surface">
+              <section className="space-y-2.5 p-3.5 rounded-2xl border border-v-subtle bg-v-surface/75">
                 <h3 className="font-serif-vitral text-xs text-v-accent uppercase tracking-wider">
                   Perfis Prontos (1 Clique)
                 </h3>
@@ -678,7 +815,7 @@ export function CustomizacaoDrawer({
                         aoAlterar(preset.parcial);
                         aoNotificar?.(`Preset "${preset.nome}" aplicado`);
                       }}
-                      className="vitral-focus w-full text-left p-3 rounded-md border border-v-subtle bg-v-card hover:border-v-accent-dim space-y-1"
+                      className="vitral-focus w-full text-left p-3 rounded-xl border border-v-subtle bg-v-card hover:border-v-accent-dim space-y-1 transition-colors"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-semibold text-v-accent">{preset.nome}</span>
@@ -690,7 +827,7 @@ export function CustomizacaoDrawer({
                 </div>
               </section>
 
-              <section className="space-y-2.5 p-3.5 rounded-lg border border-v-subtle bg-v-surface">
+              <section className="space-y-2.5 p-3.5 rounded-2xl border border-v-subtle bg-v-surface/75">
                 <div className="flex items-center justify-between gap-2">
                   <h3 className="font-serif-vitral text-xs text-v-accent uppercase tracking-wider">
                     Exportar / Importar JSON
@@ -698,7 +835,7 @@ export function CustomizacaoDrawer({
                   <button
                     type="button"
                     onClick={copiarJson}
-                    className="vitral-focus px-2.5 py-1 rounded border border-v-accent-dim bg-v-elev text-xs text-v-accent"
+                    className="vitral-focus px-2.5 py-1 rounded-full border border-v-accent-dim bg-v-elev text-xs text-v-accent"
                   >
                     Copiar JSON atual
                   </button>
@@ -708,7 +845,7 @@ export function CustomizacaoDrawer({
                   value={jsonImport}
                   onChange={e => setJsonImport(e.target.value)}
                   placeholder="Cole aqui o JSON de configuração de UI para aplicar..."
-                  className="vitral-focus w-full bg-v-bg border border-v-border rounded p-2.5 font-mono-vitral text-[11px] text-v-ivory"
+                  className="vitral-focus w-full bg-v-bg border border-v-border rounded-xl p-2.5 font-mono-vitral text-[11px] text-v-ivory"
                 />
                 {erroImport && <div className="text-[11px] text-v-err">{erroImport}</div>}
                 <div className="flex justify-end">
@@ -716,7 +853,7 @@ export function CustomizacaoDrawer({
                     type="button"
                     disabled={!jsonImport.trim()}
                     onClick={aplicarJsonImportado}
-                    className="vitral-focus px-3 py-1.5 rounded border border-v-accent-dim bg-v-card hover:bg-v-elev text-xs text-v-ivory disabled:opacity-50"
+                    className="vitral-focus px-3 py-1.5 rounded-full border border-v-accent-dim bg-v-card hover:bg-v-elev text-xs text-v-ivory disabled:opacity-50"
                   >
                     Aplicar JSON
                   </button>
@@ -726,11 +863,11 @@ export function CustomizacaoDrawer({
           )}
         </div>
 
-        <div className="px-5 py-3 border-t border-v-subtle bg-v-card flex items-center justify-between gap-2">
+        <div className="px-5 py-3 border-t border-v-subtle bg-v-card/70 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={aoRestaurar}
-            className="vitral-focus px-3 py-1.5 rounded border border-v-border hover:border-v-accent-dim text-xs text-v-muted"
+            className="vitral-focus px-3 py-1.5 rounded-full border border-v-border hover:border-v-accent-dim text-xs text-v-muted"
           >
             Restaurar padrão
           </button>

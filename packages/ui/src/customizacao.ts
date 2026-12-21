@@ -2,6 +2,8 @@ import type { VisaoAtiva } from './types';
 
 export type TemaVitral =
   | 'vitral-classico'
+  | 'aurora-estelar'
+  | 'cyber-vitral'
   | 'obsidiana-linear'
   | 'esmeralda-comando'
   | 'pergaminho-claro'
@@ -17,6 +19,40 @@ export type EstiloGrafoTorre = 'constelacao' | 'nebulosa' | 'blueprint' | 'orbit
 
 export type OpacidadeGrafoTorre = 'sutil' | 'equilibrado' | 'destaque';
 
+export type FormaNoTorre = 'capsula' | 'orbe' | 'cristal' | 'cartao';
+
+export type EstiloHud = 'flutuante' | 'compacta' | 'classica';
+
+export type IntensidadeGlow = 'desligado' | 'sutil' | 'futurista' | 'intenso';
+
+export type IntensidadeVidro = 'leve' | 'medio' | 'forte';
+
+export type FundoEspaco = 'estelar' | 'nebulosa' | 'pontos' | 'grade' | 'liso';
+
+export interface HudWidgetsConfig {
+  mostrarRelogio: boolean;
+  mostrarTelemetriaTokens: boolean;
+  mostrarContadoresProjetos: boolean;
+  mostrarBarraProjetos: boolean;
+  mostrarBotaoTmux: boolean;
+  mostrarBotaoPwa: boolean;
+  mostrarBotaoCore: boolean;
+  mostrarRotulosCanvas: boolean;
+  semMoldurasTodos: boolean;
+}
+
+export const HUD_WIDGETS_PADRAO: HudWidgetsConfig = {
+  mostrarRelogio: true,
+  mostrarTelemetriaTokens: true,
+  mostrarContadoresProjetos: true,
+  mostrarBarraProjetos: true,
+  mostrarBotaoTmux: true,
+  mostrarBotaoPwa: true,
+  mostrarBotaoCore: true,
+  mostrarRotulosCanvas: true,
+  semMoldurasTodos: true,
+};
+
 export interface ConfigCustomizacao {
   tema: TemaVitral;
   acento: AcentoVitral;
@@ -24,7 +60,11 @@ export interface ConfigCustomizacao {
   tipografia: 'editorial' | 'tecnica';
   densidade: 'compacta' | 'balanceada' | 'espacosa';
   superficie: 'vidro' | 'solido' | 'minimal';
-  raioBorda: 'reto' | 'padrao' | 'suave';
+  raioBorda: 'reto' | 'padrao' | 'suave' | 'futurista';
+  formaNoTorre: FormaNoTorre;
+  estiloHud: EstiloHud;
+  intensidadeGlow: IntensidadeGlow;
+  intensidadeVidro: IntensidadeVidro;
   modoNavegacao: 'abas-topo' | 'rail-lateral';
   abasOcultas: VisaoAtiva[];
   abaInicial: VisaoAtiva;
@@ -43,10 +83,11 @@ export interface ConfigCustomizacao {
   grafoTorreInterativo: boolean;
   dockHover: boolean;
   inspetorInicial: boolean;
-  fundoEspaco: 'pontos' | 'liso' | 'grade';
+  fundoEspaco: FundoEspaco;
   animacoes: 'suaves' | 'minimas';
   escalaFonte: 'compacto' | 'confortavel' | 'amplo';
   mostrarAtalhosAbas: boolean;
+  hudWidgets: HudWidgetsConfig;
 }
 
 export const CUSTOMIZACAO_PADRAO: ConfigCustomizacao = {
@@ -56,7 +97,11 @@ export const CUSTOMIZACAO_PADRAO: ConfigCustomizacao = {
   tipografia: 'editorial',
   densidade: 'balanceada',
   superficie: 'vidro',
-  raioBorda: 'padrao',
+  raioBorda: 'futurista',
+  formaNoTorre: 'capsula',
+  estiloHud: 'flutuante',
+  intensidadeGlow: 'futurista',
+  intensidadeVidro: 'forte',
   modoNavegacao: 'abas-topo',
   abasOcultas: [],
   abaInicial: 'torre',
@@ -75,10 +120,11 @@ export const CUSTOMIZACAO_PADRAO: ConfigCustomizacao = {
   grafoTorreInterativo: true,
   dockHover: true,
   inspetorInicial: false,
-  fundoEspaco: 'pontos',
+  fundoEspaco: 'estelar',
   animacoes: 'suaves',
   escalaFonte: 'confortavel',
   mostrarAtalhosAbas: true,
+  hudWidgets: { ...HUD_WIDGETS_PADRAO },
 };
 
 export interface PresetUiItem {
@@ -90,11 +136,71 @@ export interface PresetUiItem {
 
 export const PRESETS_UI: PresetUiItem[] = [
   {
-    id: 'executivo-limpo',
-    nome: 'Executivo Limpo',
-    descricao: 'Vitral clássico com hover progressivo, favoritos em dropdown, conexões sob demanda e leitura limpa.',
+    id: 'constelacao-futurista',
+    nome: 'Constelação Futurista',
+    descricao: 'Cápsulas translúcidas, campo estelar profundo, HUD em ilhas flutuantes e brilho calibrado.',
     parcial: {
       ...CUSTOMIZACAO_PADRAO,
+      hudWidgets: { ...HUD_WIDGETS_PADRAO },
+    },
+  },
+  {
+    id: 'orbita-holografica',
+    nome: 'Órbita Holográfica',
+    descricao: 'Tema Aurora Estelar com nós em orbe circular, anéis orbitais, glow intenso e HUD flutuante.',
+    parcial: {
+      tema: 'aurora-estelar',
+      acento: 'tema',
+      tipografia: 'tecnica',
+      superficie: 'vidro',
+      raioBorda: 'futurista',
+      formaNoTorre: 'orbe',
+      estiloHud: 'flutuante',
+      intensidadeGlow: 'intenso',
+      intensidadeVidro: 'forte',
+      fundoEspaco: 'estelar',
+      estiloGrafoTorre: 'orbital',
+      estiloConexao: 'pulso',
+      hudWidgets: { ...HUD_WIDGETS_PADRAO },
+    },
+  },
+  {
+    id: 'cristal-tatico',
+    nome: 'Cristal Tático',
+    descricao: 'Cyber Vitral com nós octogonais em cristal, fundo nebulosa, rail lateral e telemetria ativa.',
+    parcial: {
+      tema: 'cyber-vitral',
+      acento: 'tema',
+      tipografia: 'tecnica',
+      superficie: 'vidro',
+      raioBorda: 'futurista',
+      formaNoTorre: 'cristal',
+      estiloHud: 'flutuante',
+      intensidadeGlow: 'futurista',
+      intensidadeVidro: 'medio',
+      fundoEspaco: 'nebulosa',
+      modoNavegacao: 'rail-lateral',
+      estiloGrafoTorre: 'blueprint',
+      estiloConexao: 'solida',
+      hudWidgets: { ...HUD_WIDGETS_PADRAO },
+    },
+  },
+  {
+    id: 'executivo-limpo',
+    nome: 'Executivo Clássico',
+    descricao: 'Cartões tradicionais com hover progressivo, favoritos em dropdown e leitura limpa.',
+    parcial: {
+      tema: 'vitral-classico',
+      acento: 'tema',
+      tipografia: 'editorial',
+      raioBorda: 'padrao',
+      formaNoTorre: 'cartao',
+      estiloHud: 'classica',
+      intensidadeGlow: 'sutil',
+      intensidadeVidro: 'medio',
+      fundoEspaco: 'pontos',
+      estiloConexao: 'hover',
+      hudWidgets: { ...HUD_WIDGETS_PADRAO, semMoldurasTodos: false },
     },
   },
   {
@@ -107,6 +213,8 @@ export const PRESETS_UI: PresetUiItem[] = [
       densidade: 'compacta',
       escalaFonte: 'compacto',
       modoCardHub: 'detalhado',
+      formaNoTorre: 'capsula',
+      estiloHud: 'compacta',
       estiloConexao: 'solida',
       inspetorInicial: true,
       mostrarMinimapa: true,
@@ -124,6 +232,9 @@ export const PRESETS_UI: PresetUiItem[] = [
       tipografia: 'tecnica',
       superficie: 'minimal',
       raioBorda: 'padrao',
+      formaNoTorre: 'capsula',
+      estiloHud: 'flutuante',
+      intensidadeGlow: 'sutil',
       modoNavegacao: 'rail-lateral',
       posicaoFavoritos: 'hover-topo',
       fundoEspaco: 'liso',
@@ -140,15 +251,30 @@ export const PRESETS_UI: PresetUiItem[] = [
       acento: 'tema',
       tipografia: 'editorial',
       superficie: 'solido',
+      raioBorda: 'suave',
+      formaNoTorre: 'capsula',
+      estiloHud: 'flutuante',
+      intensidadeGlow: 'desligado',
       fundoEspaco: 'pontos',
       estiloConexao: 'hover',
     },
   },
 ];
 
+const CHAVE_STORAGE_V4 = 'vitral.customizacao.v4';
 const CHAVE_STORAGE_V3 = 'vitral.customizacao.v3';
 const CHAVE_STORAGE_V2 = 'vitral.customizacao.v2';
 const CHAVE_STORAGE_V1 = 'vitral.customizacao.v1';
+
+const TEMA_VALIDO = new Set<TemaVitral>([
+  'vitral-classico',
+  'aurora-estelar',
+  'cyber-vitral',
+  'obsidiana-linear',
+  'esmeralda-comando',
+  'pergaminho-claro',
+  'alto-contraste',
+]);
 
 const VISAO_VALIDA = new Set<VisaoAtiva>([
   'torre',
@@ -181,11 +307,54 @@ const ESTILO_GRAFO_VALIDO = new Set<EstiloGrafoTorre>([
 ]);
 
 const OPACIDADE_GRAFO_VALIDA = new Set<OpacidadeGrafoTorre>(['sutil', 'equilibrado', 'destaque']);
+const FORMA_NO_VALIDA = new Set<FormaNoTorre>(['capsula', 'orbe', 'cristal', 'cartao']);
+const ESTILO_HUD_VALIDO = new Set<EstiloHud>(['flutuante', 'compacta', 'classica']);
+const GLOW_VALIDO = new Set<IntensidadeGlow>(['desligado', 'sutil', 'futurista', 'intenso']);
+const VIDRO_VALIDO = new Set<IntensidadeVidro>(['leve', 'medio', 'forte']);
+const FUNDO_VALIDO = new Set<FundoEspaco>(['estelar', 'nebulosa', 'pontos', 'grade', 'liso']);
+const RAIO_VALIDO = new Set<ConfigCustomizacao['raioBorda']>(['reto', 'padrao', 'suave', 'futurista']);
+
+function normalizarHudWidgets(raw?: Partial<HudWidgetsConfig>): HudWidgetsConfig {
+  if (!raw || typeof raw !== 'object') {
+    return { ...HUD_WIDGETS_PADRAO };
+  }
+  return {
+    mostrarRelogio: typeof raw.mostrarRelogio === 'boolean' ? raw.mostrarRelogio : HUD_WIDGETS_PADRAO.mostrarRelogio,
+    mostrarTelemetriaTokens:
+      typeof raw.mostrarTelemetriaTokens === 'boolean'
+        ? raw.mostrarTelemetriaTokens
+        : HUD_WIDGETS_PADRAO.mostrarTelemetriaTokens,
+    mostrarContadoresProjetos:
+      typeof raw.mostrarContadoresProjetos === 'boolean'
+        ? raw.mostrarContadoresProjetos
+        : HUD_WIDGETS_PADRAO.mostrarContadoresProjetos,
+    mostrarBarraProjetos:
+      typeof raw.mostrarBarraProjetos === 'boolean'
+        ? raw.mostrarBarraProjetos
+        : HUD_WIDGETS_PADRAO.mostrarBarraProjetos,
+    mostrarBotaoTmux:
+      typeof raw.mostrarBotaoTmux === 'boolean' ? raw.mostrarBotaoTmux : HUD_WIDGETS_PADRAO.mostrarBotaoTmux,
+    mostrarBotaoPwa:
+      typeof raw.mostrarBotaoPwa === 'boolean' ? raw.mostrarBotaoPwa : HUD_WIDGETS_PADRAO.mostrarBotaoPwa,
+    mostrarBotaoCore:
+      typeof raw.mostrarBotaoCore === 'boolean' ? raw.mostrarBotaoCore : HUD_WIDGETS_PADRAO.mostrarBotaoCore,
+    mostrarRotulosCanvas:
+      typeof raw.mostrarRotulosCanvas === 'boolean'
+        ? raw.mostrarRotulosCanvas
+        : HUD_WIDGETS_PADRAO.mostrarRotulosCanvas,
+    semMoldurasTodos:
+      typeof raw.semMoldurasTodos === 'boolean' ? raw.semMoldurasTodos : HUD_WIDGETS_PADRAO.semMoldurasTodos,
+  };
+}
 
 function normalizarConfig(parsed: Partial<ConfigCustomizacao> | null | undefined): ConfigCustomizacao {
   if (!parsed || typeof parsed !== 'object') {
-    return { ...CUSTOMIZACAO_PADRAO };
+    return { ...CUSTOMIZACAO_PADRAO, hudWidgets: { ...HUD_WIDGETS_PADRAO } };
   }
+  const tema =
+    typeof parsed.tema === 'string' && TEMA_VALIDO.has(parsed.tema as TemaVitral)
+      ? (parsed.tema as TemaVitral)
+      : CUSTOMIZACAO_PADRAO.tema;
   const abasOcultas = Array.isArray(parsed.abasOcultas)
     ? parsed.abasOcultas.filter((a): a is VisaoAtiva => typeof a === 'string' && VISAO_VALIDA.has(a as VisaoAtiva) && a !== 'torre')
     : CUSTOMIZACAO_PADRAO.abasOcultas;
@@ -210,24 +379,72 @@ function normalizarConfig(parsed: Partial<ConfigCustomizacao> | null | undefined
     OPACIDADE_GRAFO_VALIDA.has(parsed.opacidadeGrafoTorre as OpacidadeGrafoTorre)
       ? (parsed.opacidadeGrafoTorre as OpacidadeGrafoTorre)
       : CUSTOMIZACAO_PADRAO.opacidadeGrafoTorre;
+  const formaNoTorre =
+    typeof parsed.formaNoTorre === 'string' && FORMA_NO_VALIDA.has(parsed.formaNoTorre as FormaNoTorre)
+      ? (parsed.formaNoTorre as FormaNoTorre)
+      : CUSTOMIZACAO_PADRAO.formaNoTorre;
+  const estiloHud =
+    typeof parsed.estiloHud === 'string' && ESTILO_HUD_VALIDO.has(parsed.estiloHud as EstiloHud)
+      ? (parsed.estiloHud as EstiloHud)
+      : CUSTOMIZACAO_PADRAO.estiloHud;
+  const intensidadeGlow =
+    typeof parsed.intensidadeGlow === 'string' && GLOW_VALIDO.has(parsed.intensidadeGlow as IntensidadeGlow)
+      ? (parsed.intensidadeGlow as IntensidadeGlow)
+      : CUSTOMIZACAO_PADRAO.intensidadeGlow;
+  const intensidadeVidro =
+    typeof parsed.intensidadeVidro === 'string' && VIDRO_VALIDO.has(parsed.intensidadeVidro as IntensidadeVidro)
+      ? (parsed.intensidadeVidro as IntensidadeVidro)
+      : CUSTOMIZACAO_PADRAO.intensidadeVidro;
+  const fundoEspaco =
+    typeof parsed.fundoEspaco === 'string' && FUNDO_VALIDO.has(parsed.fundoEspaco as FundoEspaco)
+      ? (parsed.fundoEspaco as FundoEspaco)
+      : CUSTOMIZACAO_PADRAO.fundoEspaco;
+  const raioBorda =
+    typeof parsed.raioBorda === 'string' && RAIO_VALIDO.has(parsed.raioBorda as ConfigCustomizacao['raioBorda'])
+      ? (parsed.raioBorda as ConfigCustomizacao['raioBorda'])
+      : CUSTOMIZACAO_PADRAO.raioBorda;
 
   return {
     ...CUSTOMIZACAO_PADRAO,
     ...parsed,
+    tema,
     abasOcultas,
     abaInicial,
     acentoCustomHex,
     modoSwarmTorre,
     estiloGrafoTorre,
     opacidadeGrafoTorre,
+    formaNoTorre,
+    estiloHud,
+    intensidadeGlow,
+    intensidadeVidro,
+    fundoEspaco,
+    raioBorda,
+    hudWidgets: normalizarHudWidgets(parsed.hudWidgets),
   };
 }
 
 export function carregarCustomizacao(): ConfigCustomizacao {
   try {
+    const brutoV4 = localStorage.getItem(CHAVE_STORAGE_V4);
+    if (brutoV4) {
+      return normalizarConfig(JSON.parse(brutoV4) as Partial<ConfigCustomizacao>);
+    }
     const brutoV3 = localStorage.getItem(CHAVE_STORAGE_V3);
     if (brutoV3) {
-      return normalizarConfig(JSON.parse(brutoV3) as Partial<ConfigCustomizacao>);
+      const baseV3 = JSON.parse(brutoV3) as Partial<ConfigCustomizacao>;
+      const migrada = normalizarConfig({
+        ...baseV3,
+        raioBorda: 'futurista',
+        formaNoTorre: 'capsula',
+        estiloHud: 'flutuante',
+        intensidadeGlow: 'futurista',
+        intensidadeVidro: 'forte',
+        fundoEspaco: 'estelar',
+        hudWidgets: { ...HUD_WIDGETS_PADRAO },
+      });
+      salvarCustomizacao(migrada);
+      return migrada;
     }
     const brutoV2 = localStorage.getItem(CHAVE_STORAGE_V2);
     if (brutoV2) {
@@ -236,6 +453,13 @@ export function carregarCustomizacao(): ConfigCustomizacao {
         ...baseV2,
         posicaoFavoritos: 'hover-topo',
         modoCardHub: 'hover-expand',
+        raioBorda: 'futurista',
+        formaNoTorre: 'capsula',
+        estiloHud: 'flutuante',
+        intensidadeGlow: 'futurista',
+        intensidadeVidro: 'forte',
+        fundoEspaco: 'estelar',
+        hudWidgets: { ...HUD_WIDGETS_PADRAO },
       };
       salvarCustomizacao(migrada);
       return migrada;
@@ -244,15 +468,15 @@ export function carregarCustomizacao(): ConfigCustomizacao {
     if (brutoV1) {
       return normalizarConfig(JSON.parse(brutoV1) as Partial<ConfigCustomizacao>);
     }
-    return { ...CUSTOMIZACAO_PADRAO };
+    return { ...CUSTOMIZACAO_PADRAO, hudWidgets: { ...HUD_WIDGETS_PADRAO } };
   } catch {
-    return { ...CUSTOMIZACAO_PADRAO };
+    return { ...CUSTOMIZACAO_PADRAO, hudWidgets: { ...HUD_WIDGETS_PADRAO } };
   }
 }
 
 export function salvarCustomizacao(cfg: ConfigCustomizacao): void {
   try {
-    localStorage.setItem(CHAVE_STORAGE_V3, JSON.stringify(cfg));
+    localStorage.setItem(CHAVE_STORAGE_V4, JSON.stringify(cfg));
   } catch {
   }
 }
@@ -303,6 +527,10 @@ export function aplicarCustomizacaoNoDocumento(cfg: ConfigCustomizacao): void {
   root.setAttribute('data-vitral-densidade', cfg.densidade);
   root.setAttribute('data-vitral-superficie', cfg.superficie);
   root.setAttribute('data-vitral-raio', cfg.raioBorda);
+  root.setAttribute('data-vitral-no', cfg.formaNoTorre);
+  root.setAttribute('data-vitral-hud', cfg.estiloHud);
+  root.setAttribute('data-vitral-glow', cfg.intensidadeGlow);
+  root.setAttribute('data-vitral-vidro', cfg.intensidadeVidro);
 
   root.style.fontSize =
     cfg.escalaFonte === 'compacto' ? '13px' : cfg.escalaFonte === 'amplo' ? '15px' : '14px';

@@ -1,14 +1,23 @@
 import { useEffect, useRef, useState } from 'react';
+import type { EstiloHud } from '../customizacao';
 import { formatarTokensCurtos } from '../notificacoes';
 import type { EstadoProjetoCompleto, VisaoAtiva } from '../types';
 
 interface Props {
   estado: EstadoProjetoCompleto | null;
   expandirNoHover?: boolean;
+  mostrarTelemetria?: boolean;
+  estiloHud?: EstiloHud;
   aoNavegar: (visao: VisaoAtiva) => void;
 }
 
-export function DockOperacao({ estado, expandirNoHover = true, aoNavegar }: Props) {
+export function DockOperacao({
+  estado,
+  expandirNoHover = true,
+  mostrarTelemetria = true,
+  estiloHud = 'flutuante',
+  aoNavegar,
+}: Props) {
   const [aberto, setAberto] = useState(false);
   const [fixadoAberto, setFixadoAberto] = useState(false);
   const [aba, setAba] = useState<'pulso' | 'tokens' | 'revisao' | 'resumo'>('pulso');
@@ -343,20 +352,24 @@ export function DockOperacao({ estado, expandirNoHover = true, aoNavegar }: Prop
             </span>
           </button>
 
-          <span className="hidden sm:inline text-v-dim">·</span>
+          {mostrarTelemetria && (
+            <>
+              <span className="hidden sm:inline text-v-dim">·</span>
 
-          <button
-            type="button"
-            onClick={() => {
-              setAba('tokens');
-              setFixadoAberto(true);
-              setAberto(true);
-            }}
-            className="vitral-focus hidden sm:inline-flex items-center gap-1 font-mono-vitral text-v-muted hover:text-v-ivory whitespace-nowrap transition-colors"
-          >
-            <span>{formatarTokensCurtos(entradaHoje)} in</span>
-            <span className="text-v-ok">({cachePctGeral}% cache)</span>
-          </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAba('tokens');
+                  setFixadoAberto(true);
+                  setAberto(true);
+                }}
+                className="vitral-focus hidden sm:inline-flex items-center gap-1 font-mono-vitral text-v-muted hover:text-v-ivory whitespace-nowrap transition-colors"
+              >
+                <span>{formatarTokensCurtos(entradaHoje)} in</span>
+                <span className="text-v-ok">({cachePctGeral}% cache)</span>
+              </button>
+            </>
+          )}
 
           <span className="text-v-dim">·</span>
 
@@ -400,7 +413,9 @@ export function DockOperacao({ estado, expandirNoHover = true, aoNavegar }: Prop
               setAberto(true);
             }
           }}
-          className="vitral-focus px-2 py-0.5 rounded border border-v-subtle hover:border-v-accent-dim text-v-muted hover:text-v-accent shrink-0 transition-colors"
+          className={`vitral-focus px-3 py-0.5 border border-v-subtle hover:border-v-accent-dim text-v-muted hover:text-v-accent shrink-0 transition-colors ${
+            estiloHud === 'flutuante' ? 'rounded-full bg-v-card/70' : 'rounded'
+          }`}
         >
           {aberto ? 'Recolher ↓' : 'Dock ↑'}
         </button>

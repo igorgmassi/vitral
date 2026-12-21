@@ -113,7 +113,10 @@ export function TorreTodosView({
 }: Props) {
   const [filtro, setFiltro] = useState<FiltroTodos>('todos');
   const [layout, setLayout] = useState<LayoutTodos>('nucleo-central');
-  const [semMolduras, setSemMolduras] = useState(true);
+  const widgets = customizacao.hudWidgets;
+  const semMolduras = widgets.semMoldurasTodos;
+  const formaNo = customizacao.formaNoTorre;
+  const ehOrbe = formaNo === 'orbe';
   const [menuFiltroAberto, setMenuFiltroAberto] = useState(false);
   const [menuLayoutAberto, setMenuLayoutAberto] = useState(false);
   const [menuGrafoAberto, setMenuGrafoAberto] = useState(false);
@@ -160,7 +163,11 @@ export function TorreTodosView({
       ? 'vitral-space-plain'
       : customizacao.fundoEspaco === 'grade'
         ? 'vitral-space-grid'
-        : 'vitral-space-bg';
+        : customizacao.fundoEspaco === 'estelar'
+          ? 'vitral-space-estelar'
+          : customizacao.fundoEspaco === 'nebulosa'
+            ? 'vitral-space-nebulosa'
+            : 'vitral-space-bg';
 
   const projetosFiltrados = useMemo(
     () =>
@@ -623,52 +630,29 @@ export function TorreTodosView({
       >
         <div className="absolute top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
           <div className="flex flex-wrap items-center gap-1.5 pointer-events-auto">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-v-subtle bg-v-surface/90 backdrop-blur text-[11px] shadow-lg">
-              <span className={`w-1.5 h-1.5 rounded-full ${totalRunning > 0 ? 'bg-v-ok v-pulse-dot' : 'bg-v-accent'}`} />
-              <span className="font-mono-vitral text-v-accent">{totalRunning}/{totalNos}</span>
-              <span className="text-v-muted">ativos</span>
-              <span className="text-v-dim">·</span>
-              <span className="font-mono-vitral text-v-ivory">{projetosVivos.length}</span>
-              <span className="text-v-muted">projetos</span>
-              <span className="text-v-dim">·</span>
-              <span className="font-mono-vitral text-v-ivory">{totalOrdens}</span>
-              <span className="text-v-muted">ORD</span>
-              <span className="text-v-dim">·</span>
-              <span className={`font-mono-vitral ${totalApr > 0 ? 'text-v-err' : 'text-v-dim'}`}>
-                {totalApr} APR
-              </span>
-            </div>
-
-            {setores.map(s => (
-              <button
-                key={`jump-${s.projeto.slug}`}
-                type="button"
-                title={`Focar setor ${s.projeto.nome}`}
-                onClick={() => focarSetor(s)}
-                className={`vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border backdrop-blur text-[11px] shadow-lg transition-colors ${
-                  s.projeto.slug === projetoAtivoSlug
-                    ? 'border-v-accent-dim bg-v-elev/90 text-v-accent'
-                    : 'border-v-subtle bg-v-surface/85 text-v-muted hover:text-v-ivory hover:border-v-border'
-                }`}
-              >
-                <span
-                  className={`w-1.5 h-1.5 rounded-full ${
-                    s.projeto.runningCount > 0
-                      ? 'bg-v-ok v-pulse-dot'
-                      : s.projeto.pendentesApr > 0
-                        ? 'bg-v-err'
-                        : 'bg-v-accent'
-                  }`}
-                />
-                <span>{s.projeto.nome}</span>
-                {s.projeto.runningCount > 0 && (
-                  <span className="font-mono-vitral text-[10px] text-v-ok">{s.projeto.runningCount}</span>
-                )}
-              </button>
-            ))}
+            {widgets.mostrarContadoresProjetos && (
+              <div className="v-hud-island inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-[11px]">
+                <span className={`w-1.5 h-1.5 rounded-full ${totalRunning > 0 ? 'bg-v-ok v-pulse-dot' : 'bg-v-accent'}`} />
+                <span className="font-mono-vitral text-v-accent">{totalRunning}/{totalNos}</span>
+                <span className="text-v-muted">ativos</span>
+                <span className="text-v-dim">·</span>
+                <span className="font-mono-vitral text-v-ivory">{projetosVivos.length}</span>
+                <span className="text-v-muted">projetos</span>
+                <span className="text-v-dim">·</span>
+                <span className="font-mono-vitral text-v-ivory">{totalOrdens}</span>
+                <span className="text-v-muted">ORD</span>
+                <span className="text-v-dim">·</span>
+                <span className={`font-mono-vitral ${totalApr > 0 ? 'text-v-err' : 'text-v-dim'}`}>
+                  {totalApr} APR
+                </span>
+              </div>
+            )}
           </div>
 
-          <div data-torre-popover="true" className="relative flex items-center gap-1.5 pointer-events-auto">
+          <div
+            data-torre-popover="true"
+            className="v-hud-island relative flex flex-wrap items-center gap-1 px-2 py-1 rounded-full pointer-events-auto"
+          >
             <div className="relative">
               <button
                 type="button"
@@ -677,10 +661,10 @@ export function TorreTodosView({
                   setMenuLayoutAberto(false);
                   setMenuGrafoAberto(false);
                 }}
-                className={`vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border backdrop-blur text-[11px] shadow-lg ${
+                className={`vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] transition-colors ${
                   filtro !== 'todos'
-                    ? 'border-v-accent-dim bg-v-elev text-v-accent'
-                    : 'border-v-subtle bg-v-surface/88 text-v-muted hover:text-v-ivory'
+                    ? 'bg-v-elev text-v-accent border border-v-accent-dim'
+                    : 'text-v-muted hover:text-v-ivory hover:bg-v-card/70'
                 }`}
               >
                 <span>
@@ -689,7 +673,7 @@ export function TorreTodosView({
                 <span className="text-[9px] text-v-dim">▾</span>
               </button>
               {menuFiltroAberto && (
-                <div className="v-fade-slide absolute right-0 mt-1.5 w-44 rounded-lg border border-v-accent-dim bg-v-surface/98 shadow-2xl p-1 z-30 text-xs">
+                <div className="v-hud-island v-fade-slide absolute right-0 mt-2 w-48 rounded-2xl p-1.5 z-30 text-xs">
                   {(
                     [
                       ['todos', 'Todos os projetos'],
@@ -704,7 +688,7 @@ export function TorreTodosView({
                         setFiltro(id);
                         setMenuFiltroAberto(false);
                       }}
-                      className={`vitral-focus w-full text-left px-2.5 py-1.5 rounded flex items-center justify-between ${
+                      className={`vitral-focus w-full text-left px-3 py-1.5 rounded-xl flex items-center justify-between ${
                         filtro === id ? 'bg-v-elev text-v-accent font-medium' : 'text-v-muted hover:bg-v-card'
                       }`}
                     >
@@ -724,10 +708,10 @@ export function TorreTodosView({
                   setMenuFiltroAberto(false);
                   setMenuLayoutAberto(false);
                 }}
-                className={`vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border backdrop-blur text-[11px] shadow-lg ${
+                className={`vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] transition-colors ${
                   customizacao.estiloGrafoTorre !== 'oculto'
-                    ? 'border-v-accent-dim bg-v-elev text-v-accent'
-                    : 'border-v-subtle bg-v-surface/88 text-v-muted hover:text-v-ivory'
+                    ? 'bg-v-elev/90 text-v-accent'
+                    : 'text-v-muted hover:text-v-ivory hover:bg-v-card/70'
                 }`}
               >
                 <span>
@@ -736,7 +720,7 @@ export function TorreTodosView({
                 <span className="text-[9px] text-v-dim">▾</span>
               </button>
               {menuGrafoAberto && (
-                <div className="v-fade-slide absolute right-0 mt-1.5 w-48 rounded-lg border border-v-accent-dim bg-v-surface/98 shadow-2xl p-1.5 z-30 text-xs space-y-1">
+                <div className="v-hud-island v-fade-slide absolute right-0 mt-2 w-52 rounded-2xl p-1.5 z-30 text-xs space-y-1">
                   {ESTILOS_GRAFO_TODOS.map(op => (
                     <button
                       key={op.id}
@@ -745,7 +729,7 @@ export function TorreTodosView({
                         aoAlterarCustomizacao?.({ estiloGrafoTorre: op.id });
                         setMenuGrafoAberto(false);
                       }}
-                      className={`vitral-focus w-full text-left px-2.5 py-1.5 rounded flex items-center justify-between ${
+                      className={`vitral-focus w-full text-left px-3 py-1.5 rounded-xl flex items-center justify-between ${
                         customizacao.estiloGrafoTorre === op.id
                           ? 'bg-v-elev text-v-accent font-medium'
                           : 'text-v-muted hover:bg-v-card'
@@ -769,7 +753,7 @@ export function TorreTodosView({
                           aoNotificar?.(`Erro ao sincronizar Obsidian: ${e instanceof Error ? e.message : String(e)}`);
                         }
                       }}
-                      className="vitral-focus w-full text-left px-2.5 py-1.5 rounded text-v-accent hover:bg-v-card font-medium"
+                      className="vitral-focus w-full text-left px-3 py-1.5 rounded-xl text-v-accent hover:bg-v-card font-medium"
                     >
                       ↻ Sync Todos no Obsidian
                     </button>
@@ -786,7 +770,7 @@ export function TorreTodosView({
                   setMenuFiltroAberto(false);
                   setMenuGrafoAberto(false);
                 }}
-                className="vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-v-subtle bg-v-surface/88 text-v-muted hover:text-v-ivory backdrop-blur text-[11px] shadow-lg"
+                className="vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-v-muted hover:text-v-ivory hover:bg-v-card/70 text-[11px] transition-colors"
               >
                 <span>
                   {layout === 'nucleo-central'
@@ -798,7 +782,7 @@ export function TorreTodosView({
                 <span className="text-[9px] text-v-dim">▾</span>
               </button>
               {menuLayoutAberto && (
-                <div className="v-fade-slide absolute right-0 mt-1.5 w-52 rounded-lg border border-v-accent-dim bg-v-surface/98 shadow-2xl p-1 z-30 text-xs">
+                <div className="v-hud-island v-fade-slide absolute right-0 mt-2 w-56 rounded-2xl p-1.5 z-30 text-xs">
                   {(
                     [
                       ['nucleo-central', 'Núcleo Central'],
@@ -813,7 +797,7 @@ export function TorreTodosView({
                         setLayout(id);
                         setMenuLayoutAberto(false);
                       }}
-                      className={`vitral-focus w-full text-left px-2.5 py-1.5 rounded flex items-center justify-between ${
+                      className={`vitral-focus w-full text-left px-3 py-1.5 rounded-xl flex items-center justify-between ${
                         layout === id ? 'bg-v-elev text-v-accent font-medium' : 'text-v-muted hover:bg-v-card'
                       }`}
                     >
@@ -825,10 +809,12 @@ export function TorreTodosView({
                   <button
                     type="button"
                     onClick={() => {
-                      setSemMolduras(true);
+                      aoAlterarCustomizacao?.({
+                        hudWidgets: { ...widgets, semMoldurasTodos: true },
+                      });
                       setMenuLayoutAberto(false);
                     }}
-                    className={`vitral-focus w-full text-left px-2.5 py-1.5 rounded flex items-center justify-between ${
+                    className={`vitral-focus w-full text-left px-3 py-1.5 rounded-xl flex items-center justify-between ${
                       semMolduras ? 'bg-v-elev text-v-accent font-medium' : 'text-v-muted hover:bg-v-card'
                     }`}
                   >
@@ -838,10 +824,12 @@ export function TorreTodosView({
                   <button
                     type="button"
                     onClick={() => {
-                      setSemMolduras(false);
+                      aoAlterarCustomizacao?.({
+                        hudWidgets: { ...widgets, semMoldurasTodos: false },
+                      });
                       setMenuLayoutAberto(false);
                     }}
-                    className={`vitral-focus w-full text-left px-2.5 py-1.5 rounded flex items-center justify-between ${
+                    className={`vitral-focus w-full text-left px-3 py-1.5 rounded-xl flex items-center justify-between ${
                       !semMolduras ? 'bg-v-elev text-v-accent font-medium' : 'text-v-muted hover:bg-v-card'
                     }`}
                   >
@@ -852,35 +840,38 @@ export function TorreTodosView({
               )}
             </div>
 
-            {coreProjetoVivo && (
-              <button
-                type="button"
-                onClick={() => setPainelCoreAberto(true)}
-                className="vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-v-accent-dim bg-v-elev/90 text-[11px] text-v-accent hover:border-v-accent font-medium backdrop-blur shadow-lg"
-              >
-                <span>◆ Painel Core</span>
-                {totalApr > 0 && (
-                  <span className="font-mono-vitral text-[10px] px-1 rounded-full bg-v-crimson text-v-ivory">
-                    {totalApr}
-                  </span>
-                )}
-              </button>
+            {widgets.mostrarBotaoCore && coreProjetoVivo && (
+              <>
+                <span className="w-px h-4 bg-v-subtle mx-0.5" />
+                <button
+                  type="button"
+                  onClick={() => setPainelCoreAberto(true)}
+                  className="vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-v-elev/90 text-[11px] text-v-accent hover:bg-v-accent/15 font-medium transition-colors"
+                >
+                  <span>◆ Core</span>
+                  {totalApr > 0 && (
+                    <span className="font-mono-vitral text-[10px] px-1 rounded-full bg-v-crimson text-v-ivory">
+                      {totalApr}
+                    </span>
+                  )}
+                </button>
+              </>
             )}
 
-            {coreProjetoVivo && satelitesProjetosVivos.length > 0 && (
+            {widgets.mostrarBotaoCore && coreProjetoVivo && satelitesProjetosVivos.length > 0 && (
               <button
                 type="button"
                 onClick={() => setDespachoCoreAberto(true)}
-                className="vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-v-accent bg-v-accent/15 text-[11px] text-v-accent hover:bg-v-accent/25 font-medium backdrop-blur shadow-lg"
+                className="vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-v-accent/60 bg-v-accent/15 text-[11px] text-v-accent hover:bg-v-accent/25 font-medium transition-colors"
               >
-                <span>⚡ Despachar Core</span>
+                <span>⚡ Despachar</span>
               </button>
             )}
 
             <button
               type="button"
               onClick={aoVoltarTorreIndividual}
-              className="vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-v-accent-dim/70 bg-v-elev/90 text-[11px] text-v-accent hover:border-v-accent backdrop-blur shadow-lg"
+              className="vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-v-card/80 text-[11px] text-v-ivory hover:text-v-accent transition-colors"
             >
               <span>Focar {ativoProjetoObj?.nome ?? 'projeto'}</span>
             </button>
@@ -1597,28 +1588,32 @@ export function TorreTodosView({
                       viewBox={`0 0 ${geo.mundoW} ${geo.mundoH}`}
                       className="absolute inset-0 pointer-events-none"
                     >
-                      <text x={geo.hubTextoX.esq} y={36} textAnchor="middle" fill="var(--v-dim)" fontSize="12" letterSpacing="2">
-                        TIMES ({projeto.nos.filter(n => n.tipo === 'time').length})
-                      </text>
-                      <text x={geo.hubTextoX.hub} y={36} textAnchor="middle" fill="var(--v-gold)" fontSize="13" letterSpacing="2.5">
-                        HUB CENTRAL
-                      </text>
-                      {projeto.nos.some(n => n.tipo === 'nucleo') && (
-                        <text x={geo.hubTextoX.dir} y={36} textAnchor="middle" fill="var(--v-dim)" fontSize="12" letterSpacing="2">
-                          NÚCLEOS ({projeto.nos.filter(n => n.tipo === 'nucleo').length})
-                        </text>
-                      )}
-                      {geo.tempTextoPos && (
-                        <text
-                          x={geo.tempTextoPos.x}
-                          y={geo.tempTextoPos.y}
-                          textAnchor="middle"
-                          fill="var(--v-temp)"
-                          fontSize="11"
-                          letterSpacing="2"
-                        >
-                          SESSÕES TEMPORÁRIAS ({projeto.nos.filter(ehNoTemporario).length})
-                        </text>
+                      {widgets.mostrarRotulosCanvas && (
+                        <>
+                          <text x={geo.hubTextoX.esq} y={36} textAnchor="middle" fill="var(--v-dim)" fontSize="12" letterSpacing="2">
+                            TIMES ({projeto.nos.filter(n => n.tipo === 'time').length})
+                          </text>
+                          <text x={geo.hubTextoX.hub} y={36} textAnchor="middle" fill="var(--v-gold)" fontSize="13" letterSpacing="2.5">
+                            HUB CENTRAL
+                          </text>
+                          {projeto.nos.some(n => n.tipo === 'nucleo') && (
+                            <text x={geo.hubTextoX.dir} y={36} textAnchor="middle" fill="var(--v-dim)" fontSize="12" letterSpacing="2">
+                              NÚCLEOS ({projeto.nos.filter(n => n.tipo === 'nucleo').length})
+                            </text>
+                          )}
+                          {geo.tempTextoPos && (
+                            <text
+                              x={geo.tempTextoPos.x}
+                              y={geo.tempTextoPos.y}
+                              textAnchor="middle"
+                              fill="var(--v-temp)"
+                              fontSize="11"
+                              letterSpacing="2"
+                            >
+                              SESSÕES TEMPORÁRIAS ({projeto.nos.filter(ehNoTemporario).length})
+                            </text>
+                          )}
+                        </>
                       )}
 
                       {arestas.map(a => (
@@ -1707,6 +1702,7 @@ export function TorreTodosView({
                         const isSel = selecionado?.slug === projeto.slug && selecionado.noId === orq.id;
                         const expandido = hoveredKey === key || isSel;
                         const swHub = swarmsPorNoId.get(orq.id);
+                        const modoOrbeCompacto = ehOrbe && !expandido;
                         return (
                           <div
                             key={key}
@@ -1726,68 +1722,87 @@ export function TorreTodosView({
                               }
                             }}
                             style={{
-                              width: `${HUB_W}px`,
+                              width: modoOrbeCompacto ? '68px' : `${HUB_W}px`,
+                              height: modoOrbeCompacto ? '68px' : undefined,
                               left: `${p.x}px`,
                               top: `${p.y}px`,
                               transform: 'translate(-50%, -50%)',
                             }}
-                            className={`pointer-events-auto vitral-focus absolute rounded-xl border-2 p-4 cursor-pointer transition-all shadow-xl ${
+                            className={`v-node-shell ${expandido ? 'v-node-expanded' : ''} pointer-events-auto vitral-focus absolute border-2 cursor-pointer transition-all ${
+                              modoOrbeCompacto ? 'flex items-center justify-center p-0 overflow-visible' : 'rounded-xl p-4'
+                            } ${
                               hoveredKey === key || isSel
-                                ? 'bg-v-elev border-v-accent z-30'
+                                ? 'bg-v-elev/95 border-v-accent z-30'
                                 : isRun
-                                  ? 'bg-v-card/95 border-v-ok z-10'
-                                  : 'bg-v-card/95 border-v-accent-dim z-10'
+                                  ? 'bg-v-card/90 border-v-ok z-10'
+                                  : 'bg-v-card/90 border-v-accent-dim z-10'
                             }`}
                           >
-                            <div className="flex items-center justify-between gap-2 pb-2 border-b border-v-subtle">
-                              <div className="flex items-center gap-2 min-w-0">
-                                <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${isRun ? 'bg-v-ok v-pulse-dot' : 'bg-v-accent'}`} />
-                                <span className="font-serif-vitral text-sm text-v-accent tracking-wider truncate">
+                            {modoOrbeCompacto ? (
+                              <>
+                                <span
+                                  className={`w-4 h-4 rounded-full ${isRun ? 'bg-v-ok v-pulse-dot' : 'bg-v-accent'}`}
+                                  style={{
+                                    boxShadow: isRun ? '0 0 18px var(--v-ok)' : '0 0 18px var(--v-gold)',
+                                  }}
+                                />
+                                <span className="absolute top-full mt-2 left-1/2 -translate-x-1/2 whitespace-nowrap font-serif-vitral text-xs text-v-accent tracking-wider drop-shadow pointer-events-none">
                                   {orq.nome}
                                 </span>
-                              </div>
-                              <span
-                                className={`font-mono-vitral text-[11px] px-2 py-0.5 rounded-full border ${
-                                  isRun ? 'text-v-ok border-v-ok/50 bg-v-ok/10' : 'text-v-accent border-v-accent-dim bg-v-surface'
-                                }`}
-                              >
-                                {orq.estado}
-                              </span>
-                            </div>
-                            <div className="mt-2 flex items-center justify-between gap-2 font-mono-vitral text-[11px] text-v-muted">
-                              <span className="truncate">{orq.modelo}</span>
-                              {expandido && (
-                                <span className="text-v-dim shrink-0">
-                                  {orq.syncRegras} · {formatarHoraCurta(orq.ultimaAtividade)}
-                                </span>
-                              )}
-                            </div>
-                            {swHub && (
-                              <div className="mt-2 pt-1.5 border-t border-v-subtle flex items-center justify-between gap-2">
-                                <span className="font-mono-vitral text-[10px] text-v-dim">
-                                  Swarm {swHub.workers.filter(w => w.estado === 'working').length}/
-                                  {swHub.workers.filter(w => w.estado !== 'killed').length}
-                                </span>
-                                <div className="flex items-center gap-1">
-                                  {swHub.workers
-                                    .filter(w => w.estado !== 'killed')
-                                    .map(w => (
-                                      <span
-                                        key={w.id}
-                                        title={`@${w.id} · ${w.estado}`}
-                                        className={`w-1.5 h-1.5 rounded-full ${classeDotWorker(w.estado)}`}
-                                      />
-                                    ))}
+                              </>
+                            ) : (
+                              <>
+                                <div className="flex items-center justify-between gap-2 pb-2 border-b border-v-subtle">
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${isRun ? 'bg-v-ok v-pulse-dot' : 'bg-v-accent'}`} />
+                                    <span className="font-serif-vitral text-sm text-v-accent tracking-wider truncate">
+                                      {orq.nome}
+                                    </span>
+                                  </div>
+                                  <span
+                                    className={`font-mono-vitral text-[11px] px-2 py-0.5 rounded-full border ${
+                                      isRun ? 'text-v-ok border-v-ok/50 bg-v-ok/10' : 'text-v-accent border-v-accent-dim bg-v-surface'
+                                    }`}
+                                  >
+                                    {orq.estado}
+                                  </span>
                                 </div>
-                              </div>
+                                <div className="mt-2 flex items-center justify-between gap-2 font-mono-vitral text-[11px] text-v-muted">
+                                  <span className="truncate">{orq.modelo}</span>
+                                  {expandido && (
+                                    <span className="text-v-dim shrink-0">
+                                      {orq.syncRegras} · {formatarHoraCurta(orq.ultimaAtividade)}
+                                    </span>
+                                  )}
+                                </div>
+                                {swHub && (
+                                  <div className="mt-2 pt-1.5 border-t border-v-subtle flex items-center justify-between gap-2">
+                                    <span className="font-mono-vitral text-[10px] text-v-dim">
+                                      Swarm {swHub.workers.filter(w => w.estado === 'working').length}/
+                                      {swHub.workers.filter(w => w.estado !== 'killed').length}
+                                    </span>
+                                    <div className="flex items-center gap-1">
+                                      {swHub.workers
+                                        .filter(w => w.estado !== 'killed')
+                                        .map(w => (
+                                          <span
+                                            key={w.id}
+                                            title={`@${w.id} · ${w.estado}`}
+                                            className={`w-1.5 h-1.5 rounded-full ${classeDotWorker(w.estado)}`}
+                                          />
+                                        ))}
+                                    </div>
+                                  </div>
+                                )}
+                                <div className={`v-expand-grid ${expandido ? 'v-expand-grid-open' : ''}`}>
+                                  <div className="overflow-hidden">
+                                    <p className="mt-2 text-xs text-v-soft line-clamp-2">
+                                      {orq.atividadeAtual || orq.resumo || 'Em standby'}
+                                    </p>
+                                  </div>
+                                </div>
+                              </>
                             )}
-                            <div className={`v-expand-grid ${expandido ? 'v-expand-grid-open' : ''}`}>
-                              <div className="overflow-hidden">
-                                <p className="mt-2 text-xs text-v-soft line-clamp-2">
-                                  {orq.atividadeAtual || orq.resumo || 'Em standby'}
-                                </p>
-                              </div>
-                            </div>
                           </div>
                         );
                       })()}
@@ -1805,6 +1820,7 @@ export function TorreTodosView({
                       const sw = swarmsPorNoId.get(no.id);
                       const vivos = sw ? sw.workers.filter(w => w.estado !== 'killed') : [];
                       const swW = vivos.filter(w => w.estado === 'working').length;
+                      const modoOrbeCompacto = ehOrbe && !expandido;
 
                       return (
                         <div
@@ -1825,102 +1841,127 @@ export function TorreTodosView({
                             }
                           }}
                           style={{
-                            width: `${CARD_W}px`,
+                            width: modoOrbeCompacto ? '46px' : `${CARD_W}px`,
+                            height: modoOrbeCompacto ? '46px' : undefined,
                             left: `${p.x}px`,
                             top: `${p.y}px`,
                             transform: 'translate(-50%, -50%)',
                           }}
-                          className={`pointer-events-auto vitral-focus absolute rounded-lg border p-3 cursor-pointer transition-all shadow-lg ${
+                          className={`v-node-shell v-node-lateral ${expandido ? 'v-node-expanded' : ''} pointer-events-auto vitral-focus absolute border cursor-pointer transition-all ${
+                            modoOrbeCompacto ? 'flex items-center justify-center p-0 overflow-visible' : 'rounded-lg p-3'
+                          } ${
                             ehTemp ? 'v-card-temp' : ''
                           } ${
                             hoveredKey === key || isSel
-                              ? 'bg-v-elev border-v-accent z-30'
+                              ? 'bg-v-elev/95 border-v-accent z-30'
                               : hasAlert
-                                ? 'bg-v-card/95 border-v-crimson z-10'
+                                ? 'bg-v-card/90 border-v-crimson z-10'
                                 : isRun
                                   ? ehTemp
                                     ? 'bg-v-card/90 border-[var(--v-temp)] z-10'
-                                    : 'bg-v-card/95 border-v-ok/80 z-10'
+                                    : 'bg-v-card/90 border-v-ok/80 z-10'
                                   : ehTemp
                                     ? 'bg-v-card/85 border-[var(--v-temp-border)] z-10'
-                                    : 'bg-v-card/95 border-v-subtle z-10'
+                                    : 'bg-v-card/88 border-v-subtle z-10'
                           }`}
                         >
-                          <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2 min-w-0">
-                              {ehTemp ? (
-                                <span
-                                  className={`w-2 h-2 rounded-full shrink-0 v-dot-temp flex items-center justify-center ${
-                                    isRun ? 'v-pulse-dot' : ''
-                                  }`}
-                                >
-                                  {isRun && <span className="w-1 h-1 rounded-full bg-v-ok" />}
-                                </span>
-                              ) : (
-                                <span
-                                  className={`w-2 h-2 rounded-full shrink-0 ${
-                                    isRun ? 'bg-v-ok v-pulse-dot' : hasAlert ? 'bg-v-err' : 'bg-v-accent'
-                                  }`}
-                                />
-                              )}
-                              <span className="font-semibold text-xs text-v-ivory truncate">{no.nome}</span>
-                              {ehTemp && (
-                                <span className="v-badge-temp font-mono-vitral text-[9px] uppercase px-1 py-0.5 rounded shrink-0">
-                                  TEMP
-                                </span>
-                              )}
-                            </div>
-                            <span
-                              className={`font-mono-vitral text-[10px] ${
-                                isRun ? 'text-v-ok' : hasAlert ? 'text-v-err' : 'text-v-dim'
-                              }`}
-                              style={ehTemp && !isRun && !hasAlert ? { color: 'var(--v-temp)' } : undefined}
-                            >
-                              {no.estado}
-                            </span>
-                          </div>
-                          <div className="mt-1.5 flex items-center justify-between gap-2 font-mono-vitral text-[11px] text-v-muted">
-                            <span className="truncate">{no.modelo}</span>
-                            <div className="flex items-center gap-1 shrink-0">
-                              {no.ordemAtual && (
-                                <span className="px-1.5 py-0.5 rounded bg-v-bg border border-v-border text-v-accent text-[10px]">
-                                  {no.ordemAtual}
-                                </span>
-                              )}
-                              {ehTemp ? (
-                                <span className="text-[10px]" style={{ color: 'var(--v-temp)' }}>
-                                  efêmera
-                                </span>
-                              ) : (
-                                (desync || expandido) && (
-                                  <span className={desync ? 'text-v-err' : 'text-v-ok'}>{no.syncRegras}</span>
-                                )
-                              )}
-                            </div>
-                          </div>
-                          {sw && (
-                            <div className="mt-2 pt-1.5 border-t border-v-subtle flex items-center justify-between gap-2">
-                              <span className="font-mono-vitral text-[10px] text-v-dim">
-                                SW {swW}/{vivos.length}
+                          {modoOrbeCompacto ? (
+                            <>
+                              <span
+                                className={`w-3 h-3 rounded-full ${
+                                  isRun ? 'bg-v-ok v-pulse-dot' : hasAlert ? 'bg-v-err' : ehTemp ? 'v-dot-temp' : 'bg-v-accent'
+                                }`}
+                                style={{
+                                  boxShadow: isRun
+                                    ? '0 0 12px var(--v-ok)'
+                                    : hasAlert
+                                      ? '0 0 12px var(--v-err)'
+                                      : '0 0 10px var(--v-gold)',
+                                }}
+                              />
+                              <span className="absolute top-full mt-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap text-[10px] font-medium text-v-ivory/90 drop-shadow pointer-events-none">
+                                {no.nome}
                               </span>
-                              <div className="flex items-center gap-1">
-                                {vivos.map(w => (
-                                  <span
-                                    key={w.id}
-                                    title={`@${w.id} · ${w.estado}`}
-                                    className={`w-1.5 h-1.5 rounded-full ${classeDotWorker(w.estado)}`}
-                                  />
-                                ))}
+                            </>
+                          ) : (
+                            <>
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  {ehTemp ? (
+                                    <span
+                                      className={`w-2 h-2 rounded-full shrink-0 v-dot-temp flex items-center justify-center ${
+                                        isRun ? 'v-pulse-dot' : ''
+                                      }`}
+                                    >
+                                      {isRun && <span className="w-1 h-1 rounded-full bg-v-ok" />}
+                                    </span>
+                                  ) : (
+                                    <span
+                                      className={`w-2 h-2 rounded-full shrink-0 ${
+                                        isRun ? 'bg-v-ok v-pulse-dot' : hasAlert ? 'bg-v-err' : 'bg-v-accent'
+                                      }`}
+                                    />
+                                  )}
+                                  <span className="font-semibold text-xs text-v-ivory truncate">{no.nome}</span>
+                                  {ehTemp && (
+                                    <span className="v-badge-temp font-mono-vitral text-[9px] uppercase px-1 py-0.5 rounded shrink-0">
+                                      TEMP
+                                    </span>
+                                  )}
+                                </div>
+                                <span
+                                  className={`font-mono-vitral text-[10px] ${
+                                    isRun ? 'text-v-ok' : hasAlert ? 'text-v-err' : 'text-v-dim'
+                                  }`}
+                                  style={ehTemp && !isRun && !hasAlert ? { color: 'var(--v-temp)' } : undefined}
+                                >
+                                  {no.estado}
+                                </span>
                               </div>
-                            </div>
+                              <div className="mt-1.5 flex items-center justify-between gap-2 font-mono-vitral text-[11px] text-v-muted">
+                                <span className="truncate">{no.modelo}</span>
+                                <div className="flex items-center gap-1 shrink-0">
+                                  {no.ordemAtual && (
+                                    <span className="px-1.5 py-0.5 rounded bg-v-bg border border-v-border text-v-accent text-[10px]">
+                                      {no.ordemAtual}
+                                    </span>
+                                  )}
+                                  {ehTemp ? (
+                                    <span className="text-[10px]" style={{ color: 'var(--v-temp)' }}>
+                                      efêmera
+                                    </span>
+                                  ) : (
+                                    (desync || expandido) && (
+                                      <span className={desync ? 'text-v-err' : 'text-v-ok'}>{no.syncRegras}</span>
+                                    )
+                                  )}
+                                </div>
+                              </div>
+                              {sw && (
+                                <div className="mt-2 pt-1.5 border-t border-v-subtle flex items-center justify-between gap-2">
+                                  <span className="font-mono-vitral text-[10px] text-v-dim">
+                                    SW {swW}/{vivos.length}
+                                  </span>
+                                  <div className="flex items-center gap-1">
+                                    {vivos.map(w => (
+                                      <span
+                                        key={w.id}
+                                        title={`@${w.id} · ${w.estado}`}
+                                        className={`w-1.5 h-1.5 rounded-full ${classeDotWorker(w.estado)}`}
+                                      />
+                                    ))}
+                                  </div>
+                                </div>
+                              )}
+                              <div className={`v-expand-grid ${expandido ? 'v-expand-grid-open' : ''}`}>
+                                <div className="overflow-hidden">
+                                  <p className="mt-2 text-[11px] text-v-soft line-clamp-2">
+                                    {no.atividadeAtual || no.resumo || no.faseAtual || 'Ocioso'}
+                                  </p>
+                                </div>
+                              </div>
+                            </>
                           )}
-                          <div className={`v-expand-grid ${expandido ? 'v-expand-grid-open' : ''}`}>
-                            <div className="overflow-hidden">
-                              <p className="mt-2 text-[11px] text-v-soft line-clamp-2">
-                                {no.atividadeAtual || no.resumo || no.faseAtual || 'Ocioso'}
-                              </p>
-                            </div>
-                          </div>
                         </div>
                       );
                     })}
@@ -1931,12 +1972,12 @@ export function TorreTodosView({
           )}
         </div>
 
-        <div className="absolute bottom-3 left-3 z-20 inline-flex items-center gap-1 bg-v-surface/88 backdrop-blur border border-v-subtle rounded-lg p-1 shadow-xl text-[11px]">
+        <div className="v-hud-island absolute bottom-3 left-3 z-20 inline-flex items-center gap-1 rounded-full px-1.5 py-1 text-[11px]">
           <button
             type="button"
             title="Diminuir zoom (-)"
             onClick={() => ajustarZoomCentro(-0.1)}
-            className="vitral-focus px-2 py-0.5 rounded hover:bg-v-card text-v-muted hover:text-v-ivory"
+            className="vitral-focus px-2 py-0.5 rounded-full hover:bg-v-card text-v-muted hover:text-v-ivory"
           >
             −
           </button>
@@ -1944,7 +1985,7 @@ export function TorreTodosView({
             type="button"
             title="Enquadrar todos os projetos (0)"
             onClick={enquadrarEspaco}
-            className="vitral-focus font-mono-vitral px-1.5 py-0.5 rounded hover:bg-v-card text-v-accent"
+            className="vitral-focus font-mono-vitral px-2 py-0.5 rounded-full hover:bg-v-card text-v-accent"
           >
             {Math.round(zoom * 100)}%
           </button>
@@ -1952,7 +1993,7 @@ export function TorreTodosView({
             type="button"
             title="Aumentar zoom (+)"
             onClick={() => ajustarZoomCentro(0.1)}
-            className="vitral-focus px-2 py-0.5 rounded hover:bg-v-card text-v-muted hover:text-v-ivory"
+            className="vitral-focus px-2 py-0.5 rounded-full hover:bg-v-card text-v-muted hover:text-v-ivory"
           >
             +
           </button>
@@ -1960,7 +2001,7 @@ export function TorreTodosView({
           <button
             type="button"
             onClick={() => setInspetorAberto(v => !v)}
-            className={`vitral-focus px-2 py-0.5 rounded ${
+            className={`vitral-focus px-2.5 py-0.5 rounded-full ${
               inspetorAberto ? 'bg-v-elev text-v-accent font-medium' : 'text-v-muted hover:text-v-ivory hover:bg-v-card'
             }`}
           >
@@ -1969,7 +2010,7 @@ export function TorreTodosView({
         </div>
 
         {setorAlvoZoom && (
-          <div className="v-fade-slide absolute bottom-3 left-1/2 -translate-x-1/2 z-20 pointer-events-none px-3.5 py-2 rounded-xl border border-v-accent-dim/80 bg-v-surface/95 backdrop-blur shadow-2xl space-y-1.5 min-w-[260px]">
+          <div className="v-hud-island v-fade-slide absolute bottom-3 left-1/2 -translate-x-1/2 z-20 pointer-events-none px-4 py-2 rounded-full space-y-1.5 min-w-[260px]">
             <div className="text-[11px] text-v-ivory text-center">
               Aproximando de <span className="font-serif-vitral text-v-accent">{setorAlvoZoom.nome}</span> — continue para entrar
             </div>
@@ -1993,14 +2034,27 @@ export function TorreTodosView({
               const ry = Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height));
               focarPonto(rx * mundoW, ry * mundoH, zoom);
             }}
-            className="hidden sm:block absolute bottom-3 right-3 z-20 rounded-lg border border-v-accent-dim/60 bg-v-surface/90 backdrop-blur shadow-2xl overflow-hidden cursor-crosshair"
+            className="v-hud-island hidden sm:block absolute bottom-3 right-3 z-20 rounded-3xl overflow-hidden cursor-crosshair"
           >
             <svg width={miniW} height={miniH} viewBox={`0 0 ${mundoW} ${mundoH}`} className="block">
+              <line x1={mundoW / 2} y1={0} x2={mundoW / 2} y2={mundoH} stroke="var(--v-gold)" strokeOpacity={0.14} strokeWidth={8} />
+              <line x1={0} y1={mundoH / 2} x2={mundoW} y2={mundoH / 2} stroke="var(--v-gold)" strokeOpacity={0.14} strokeWidth={8} />
+              <circle
+                cx={mundoW / 2}
+                cy={mundoH / 2}
+                r={Math.min(mundoW, mundoH) * 0.34}
+                fill="none"
+                stroke="var(--v-gold)"
+                strokeOpacity={0.14}
+                strokeWidth={8}
+                strokeDasharray="36 28"
+              />
               <rect
                 x={viewX}
                 y={viewY}
                 width={viewW}
                 height={viewH}
+                rx={42}
                 fill="var(--v-gold)"
                 fillOpacity={0.12}
                 stroke="var(--v-gold)"

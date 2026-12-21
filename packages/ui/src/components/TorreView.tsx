@@ -646,12 +646,20 @@ export function TorreView({
     }
   }
 
+  const widgets = customizacao.hudWidgets;
+  const formaNo = customizacao.formaNoTorre;
+  const ehOrbe = formaNo === 'orbe';
+
   const classeFundo =
     customizacao.fundoEspaco === 'liso'
       ? 'vitral-space-plain'
       : customizacao.fundoEspaco === 'grade'
         ? 'vitral-space-grid'
-        : 'vitral-space-bg';
+        : customizacao.fundoEspaco === 'estelar'
+          ? 'vitral-space-estelar'
+          : customizacao.fundoEspaco === 'nebulosa'
+            ? 'vitral-space-nebulosa'
+            : 'vitral-space-bg';
 
   const baseOpacity =
     customizacao.opacidadeConexao === 'sutil'
@@ -1330,7 +1338,7 @@ export function TorreView({
             viewBox={`0 0 ${mundoWReal} ${mundoHReal}`}
             className="absolute inset-0 pointer-events-none"
           >
-            {customizacao.layoutHub === 'hub-lateral' && (
+            {widgets.mostrarRotulosCanvas && customizacao.layoutHub === 'hub-lateral' && (
               <>
                 <text
                   x={hubTextoX.esq}
@@ -1358,7 +1366,7 @@ export function TorreView({
               </>
             )}
 
-            {tempTextoPos && temporariosVisiveis.length > 0 && (
+            {widgets.mostrarRotulosCanvas && tempTextoPos && temporariosVisiveis.length > 0 && (
               <text
                 x={tempTextoPos.x}
                 y={tempTextoPos.y}
@@ -1535,6 +1543,7 @@ export function TorreView({
                 customizacao.modoCardHub === 'detalhado' ||
                 (customizacao.modoCardHub === 'hover-expand' && (hoveredId === orq.id || isSel));
               const mostrarGradeSwHub = expandido || swHubW > 0 || customizacao.modoCardHub === 'detalhado';
+              const modoOrbeCompactoHub = ehOrbe && !expandido && !emCluster;
 
               const cardEl = (
                 <div
@@ -1559,24 +1568,41 @@ export function TorreView({
                     emCluster
                       ? undefined
                       : {
-                          width: `${HUB_W}px`,
+                          width: modoOrbeCompactoHub ? '72px' : `${HUB_W}px`,
+                          height: modoOrbeCompactoHub ? '72px' : undefined,
                           left: `${p.x}px`,
                           top: `${p.y}px`,
                           transform: 'translate(-50%, -50%)',
                         }
                   }
-                  className={`vitral-focus rounded-xl border-2 p-4 cursor-pointer transition-all shadow-2xl ${
+                  className={`v-node-shell ${expandido ? 'v-node-expanded' : ''} vitral-focus border-2 cursor-pointer transition-all ${
+                    modoOrbeCompactoHub ? 'flex items-center justify-center p-0 overflow-visible' : 'rounded-xl p-4'
+                  } ${
                     emCluster ? 'relative w-full' : 'absolute'
                   } ${
                     hoveredId === orq.id
-                      ? 'bg-v-elev border-v-accent shadow-v-accent/20 z-30'
+                      ? 'bg-v-elev/95 border-v-accent z-30'
                       : isSel
-                        ? 'bg-v-elev border-v-accent shadow-v-accent/15 z-20'
+                        ? 'bg-v-elev/95 border-v-accent z-20'
                         : isRun
-                          ? 'bg-v-card/95 border-v-ok z-10'
-                          : 'bg-v-card/95 border-v-accent-dim z-10'
+                          ? 'bg-v-card/90 border-v-ok z-10'
+                          : 'bg-v-card/90 border-v-accent-dim z-10'
                   }`}
                 >
+                  {modoOrbeCompactoHub ? (
+                    <>
+                      <span
+                        className={`w-4 h-4 rounded-full ${isRun ? 'bg-v-ok v-pulse-dot' : 'bg-v-accent'}`}
+                        style={{
+                          boxShadow: isRun ? '0 0 20px var(--v-ok)' : '0 0 20px var(--v-gold)',
+                        }}
+                      />
+                      <span className="absolute top-full mt-2 left-1/2 -translate-x-1/2 whitespace-nowrap font-serif-vitral text-sm text-v-accent tracking-wider drop-shadow pointer-events-none">
+                        {orq.nome}
+                      </span>
+                    </>
+                  ) : (
+                    <>
                   <div className="flex items-center justify-between gap-2 pb-2 border-b border-v-subtle">
                     <div className="flex items-center gap-2 min-w-0">
                       <span className={`w-3 h-3 rounded-full shrink-0 ${isRun ? 'bg-v-ok v-pulse-dot' : 'bg-v-accent'}`} />
@@ -1682,6 +1708,8 @@ export function TorreView({
                       </div>
                     </div>
                   </div>
+                    </>
+                  )}
                 </div>
               );
 
@@ -1756,6 +1784,7 @@ export function TorreView({
               customizacao.modoCardHub === 'detalhado' ||
               (customizacao.modoCardHub === 'hover-expand' && (hoveredId === no.id || isSel));
             const mostrarGradeSw = expandido || swW > 0 || customizacao.modoCardHub === 'detalhado';
+            const modoOrbeCompacto = ehOrbe && !expandido && !emCluster;
 
             const cardEl = (
               <div
@@ -1780,31 +1809,54 @@ export function TorreView({
                   emCluster
                     ? { opacity: dimmed ? 0.52 : 1 }
                     : {
-                        width: `${CARD_W}px`,
+                        width: modoOrbeCompacto ? '48px' : `${CARD_W}px`,
+                        height: modoOrbeCompacto ? '48px' : undefined,
                         left: `${p.x}px`,
                         top: `${p.y}px`,
                         transform: 'translate(-50%, -50%)',
                         opacity: dimmed ? 0.52 : 1,
                       }
                 }
-                className={`vitral-focus rounded-lg border p-3.5 cursor-pointer transition-all shadow-xl ${
+                className={`v-node-shell v-node-lateral ${expandido ? 'v-node-expanded' : ''} vitral-focus border cursor-pointer transition-all ${
+                  modoOrbeCompacto ? 'flex items-center justify-center p-0 overflow-visible' : 'rounded-lg p-3.5'
+                } ${
                   emCluster ? 'relative w-full' : 'absolute'
                 } ${ehTemp ? 'v-card-temp' : ''} ${
                   hoveredId === no.id
-                    ? 'bg-v-card border-v-accent-dim z-30'
+                    ? 'bg-v-elev/95 border-v-accent-dim z-30'
                     : isSel
-                      ? 'bg-v-elev border-v-accent shadow-v-accent/15 z-20'
+                      ? 'bg-v-elev/95 border-v-accent z-20'
                       : hasAlert
-                        ? 'bg-v-card/95 border-v-crimson z-10'
+                        ? 'bg-v-card/90 border-v-crimson z-10'
                         : isRun
                           ? ehTemp
                             ? 'bg-v-card/90 border-[var(--v-temp)] z-10'
-                            : 'bg-v-card/95 border-v-ok/80 z-10'
+                            : 'bg-v-card/90 border-v-ok/80 z-10'
                           : ehTemp
                             ? 'bg-v-card/85 border-[var(--v-temp-border)] z-10'
-                            : 'bg-v-card/95 border-v-subtle z-10'
+                            : 'bg-v-card/88 border-v-subtle z-10'
                 }`}
               >
+                {modoOrbeCompacto ? (
+                  <>
+                    <span
+                      className={`w-3 h-3 rounded-full ${
+                        isRun ? 'bg-v-ok v-pulse-dot' : hasAlert ? 'bg-v-err' : ehTemp ? 'v-dot-temp' : 'bg-v-accent'
+                      }`}
+                      style={{
+                        boxShadow: isRun
+                          ? '0 0 14px var(--v-ok)'
+                          : hasAlert
+                            ? '0 0 14px var(--v-err)'
+                            : '0 0 10px var(--v-gold)',
+                      }}
+                    />
+                    <span className="absolute top-full mt-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap text-[11px] font-medium text-v-ivory/90 drop-shadow pointer-events-none">
+                      {no.nome}
+                    </span>
+                  </>
+                ) : (
+                  <>
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     {ehTemp ? (
@@ -1945,6 +1997,8 @@ export function TorreView({
                     )}
                   </div>
                 </div>
+                  </>
+                )}
               </div>
             );
 
@@ -2283,12 +2337,12 @@ export function TorreView({
           </div>
         )}
 
-        <div className="absolute bottom-3 left-3 z-20 inline-flex items-center gap-1 bg-v-surface/88 backdrop-blur border border-v-subtle rounded-lg p-1 shadow-xl text-[11px]">
+        <div className="v-hud-island absolute bottom-3 left-3 z-20 inline-flex items-center gap-1 rounded-full px-1.5 py-1 text-[11px]">
           <button
             type="button"
             title="Diminuir zoom (-)"
             onClick={() => ajustarZoomCentro(-0.12)}
-            className="vitral-focus px-2 py-0.5 rounded hover:bg-v-card text-v-muted hover:text-v-ivory"
+            className="vitral-focus px-2 py-0.5 rounded-full hover:bg-v-card text-v-muted hover:text-v-ivory"
           >
             −
           </button>
@@ -2296,7 +2350,7 @@ export function TorreView({
             type="button"
             title="Enquadrar tudo (0)"
             onClick={enquadrarEspaco}
-            className="vitral-focus font-mono-vitral px-1.5 py-0.5 rounded hover:bg-v-card text-v-accent"
+            className="vitral-focus font-mono-vitral px-2 py-0.5 rounded-full hover:bg-v-card text-v-accent"
           >
             {Math.round(zoom * 100)}%
           </button>
@@ -2304,7 +2358,7 @@ export function TorreView({
             type="button"
             title="Aumentar zoom (+)"
             onClick={() => ajustarZoomCentro(0.12)}
-            className="vitral-focus px-2 py-0.5 rounded hover:bg-v-card text-v-muted hover:text-v-ivory"
+            className="vitral-focus px-2 py-0.5 rounded-full hover:bg-v-card text-v-muted hover:text-v-ivory"
           >
             +
           </button>
@@ -2312,14 +2366,14 @@ export function TorreView({
           <button
             type="button"
             onClick={() => focarPonto(hubPos.x, hubPos.y, 0.96)}
-            className="vitral-focus px-2 py-0.5 rounded hover:bg-v-card text-v-muted hover:text-v-ivory"
+            className="vitral-focus px-2.5 py-0.5 rounded-full hover:bg-v-card text-v-muted hover:text-v-ivory"
           >
             Hub
           </button>
           <button
             type="button"
             onClick={() => setInspetorAberto(v => !v)}
-            className={`vitral-focus px-2 py-0.5 rounded transition-colors ${
+            className={`vitral-focus px-2.5 py-0.5 rounded-full transition-colors ${
               inspetorAberto ? 'bg-v-elev text-v-accent font-medium' : 'text-v-muted hover:text-v-ivory hover:bg-v-card'
             }`}
           >
@@ -2328,7 +2382,7 @@ export function TorreView({
         </div>
 
         {podeSairParaTodos && zoom < limiarAvisoSaida && (
-          <div className="v-fade-slide absolute bottom-3 left-1/2 -translate-x-1/2 z-20 pointer-events-none px-3.5 py-2 rounded-xl border border-v-accent-dim/80 bg-v-surface/95 backdrop-blur shadow-2xl space-y-1.5 min-w-[260px]">
+          <div className="v-hud-island v-fade-slide absolute bottom-3 left-1/2 -translate-x-1/2 z-20 pointer-events-none px-4 py-2 rounded-full space-y-1.5 min-w-[260px]">
             <div className="text-[11px] text-v-ivory text-center">
               Afaste mais para voltar a <span className="font-serif-vitral text-v-accent">Todos os Projetos</span>
             </div>
@@ -2363,14 +2417,27 @@ export function TorreView({
               e.stopPropagation();
               navegarPeloMinimapa(e.clientX, e.clientY, e.currentTarget.getBoundingClientRect());
             }}
-            className="hidden sm:block absolute bottom-3 right-3 z-20 rounded-lg border border-v-accent-dim/60 bg-v-surface/90 backdrop-blur shadow-2xl overflow-hidden cursor-crosshair"
+            className="v-hud-island hidden sm:block absolute bottom-3 right-3 z-20 rounded-3xl overflow-hidden cursor-crosshair"
           >
             <svg width={miniW} height={miniH} viewBox={`0 0 ${mundoWReal} ${mundoHReal}`} className="block">
+              <line x1={mundoWReal / 2} y1={0} x2={mundoWReal / 2} y2={mundoHReal} stroke="var(--v-gold)" strokeOpacity={0.14} strokeWidth={6} />
+              <line x1={0} y1={mundoHReal / 2} x2={mundoWReal} y2={mundoHReal / 2} stroke="var(--v-gold)" strokeOpacity={0.14} strokeWidth={6} />
+              <circle
+                cx={mundoWReal / 2}
+                cy={mundoHReal / 2}
+                r={Math.min(mundoWReal, mundoHReal) * 0.34}
+                fill="none"
+                stroke="var(--v-gold)"
+                strokeOpacity={0.14}
+                strokeWidth={6}
+                strokeDasharray="24 20"
+              />
               <rect
                 x={viewX}
                 y={viewY}
                 width={viewW}
                 height={viewH}
+                rx={28}
                 fill="var(--v-gold)"
                 fillOpacity={0.12}
                 stroke="var(--v-gold)"
