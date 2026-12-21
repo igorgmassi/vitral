@@ -17,13 +17,16 @@ if (ehEntryPoint) {
     options: {
       porta: { type: 'string' },
       abrir: { type: 'boolean' },
+      tailscale: { type: 'boolean' },
     },
   });
   const porta = values.porta ? Number.parseInt(String(values.porta), 10) : undefined;
+  const bindTailscale = Boolean(values.tailscale) || process.env.VITRAL_BIND_TAILSCALE === '1';
   iniciarServidorSidecar({
     porta,
     abrirNavegador: Boolean(values.abrir),
     permitirFallbackPorta: !values.abrir,
+    bindTailscale,
   })
     .then(inst => {
       if (inst.jaEmExecucao) {

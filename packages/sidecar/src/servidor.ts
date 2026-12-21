@@ -53,7 +53,7 @@ import {
   type TipoAdaptadorBoard,
   type TipoMensagemMural,
 } from '@vitral/core';
-import { ehOrigemTailscale, validarAcessoMutacaoRemota } from './auth-dispositivo.js';
+import { detectarIpTailscale, ehOrigemTailscale, validarAcessoMutacaoRemota } from './auth-dispositivo.js';
 import { resolverArquivoEvidenciaSeguro } from './evidencias.js';
 import { descobrirConversasTemporarias } from './conversas-temporarias.js';
 import {
@@ -81,12 +81,15 @@ export interface OpcoesServidorSidecar {
   notificacoesPath?: string;
   abrirNavegador?: boolean;
   permitirFallbackPorta?: boolean;
+  bindTailscale?: boolean;
 }
 
 export interface InstanciaSidecar {
   servidor: Server;
+  servidorTailscale?: Server;
   porta: number;
   endereco: string;
+  urlTailscaleDireta?: string;
   jaEmExecucao?: boolean;
   fechar: () => Promise<void>;
 }
@@ -161,8 +164,8 @@ function lerCorpoJson<T>(req: IncomingMessage): Promise<T> {
   });
 }
 
-function ehOrigemLocalPermitida(origem: string): boolean {
-  if (ehOrigemTailscale(origem)) return true;
+function ehOrigemLocalPermitida(origem: string, portaPermitida?: number): boolean {
+  if (ehOrigemTailscale(origem, portaPermitida)) return true;
   try {
     const u = new URL(origem);
     if (u.protocol === 'vscode-webview:' || u.protocol === 'sidecar:') {
@@ -182,9 +185,9 @@ function ehOrigemLocalPermitida(origem: string): boolean {
   }
 }
 
-function obterHeadersCors(req: IncomingMessage): Record<string, string> {
+function obterHeadersCors(req: IncomingMessage, portaPermitida?: number): Record<string, string> {
   const origem = String(req.headers.origin ?? '').trim();
-  if (origem && ehOrigemLocalPermitida(origem)) {
+  if (origem && ehOrigemLocalPermitida(origem, portaPermitida)) {
     return {
       'access-control-allow-origin': origem,
       vary: 'Origin',
@@ -610,13 +613,18 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
     }
   }
 
-  const servidor = createServer(async (req, res) => {
-    const hostHeader = req.headers.host || `127.0.0.1:${portaInicial}`;
+  let servidorTailscale: Server | undefined;
+  let urlTailscaleDireta: string | undefined;
+
+  const processarRequisicao = async (req: IncomingMessage, res: ServerResponse) => {
+    const addrPrincipal = servidor.address();
+    const portaAtual = typeof addrPrincipal === 'object' && addrPrincipal ? addrPrincipal.port : portaInicial;
+    const hostHeader = req.headers.host || `127.0.0.1:${portaAtual}`;
     const urlObj = new URL(req.url ?? '/', `http://${hostHeader}`);
     const caminho = urlObj.pathname;
     const origemHeader = String(req.headers.origin ?? '').trim();
-    const origemPermitida = !origemHeader || ehOrigemLocalPermitida(origemHeader);
-    const corsHeaders = obterHeadersCors(req);
+    const origemPermitida = !origemHeader || ehOrigemLocalPermitida(origemHeader, portaAtual);
+    const corsHeaders = obterHeadersCors(req, portaAtual);
     const responderJson = (targetRes: ServerResponse, status: number, payload: unknown) =>
       responderJsonBase(targetRes, status, payload, corsHeaders);
 
@@ -636,9 +644,12 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
       }
 
       if (caminho === '/health') {
-        const addr = servidor.address();
-        const portaAtual = typeof addr === 'object' && addr ? addr.port : portaInicial;
-        responderJson(res, 200, { ok: true, versao: '2.0.0', porta: portaAtual });
+        responderJson(res, 200, {
+          ok: true,
+          versao: '2.0.0',
+          porta: portaAtual,
+          ...(urlTailscaleDireta ? { urlTailscaleDireta } : {}),
+        });
         return;
       }
 
@@ -850,6 +861,7 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
           remoto: acesso.remoto,
           autenticado: acesso.autorizado,
           tailscaleServeCmd: 'tailscale serve --bg http://127.0.0.1:5200',
+          ...(urlTailscaleDireta ? { urlTailscaleDireta } : {}),
         });
         return;
       }
@@ -943,7 +955,10 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
         }
       }
 
-      if (caminho.startsWith('/api/') && req.method === 'POST') {
+      const ehMetodoMutacao =
+        req.method === 'POST' || req.method === 'PUT' || req.method === 'PATCH' || req.method === 'DELETE';
+
+      if (caminho.startsWith('/api/') && ehMetodoMutacao) {
         if (!origemPermitida) {
           responderJson(res, 403, { erro: 'Origem não autorizada' });
           return;
@@ -958,6 +973,11 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
             erro: 'Token de dispositivo remoto ausente ou inválido',
             codigo: 'TOKEN_REMOTO_REQUERIDO',
           });
+          return;
+        }
+
+        if (req.method !== 'POST') {
+          responderJson(res, 405, { erro: 'Método não suportado' });
           return;
         }
 
@@ -1328,7 +1348,9 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
       const msg = erro instanceof Error ? erro.message : String(erro);
       responderJson(res, 400, { erro: msg });
     }
-  });
+  };
+
+  const servidor = createServer(processarRequisicao);
 
   const heartbeat = setInterval(() => {
     for (const cliente of clientesSse) {
@@ -1463,12 +1485,41 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
     };
   }
   console.log(`[sidecar] listening on 127.0.0.1:${portaFinal}`);
+  const ativarTailscale =
+    opcoes.bindTailscale !== undefined ? opcoes.bindTailscale : process.env.VITRAL_BIND_TAILSCALE === '1';
+  if (ativarTailscale) {
+    const ipTailscale = detectarIpTailscale();
+    if (ipTailscale) {
+      const srvTs = createServer(processarRequisicao);
+      const iniciouTs = await new Promise<boolean>(aceitar => {
+        const onError = (err: NodeJS.ErrnoException) => {
+          srvTs.removeListener('error', onError);
+          console.warn(`[sidecar] tailscale bind falhou em ${ipTailscale}:${portaFinal}: ${err.message}`);
+          aceitar(false);
+        };
+        srvTs.once('error', onError);
+        srvTs.listen(portaFinal, ipTailscale, () => {
+          srvTs.removeListener('error', onError);
+          aceitar(true);
+        });
+      });
+      if (iniciouTs) {
+        servidorTailscale = srvTs;
+        urlTailscaleDireta = `http://${ipTailscale}:${portaFinal}`;
+        console.log(`[sidecar] tailscale listening on ${ipTailscale}:${portaFinal}`);
+      }
+    } else {
+      console.warn('[sidecar] VITRAL_BIND_TAILSCALE ativo, mas nenhum IPv4 100.64.0.0/10 foi encontrado');
+    }
+  }
   if (opcoes.abrirNavegador) abrirNoNavegador(endereco);
 
   return {
     servidor,
+    ...(servidorTailscale ? { servidorTailscale } : {}),
     porta: portaFinal,
     endereco,
+    ...(urlTailscaleDireta ? { urlTailscaleDireta } : {}),
     fechar: async () => {
       encerrado = true;
       clearInterval(heartbeat);
@@ -1480,7 +1531,16 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
         }
       }
       clientesSse.clear();
-      await new Promise<void>(resolveClose => servidor.close(() => resolveClose()));
+      servidor.closeIdleConnections?.();
+      servidorTailscale?.closeIdleConnections?.();
+      const fechamentos: Array<Promise<void>> = [
+        new Promise<void>(resolveClose => servidor.close(() => resolveClose())),
+      ];
+      if (servidorTailscale) {
+        const srvTsFechar = servidorTailscale;
+        fechamentos.push(new Promise<void>(resolveClose => srvTsFechar.close(() => resolveClose())));
+      }
+      await Promise.all(fechamentos);
     },
   };
 }

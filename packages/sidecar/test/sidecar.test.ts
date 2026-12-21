@@ -5,7 +5,17 @@ import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { anexarProjeto, calibrarModeloNo, despacharOrdem, pedirAprovacao, registrarNo, vincularFontesExternas } from '@vitral/core';
-import { iniciarServidorSidecar, obterOuCriarTokenDispositivo, type InstanciaSidecar } from '../src/index.js';
+import type { IncomingMessage } from 'node:http';
+import type { NetworkInterfaceInfo } from 'node:os';
+import {
+  detectarIpTailscale,
+  ehIpTailscale,
+  ehOrigemTailscale,
+  ehRequisicaoRemota,
+  iniciarServidorSidecar,
+  obterOuCriarTokenDispositivo,
+  type InstanciaSidecar,
+} from '../src/index.js';
 
 describe('@vitral/sidecar', () => {
   let homeTemp = '';
@@ -560,5 +570,138 @@ describe('@vitral/sidecar', () => {
 
     const respTmuxInvalido = await fetch(`${srv.endereco}/api/terminal/capturar?sessao=../ruim`);
     assert.equal(respTmuxInvalido.status, 400);
+  });
+
+  it('filtra faixa CGNAT 100.64.0.0/10 do Tailscale e protege mutacoes vindas de IP Tailscale', async () => {
+    assert.equal(ehIpTailscale('100.64.0.1'), true);
+    assert.equal(ehIpTailscale('100.110.8.83'), true);
+    assert.equal(ehIpTailscale('100.127.255.254'), true);
+    assert.equal(ehIpTailscale('::ffff:100.100.10.20'), true);
+    assert.equal(ehIpTailscale('100.63.255.255'), false);
+    assert.equal(ehIpTailscale('100.128.0.1'), false);
+    assert.equal(ehIpTailscale('192.168.18.155'), false);
+    assert.equal(ehIpTailscale('127.0.0.1'), false);
+    assert.equal(ehIpTailscale('100.064.0.1'), false);
+
+    const ipDetectado = detectarIpTailscale({
+      lo0: [{ address: '127.0.0.1', netmask: '255.0.0.0', family: 'IPv4', mac: '00:00:00:00:00:00', internal: true, cidr: '127.0.0.1/8' }],
+      en0: [{ address: '192.168.18.155', netmask: '255.255.255.0', family: 'IPv4', mac: '00:00:00:00:00:00', internal: false, cidr: '192.168.18.155/24' }],
+      utun4: [
+        { address: 'fd7a:115c:a1e0::1', netmask: 'ffff::', family: 'IPv6', mac: '00:00:00:00:00:00', internal: false, cidr: 'fd7a:115c:a1e0::1/128', scopeid: 0 },
+        { address: '100.110.8.83', netmask: '255.255.255.255', family: 'IPv4', mac: '00:00:00:00:00:00', internal: false, cidr: '100.110.8.83/32' },
+      ],
+    } as NodeJS.Dict<NetworkInterfaceInfo[]>);
+    assert.equal(ipDetectado, '100.110.8.83');
+
+    const ipAusente = detectarIpTailscale({
+      en0: [{ address: '10.0.0.5', netmask: '255.255.255.0', family: 'IPv4', mac: '00:00:00:00:00:00', internal: false, cidr: '10.0.0.5/24' }],
+    } as NodeJS.Dict<NetworkInterfaceInfo[]>);
+    assert.equal(ipAusente, null);
+
+    assert.equal(ehOrigemTailscale('http://100.110.8.83:5200', 5200), true);
+    assert.equal(ehOrigemTailscale('http://100.110.8.83:9999', 5200), false);
+    assert.equal(ehOrigemTailscale('http://192.168.18.155:5200', 5200), false);
+    assert.equal(ehOrigemTailscale('https://mac-mini.tailnet.ts.net', 5200), true);
+
+    assert.equal(
+      ehRequisicaoRemota({
+        headers: { host: '100.110.8.83:5200' },
+        socket: { remoteAddress: '100.64.5.9', localAddress: '100.110.8.83' },
+      } as unknown as IncomingMessage),
+      true,
+    );
+    assert.equal(
+      ehRequisicaoRemota({
+        headers: { host: '127.0.0.1:5200' },
+        socket: { remoteAddress: '100.64.5.9', localAddress: '127.0.0.1' },
+      } as unknown as IncomingMessage),
+      true,
+    );
+    assert.equal(
+      ehRequisicaoRemota({
+        headers: { host: '127.0.0.1:5200' },
+        socket: { remoteAddress: '127.0.0.1', localAddress: '127.0.0.1' },
+      } as unknown as IncomingMessage),
+      false,
+    );
+
+    anexarProjeto({ caminhoRaiz: repoTemp, nome: 'Tailscale Direto Demo', slug: 'ts-direto-demo', modo: 'externo' });
+    const authPath = join(homeTemp, 'auth-ts.json');
+    const tokenDisp = obterOuCriarTokenDispositivo(authPath).tokenDispositivo;
+    delete process.env.ANTIGRAVITY_SIDECAR_UI_TOKEN;
+    srv = await iniciarServidorSidecar({ porta: 0, brainDirs: [brainTemp], authPath, bindTailscale: false });
+
+    const srvLocal = srv;
+    const origemDiretaOk = `http://100.110.8.83:${srvLocal.porta}`;
+    const origemDiretaOutraPorta = `http://100.110.8.83:${srvLocal.porta + 1}`;
+
+    const corsOk = await fetch(`${srvLocal.endereco}/health`, {
+      headers: { origin: origemDiretaOk },
+    });
+    assert.equal(corsOk.status, 200);
+    assert.equal(corsOk.headers.get('access-control-allow-origin'), origemDiretaOk);
+
+    const corsPortaErrada = await fetch(`${srvLocal.endereco}/api/estado`, {
+      method: 'OPTIONS',
+      headers: { origin: origemDiretaOutraPorta },
+    });
+    assert.equal(corsPortaErrada.status, 403);
+
+    const leituraDireta = await fetch(`${srvLocal.endereco}/api/estado?projeto=ts-direto-demo`, {
+      headers: { origin: origemDiretaOk },
+    });
+    assert.equal(leituraDireta.status, 200);
+
+    for (const metodo of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+      const respBloq = await fetch(`${srvLocal.endereco}/api/obsidian/sincronizar`, {
+        method: metodo,
+        headers: { origin: origemDiretaOk, 'content-type': 'application/json' },
+        body: JSON.stringify({ projeto: 'ts-direto-demo' }),
+      });
+      assert.equal(respBloq.status, 401);
+    }
+
+    const respAutorizadaCgnat = await fetch(`${srvLocal.endereco}/api/mural`, {
+      method: 'POST',
+      headers: {
+        origin: origemDiretaOk,
+        'content-type': 'application/json',
+        'x-vitral-device-token': tokenDisp,
+      },
+      body: JSON.stringify({ projeto: 'ts-direto-demo', assunto: 'Mutacao autorizada CGNAT' }),
+    });
+    assert.equal(respAutorizadaCgnat.status, 200);
+
+    const ipHost = detectarIpTailscale();
+    if (ipHost) {
+      await srvLocal.fechar();
+      const srvTs = await iniciarServidorSidecar({ porta: 0, brainDirs: [brainTemp], authPath, bindTailscale: true });
+      srv = srvTs;
+      const urlEsperada = `http://${ipHost}:${srvTs.porta}`;
+      assert.equal(srvTs.urlTailscaleDireta, urlEsperada);
+
+      const healthTs = (await (await fetch(`${urlEsperada}/health`)).json()) as {
+        ok: boolean;
+        urlTailscaleDireta?: string;
+      };
+      assert.equal(healthTs.ok, true);
+      assert.equal(healthTs.urlTailscaleDireta, urlEsperada);
+
+      const authStatusTs = (await (await fetch(`${urlEsperada}/api/auth/status`)).json()) as {
+        remoto: boolean;
+        autenticado: boolean;
+        urlTailscaleDireta?: string;
+      };
+      assert.equal(authStatusTs.remoto, true);
+      assert.equal(authStatusTs.autenticado, false);
+      assert.equal(authStatusTs.urlTailscaleDireta, urlEsperada);
+
+      const postSemTokenTs = await fetch(`${urlEsperada}/api/obsidian/sincronizar`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ projeto: 'ts-direto-demo' }),
+      });
+      assert.equal(postSemTokenTs.status, 401);
+    }
   });
 });
