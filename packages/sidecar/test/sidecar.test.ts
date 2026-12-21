@@ -462,6 +462,182 @@ describe('@vitral/sidecar', () => {
     assert.equal(vivoBeta.runningCount, 1);
   });
 
+  it('descobre subagentes ao vivo acoplados ao no pai sem vazar para temporarias', async () => {
+    anexarProjeto({ caminhoRaiz: repoTemp, nome: 'Sub Demo', slug: 'sub-demo', modo: 'externo' });
+    const convPai = '3333cccc-0000-0000-0000-000000000001';
+    registrarNo('sub-demo', { id: 'orquestrador', tipo: 'orquestrador', nome: 'Orq Sub', conversationId: convPai });
+
+    const subRunId = '4444dddd-0000-0000-0000-000000000002';
+    const subIdleRecenteId = '5555eeee-0000-0000-0000-000000000003';
+    const subIdleAntigoId = '6666ffff-0000-0000-0000-000000000004';
+    const subKilledId = '7777aaaa-0000-0000-0000-000000000005';
+    const subArquivadoId = '8888bbbb-0000-0000-0000-000000000006';
+
+    const dbPath = join(brainTemp, 'conversation_summaries.db');
+    const db = new DatabaseSync(dbPath);
+    db.exec(`
+      CREATE TABLE conversation_summaries (
+        conversation_id TEXT PRIMARY KEY,
+        title TEXT,
+        preview TEXT,
+        last_modified_time TEXT,
+        workspace_uris TEXT,
+        status TEXT,
+        project_id TEXT,
+        agent_name TEXT,
+        parent_conversation_id TEXT,
+        nesting_depth INTEGER,
+        not_fully_idle INTEGER,
+        killed INTEGER
+      );
+      CREATE TABLE conversations_fts (
+        conversation_id TEXT,
+        archived INTEGER
+      );
+    `);
+
+    const agora = Date.now();
+    const iso = (deltaHoras: number) => new Date(agora - deltaHoras * 3_600_000).toISOString();
+
+    const ins = db.prepare(`
+      INSERT INTO conversation_summaries
+      (conversation_id, title, preview, last_modified_time, workspace_uris, status, project_id, agent_name, parent_conversation_id, nesting_depth, not_fully_idle, killed)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    const insFts = db.prepare(`INSERT INTO conversations_fts (conversation_id, archived) VALUES (?, ?)`);
+
+    ins.run(convPai, 'Orq Pai', '', iso(0.1), '', 'CASCADE_RUN_STATUS_IDLE', 'pid-sub', '', null, 0, 0, 0);
+    ins.run(subRunId, '', '', iso(0.05), '', 'CASCADE_RUN_STATUS_RUNNING', 'pid-sub', 'self', convPai, 1, 1, 0);
+    ins.run(subIdleRecenteId, '', '', iso(0.5), '', 'CASCADE_RUN_STATUS_IDLE', 'pid-sub', 'research', convPai, 1, 0, 0);
+    ins.run(subIdleAntigoId, '', '', iso(5), '', 'CASCADE_RUN_STATUS_IDLE', 'pid-sub', 'self', convPai, 1, 0, 0);
+    ins.run(subKilledId, '', '', iso(0.1), '', 'CASCADE_RUN_STATUS_RUNNING', 'pid-sub', 'self', convPai, 1, 0, 1);
+    ins.run(subArquivadoId, '', '', iso(0.1), '', 'CASCADE_RUN_STATUS_RUNNING', 'pid-sub', 'self', convPai, 1, 0, 0);
+    insFts.run(subArquivadoId, 1);
+    db.close();
+
+    const logPaiDir = join(brainTemp, convPai, '.system_generated', 'logs');
+    mkdirSync(logPaiDir, { recursive: true });
+    writeFileSync(
+      join(logPaiDir, 'transcript.jsonl'),
+      [
+        JSON.stringify({
+          type: 'PLANNER_RESPONSE',
+          tool_calls: [
+            {
+              name: 'invoke_subagent',
+              args: {
+                Role: JSON.stringify('Engenharia Sub Teste'),
+                Model: JSON.stringify('pro'),
+                Prompt: JSON.stringify('prompt-sigiloso-nao-pode-vazar'),
+                TypeName: JSON.stringify('self'),
+              },
+            },
+          ],
+        }),
+        JSON.stringify({
+          type: 'GENERIC',
+          content: `Subagent launched: {"conversationId": "${subRunId}"}`,
+        }),
+        JSON.stringify({
+          type: 'PLANNER_RESPONSE',
+          tool_calls: [
+            {
+              name: 'invoke_subagent',
+              args: {
+                Role: JSON.stringify('Pesquisador Teste'),
+                Model: JSON.stringify('flash'),
+                Prompt: JSON.stringify('outro-prompt-sigiloso'),
+                TypeName: JSON.stringify('research'),
+              },
+            },
+          ],
+        }),
+        JSON.stringify({
+          type: 'GENERIC',
+          content: `Subagent launched: {"conversationId": "${subIdleRecenteId}"}`,
+        }),
+      ].join('\n'),
+      'utf8',
+    );
+
+    const logSubDir = join(brainTemp, subRunId, '.system_generated', 'logs');
+    mkdirSync(logSubDir, { recursive: true });
+    writeFileSync(
+      join(logSubDir, 'transcript.jsonl'),
+      `${JSON.stringify({
+        type: 'PLANNER_RESPONSE',
+        created_at: new Date(agora - 60_000).toISOString(),
+        model: 'gemini-4-carbon-high',
+        tool_calls: [{ name: 'update_focus', arguments: { focus: 'Analisando diff seguro' } }],
+      })}\n`,
+      'utf8',
+    );
+
+    delete process.env.ANTIGRAVITY_SIDECAR_UI_TOKEN;
+    srv = await iniciarServidorSidecar({
+      porta: 0,
+      brainDirs: [brainTemp],
+      conversationsDbPath: dbPath,
+    });
+
+    const resp = await fetch(`${srv.endereco}/api/estado?projeto=sub-demo`);
+    assert.equal(resp.status, 200);
+    const raw = await resp.text();
+    assert.equal(raw.includes('prompt-sigiloso-nao-pode-vazar'), false);
+    assert.equal(raw.includes('outro-prompt-sigiloso'), false);
+
+    const snap = JSON.parse(raw) as {
+      estado: {
+        registro: {
+          nos: Array<{
+            id: string;
+            tipo: string;
+            subagentes?: Array<{
+              conversationId: string;
+              parentConversationId: string;
+              nome: string;
+              tipoAgente: string;
+              estado: string;
+              modelo?: string;
+              atividadeAtual?: string;
+              nestingDepth?: number;
+            }>;
+          }>;
+        };
+      };
+    };
+
+    const temps = snap.estado.registro.nos.filter(n => n.tipo === 'temporario');
+    assert.equal(temps.length, 0);
+
+    const orq = snap.estado.registro.nos.find(n => n.id === 'orquestrador');
+    assert.ok(orq);
+    assert.ok(Array.isArray(orq.subagentes));
+    assert.equal(orq.subagentes.length, 2);
+
+    const primeiro = orq.subagentes[0];
+    assert.equal(primeiro.conversationId, subRunId);
+    assert.equal(primeiro.parentConversationId, convPai);
+    assert.equal(primeiro.nome, 'Engenharia Sub Teste');
+    assert.equal(primeiro.tipoAgente, 'self');
+    assert.equal(primeiro.estado, 'RUNNING');
+    assert.equal(primeiro.modelo, 'Carbon High');
+    assert.equal(primeiro.atividadeAtual, 'Analisando diff seguro');
+    assert.equal(primeiro.nestingDepth, 1);
+
+    const segundo = orq.subagentes[1];
+    assert.equal(segundo.conversationId, subIdleRecenteId);
+    assert.equal(segundo.nome, 'Pesquisador Teste');
+    assert.equal(segundo.tipoAgente, 'research');
+    assert.equal(segundo.estado, 'IDLE');
+    assert.equal(segundo.modelo, 'flash');
+
+    assert.equal(
+      orq.subagentes.some(s => [subIdleAntigoId, subKilledId, subArquivadoId].includes(s.conversationId)),
+      false,
+    );
+  });
+
   it('expoe rotas de memoria FTS5/Context Pack e protege mutacoes remotas via Tailscale com token de dispositivo', async () => {
     const docsDir = join(repoTemp, 'docs-remoto');
     mkdirSync(docsDir, { recursive: true });

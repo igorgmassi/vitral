@@ -69,6 +69,18 @@ export interface EntradaIndiceProjeto {
   ehCore?: boolean;
 }
 
+export interface SubagenteConversa {
+  conversationId: string;
+  parentConversationId: string;
+  nome: string;
+  tipoAgente: string;
+  estado: 'RUNNING' | 'IDLE' | 'KILLED';
+  modelo?: string;
+  atividadeAtual?: string;
+  ultimaAtividade: string;
+  nestingDepth?: number;
+}
+
 export interface NoEquipe {
   id: string;
   tipo: 'orquestrador' | 'time' | 'nucleo' | 'temporario';
@@ -96,6 +108,7 @@ export interface NoEquipe {
   fonteEstadoVivo?: 'conversa' | 'swarm' | 'transcript' | 'registro';
   tokens?: ConsumoTokensNo;
   ultimosPassos?: PassoConversaRecente[];
+  subagentes?: SubagenteConversa[];
 }
 
 export interface Ordem {

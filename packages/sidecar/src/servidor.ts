@@ -56,6 +56,7 @@ import {
 import { detectarIpTailscale, ehOrigemTailscale, validarAcessoMutacaoRemota } from './auth-dispositivo.js';
 import { resolverArquivoEvidenciaSeguro } from './evidencias.js';
 import { descobrirConversasTemporarias } from './conversas-temporarias.js';
+import { descobrirSubagentesPorPai } from './subagentes.js';
 import {
   enviarAlertaPush,
   obterConfigPushPublica,
@@ -512,6 +513,41 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
 
     if (estado && !estadosCarregados.some(x => x.slug === slug)) {
       estado.registro.nos = await enriquecerNosProjeto(slug, estado.registro.nos, swarmsTodos, cacheConversas);
+    }
+
+    const parentIdsSet = new Set<string>();
+    for (const item of estadosCarregados) {
+      for (const no of item.estado.registro.nos) {
+        const cid = no.conversationId?.trim();
+        if (cid) parentIdsSet.add(cid);
+      }
+    }
+    if (estado && !estadosCarregados.some(x => x.slug === slug)) {
+      for (const no of estado.registro.nos) {
+        const cid = no.conversationId?.trim();
+        if (cid) parentIdsSet.add(cid);
+      }
+    }
+
+    const subagentesPorPai = descobrirSubagentesPorPai({
+      parentIds: Array.from(parentIdsSet),
+      dbPath: opcoes.conversationsDbPath,
+      brainDirs: opcoes.brainDirs,
+    });
+
+    const anexarSubagentes = (nos: NoEquipe[]): NoEquipe[] =>
+      nos.map(no => {
+        const cid = no.conversationId?.trim();
+        const subs = cid ? subagentesPorPai.get(cid) : undefined;
+        if (!subs || subs.length === 0) return no;
+        return { ...no, subagentes: subs };
+      });
+
+    for (const item of estadosCarregados) {
+      item.estado.registro.nos = anexarSubagentes(item.estado.registro.nos);
+    }
+    if (estado && !estadosCarregados.some(x => x.slug === slug)) {
+      estado.registro.nos = anexarSubagentes(estado.registro.nos);
     }
 
     const swarms = slug
@@ -1417,7 +1453,8 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
             r: snap.estado?.registro.ultimaVersaoRegras,
             c: snap.estado?.changelog.length,
             n: snap.estado?.registro.nos.map(
-              x => `${x.id}:${x.estado}:${x.modelo}:${x.syncRegras}:${x.ultimaAtividade}:${x.atividadeAtual ?? ''}`,
+              x =>
+                `${x.id}:${x.estado}:${x.modelo}:${x.syncRegras}:${x.ultimaAtividade}:${x.atividadeAtual ?? ''}:${(x.subagentes ?? []).map(s => `${s.conversationId}:${s.estado}:${s.ultimaAtividade}`).join(',')}`,
             ),
             o: snap.estado?.ordens.map(x => `${x.id}:${x.status}:${x.etapa}:${x.atualizadaEm}`),
             a: snap.estado?.aprovacoes.map(x => `${x.id}:${x.status}`),
@@ -1427,7 +1464,7 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
             ),
             pv: snap.projetosVivos.map(
               p =>
-                `${p.slug}:${p.runningCount}:${p.pendentesApr}:${p.ordensAtivas}:${p.nos.map(n => `${n.id}=${n.estado}`).join(',')}`,
+                `${p.slug}:${p.runningCount}:${p.pendentesApr}:${p.ordensAtivas}:${p.nos.map(n => `${n.id}=${n.estado}[${(n.subagentes ?? []).map(s => `${s.conversationId}:${s.estado}:${s.ultimaAtividade}`).join(',')}]`).join(',')}`,
             ),
           });
           if (assinatura !== ultimaAssinatura) {

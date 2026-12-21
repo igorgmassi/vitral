@@ -421,7 +421,8 @@ body {
   padding-right: 14px !important;
 }
 
-[data-vitral-no="capsula"] .v-node-lateral.v-node-expanded {
+[data-vitral-no="capsula"] .v-node-lateral.v-node-expanded,
+[data-vitral-no="capsula"] .v-node-lateral.v-node-has-sub {
   border-radius: 22px !important;
 }
 
@@ -467,7 +468,8 @@ body {
   border-radius: 9999px !important;
 }
 
-[data-vitral-no="holo"] .v-node-lateral.v-node-expanded {
+[data-vitral-no="holo"] .v-node-lateral.v-node-expanded,
+[data-vitral-no="holo"] .v-node-lateral.v-node-has-sub {
   border-radius: 22px !important;
 }
 

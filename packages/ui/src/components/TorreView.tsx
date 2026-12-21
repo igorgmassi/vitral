@@ -34,6 +34,7 @@ import type {
   EventoReplay,
   NoEquipe,
   NoGrafoConhecimento,
+  SubagenteConversa,
   SwarmEnxame,
   SwarmWorker,
   VisaoAtiva,
@@ -195,6 +196,21 @@ function classeDotWorker(estado: SwarmWorker['estado']): string {
   return 'bg-v-err';
 }
 
+function classeDotSubagente(estado: SubagenteConversa['estado']): string {
+  if (estado === 'RUNNING') return 'bg-v-ok v-pulse-dot';
+  if (estado === 'IDLE') return 'bg-[var(--v-temp)] opacity-80';
+  return 'bg-v-dim';
+}
+
+function contarSubagentes(no?: NoEquipe): { ativos: number; total: number } {
+  const subs = no?.subagentes ?? [];
+  let ativos = 0;
+  for (const s of subs) {
+    if (s.estado === 'RUNNING') ativos += 1;
+  }
+  return { ativos, total: subs.length };
+}
+
 export function TorreView({
   estado,
   swarms,
@@ -213,6 +229,7 @@ export function TorreView({
   const nos = estado.registro.nos;
   const [selectedId, setSelectedId] = useState<string>(nos[0]?.id ?? 'orquestrador');
   const [selectedWorkerKey, setSelectedWorkerKey] = useState<{ noId: string; workerId: string } | null>(null);
+  const [selectedSubId, setSelectedSubId] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
   const [hoveredWorkerId, setHoveredWorkerId] = useState<string | null>(null);
   const [filtroCanvas, setFiltroCanvas] = useState<FiltroCanvas>('todos');
@@ -306,6 +323,14 @@ export function TorreView({
       if (w.estado !== 'killed') swarmTotal += 1;
       if (w.estado === 'working') swarmWorking += 1;
     }
+  }
+
+  let subAtivosTotal = 0;
+  let subTotalGeral = 0;
+  for (const no of nos) {
+    const c = contarSubagentes(no);
+    subAtivosTotal += c.ativos;
+    subTotalGeral += c.total;
   }
 
   const lateraisVisiveis = useMemo(
@@ -586,7 +611,15 @@ export function TorreView({
 
   function selecionarWorkerNaTorre(noId: string, workerId: string) {
     setSelectedId(noId);
+    setSelectedSubId(null);
     setSelectedWorkerKey({ noId, workerId });
+    setInspetorAberto(true);
+  }
+
+  function selecionarSubagenteNaTorre(noId: string, subId: string) {
+    setSelectedId(noId);
+    setSelectedWorkerKey(null);
+    setSelectedSubId(subId);
     setInspetorAberto(true);
   }
 
@@ -973,6 +1006,25 @@ export function TorreView({
                     <span className="font-mono-vitral text-v-ok">{swarmWorking}/{swarmTotal}</span>
                     <span className="text-v-muted">{ehPreviaDemo ? 'Swarm (demo)' : 'Swarm'}</span>
                   </button>
+                </>
+              )}
+
+              {subTotalGeral > 0 && (
+                <>
+                  <span className="text-v-dim">·</span>
+                  <span
+                    title="Subagentes ativos via invoke_subagent"
+                    className="inline-flex items-center gap-1"
+                  >
+                    <span
+                      className={`font-mono-vitral ${
+                        subAtivosTotal > 0 ? 'text-v-ok' : 'text-[var(--v-temp)]'
+                      }`}
+                    >
+                      {subAtivosTotal}/{subTotalGeral}
+                    </span>
+                    <span className="text-v-muted">SUB</span>
+                  </span>
                 </>
               )}
             </div>
@@ -1540,6 +1592,8 @@ export function TorreView({
               const swHub = swarmDoNo(orq);
               const swHubW = swHub ? swHub.workers.filter(w => w.estado === 'working').length : 0;
               const swHubT = swHub ? swHub.workers.filter(w => w.estado !== 'killed').length : 0;
+              const subsHub = orq.subagentes ?? [];
+              const { ativos: subHubAtivos, total: subHubTotal } = contarSubagentes(orq);
               const hubDesync = orq.syncRegras !== estado.registro.ultimaVersaoRegras;
               const emCluster = Boolean(swHub && customizacao.modoSwarmTorre === 'cluster');
               const expandido =
@@ -1557,6 +1611,7 @@ export function TorreView({
                   tabIndex={0}
                   onClick={() => {
                     setSelectedId(orq.id);
+                    setSelectedSubId(null);
                     setInspetorAberto(true);
                   }}
                   onDoubleClick={() => focarPonto(p.x, p.y, 1.05)}
@@ -1565,6 +1620,7 @@ export function TorreView({
                   onKeyDown={e => {
                     if (e.key === 'Enter' || e.key === ' ') {
                       setSelectedId(orq.id);
+                      setSelectedSubId(null);
                       setInspetorAberto(true);
                     }
                   }}
@@ -1579,7 +1635,7 @@ export function TorreView({
                           transform: 'translate(-50%, -50%)',
                         }
                   }
-                  className={`v-node-shell ${expandido ? 'v-node-expanded' : ''} vitral-focus border-2 cursor-pointer transition-all ${
+                  className={`v-node-shell ${expandido ? 'v-node-expanded' : ''} ${subHubTotal > 0 ? 'v-node-has-sub' : ''} vitral-focus border-2 cursor-pointer transition-all ${
                     modoCircularCompactoHub ? 'flex items-center justify-center p-0 overflow-visible' : 'rounded-xl p-4'
                   } ${
                     emCluster ? 'relative w-full' : 'absolute'
@@ -1614,6 +1670,23 @@ export function TorreView({
                             boxShadow: isRun ? '0 0 20px var(--v-ok)' : '0 0 20px var(--v-gold)',
                           }}
                         />
+                      )}
+                      {subHubTotal > 0 && (
+                        <span
+                          title={`SUB ${subHubAtivos}/${subHubTotal}`}
+                          className={`absolute -top-1.5 -right-2.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border font-mono-vitral text-[9px] leading-none shadow-md ${
+                            subHubAtivos > 0
+                              ? 'border-v-ok/80 bg-v-surface/95 text-v-ok'
+                              : 'border-[var(--v-temp-border)] bg-v-surface/95 text-[var(--v-temp)]'
+                          }`}
+                        >
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              subHubAtivos > 0 ? 'bg-v-ok v-pulse-dot' : 'bg-[var(--v-temp)] opacity-80'
+                            }`}
+                          />
+                          <span>{subHubAtivos > 0 ? `+${subHubAtivos}` : subHubTotal}</span>
+                        </span>
                       )}
                       <span className="absolute top-full mt-2 left-1/2 -translate-x-1/2 whitespace-nowrap font-serif-vitral text-sm text-v-accent tracking-wider drop-shadow pointer-events-none">
                         {orq.nome}
@@ -1708,6 +1781,73 @@ export function TorreView({
                     </div>
                   )}
 
+                  {subHubTotal > 0 && (
+                    <div className="mt-2 pt-2 border-t border-v-subtle space-y-1.5">
+                      <div className="flex items-center justify-between gap-2 text-[10px] font-mono-vitral">
+                        <span className={subHubAtivos > 0 ? 'text-v-ok' : 'text-[var(--v-temp)]'}>
+                          SUB {subHubAtivos}/{subHubTotal}
+                        </span>
+                        <div className="flex items-center gap-1">
+                          {subsHub.map(sub => (
+                            <button
+                              key={`hub-sub-dot-${sub.conversationId}`}
+                              type="button"
+                              title={`${sub.nome} · ${sub.estado}${sub.modelo ? ` · ${sub.modelo}` : ''}`}
+                              onClick={e => {
+                                e.stopPropagation();
+                                selecionarSubagenteNaTorre(orq.id, sub.conversationId);
+                              }}
+                              className="vitral-focus p-0.5 rounded-full hover:scale-125 transition-transform"
+                            >
+                              <span className={`block w-1.5 h-1.5 rounded-full ${classeDotSubagente(sub.estado)}`} />
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1">
+                        {subsHub.map(sub => {
+                          const rodandoSub = sub.estado === 'RUNNING';
+                          const selSub = selectedSubId === sub.conversationId && isSel;
+                          return (
+                            <button
+                              key={`hub-sub-${sub.conversationId}`}
+                              type="button"
+                              title={`${sub.nome} · ${sub.tipoAgente}${sub.modelo ? ` · ${sub.modelo}` : ''}`}
+                              onClick={e => {
+                                e.stopPropagation();
+                                selecionarSubagenteNaTorre(orq.id, sub.conversationId);
+                              }}
+                              style={
+                                rodandoSub && !selSub
+                                  ? { boxShadow: '0 0 10px rgba(74, 222, 128, 0.22)' }
+                                  : undefined
+                              }
+                              className={`vitral-focus flex items-center justify-between gap-1 px-2 py-0.5 rounded-full border text-[10px] font-mono-vitral transition-colors min-w-0 ${
+                                selSub
+                                  ? 'border-v-accent bg-v-elev text-v-ivory'
+                                  : rodandoSub
+                                    ? 'border-v-ok/60 bg-v-ok/10 text-v-ivory hover:border-v-ok'
+                                    : 'border-[var(--v-temp-border)] bg-[var(--v-temp-bg)] text-v-soft hover:border-[var(--v-temp)]'
+                              }`}
+                            >
+                              <span className="flex items-center gap-1 min-w-0">
+                                <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${classeDotSubagente(sub.estado)}`} />
+                                <span className="truncate">{sub.nome}</span>
+                              </span>
+                              <span
+                                className={`text-[9px] shrink-0 ${
+                                  rodandoSub ? 'text-v-ok' : 'text-[var(--v-temp)]'
+                                }`}
+                              >
+                                {rodandoSub ? 'ON' : 'IDLE'}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
                   <div className={`v-expand-grid ${expandido ? 'v-expand-grid-open' : ''}`}>
                     <div className="overflow-hidden">
                       <div className="mt-2.5 space-y-2 text-xs">
@@ -1796,6 +1936,8 @@ export function TorreView({
             const sw = swarmDoNo(no);
             const swW = sw ? sw.workers.filter(w => w.estado === 'working').length : 0;
             const swT = sw ? sw.workers.filter(w => w.estado !== 'killed').length : 0;
+            const subsNo = no.subagentes ?? [];
+            const { ativos: subNoAtivos, total: subNoTotal } = contarSubagentes(no);
             const emCluster = Boolean(sw && customizacao.modoSwarmTorre === 'cluster');
             const dimmed = hoveredId && hoveredId !== no.id && hoveredId !== orq?.id;
             const expandido =
@@ -1813,6 +1955,7 @@ export function TorreView({
                 tabIndex={0}
                 onClick={() => {
                   setSelectedId(no.id);
+                  setSelectedSubId(null);
                   setInspetorAberto(true);
                 }}
                 onDoubleClick={() => focarPonto(p.x, p.y, 1.08)}
@@ -1821,6 +1964,7 @@ export function TorreView({
                 onKeyDown={e => {
                   if (e.key === 'Enter' || e.key === ' ') {
                     setSelectedId(no.id);
+                    setSelectedSubId(null);
                     setInspetorAberto(true);
                   }
                 }}
@@ -1836,7 +1980,7 @@ export function TorreView({
                         opacity: dimmed ? 0.52 : 1,
                       }
                 }
-                className={`v-node-shell v-node-lateral ${expandido ? 'v-node-expanded' : ''} vitral-focus border cursor-pointer transition-all ${
+                className={`v-node-shell v-node-lateral ${expandido ? 'v-node-expanded' : ''} ${subNoTotal > 0 ? 'v-node-has-sub' : ''} vitral-focus border cursor-pointer transition-all ${
                   modoCircularCompacto ? 'flex items-center justify-center p-0 overflow-visible border-2' : 'rounded-lg p-3.5'
                 } ${
                   emCluster ? 'relative w-full' : 'absolute'
@@ -1899,6 +2043,23 @@ export function TorreView({
                               : '0 0 10px var(--v-gold)',
                         }}
                       />
+                    )}
+                    {subNoTotal > 0 && (
+                      <span
+                        title={`SUB ${subNoAtivos}/${subNoTotal}`}
+                        className={`absolute -top-1.5 -right-2.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border font-mono-vitral text-[9px] leading-none shadow-md ${
+                          subNoAtivos > 0
+                            ? 'border-v-ok/80 bg-v-surface/95 text-v-ok'
+                            : 'border-[var(--v-temp-border)] bg-v-surface/95 text-[var(--v-temp)]'
+                        }`}
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            subNoAtivos > 0 ? 'bg-v-ok v-pulse-dot' : 'bg-[var(--v-temp)] opacity-80'
+                          }`}
+                        />
+                        <span>{subNoAtivos > 0 ? `+${subNoAtivos}` : subNoTotal}</span>
+                      </span>
                     )}
                     <span className="absolute top-full mt-1.5 left-1/2 -translate-x-1/2 whitespace-nowrap text-[11px] font-medium text-v-ivory/90 drop-shadow pointer-events-none">
                       {no.nome}
@@ -2018,6 +2179,73 @@ export function TorreView({
                         </div>
                       </div>
                     )}
+                  </div>
+                )}
+
+                {subNoTotal > 0 && (
+                  <div className="mt-2 pt-2 border-t border-v-subtle space-y-1.5">
+                    <div className="flex items-center justify-between gap-2 text-[10px] font-mono-vitral">
+                      <span className={subNoAtivos > 0 ? 'text-v-ok' : 'text-[var(--v-temp)]'}>
+                        SUB {subNoAtivos}/{subNoTotal}
+                      </span>
+                      <div className="flex items-center gap-1">
+                        {subsNo.map(sub => (
+                          <button
+                            key={`sub-dot-${no.id}-${sub.conversationId}`}
+                            type="button"
+                            title={`${sub.nome} · ${sub.estado}${sub.modelo ? ` · ${sub.modelo}` : ''}`}
+                            onClick={e => {
+                              e.stopPropagation();
+                              selecionarSubagenteNaTorre(no.id, sub.conversationId);
+                            }}
+                            className="vitral-focus p-0.5 rounded-full hover:scale-125 transition-transform"
+                          >
+                            <span className={`block w-1.5 h-1.5 rounded-full ${classeDotSubagente(sub.estado)}`} />
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1">
+                      {subsNo.map(sub => {
+                        const rodandoSub = sub.estado === 'RUNNING';
+                        const selSub = selectedSubId === sub.conversationId && isSel;
+                        return (
+                          <button
+                            key={`sub-${no.id}-${sub.conversationId}`}
+                            type="button"
+                            title={`${sub.nome} · ${sub.tipoAgente}${sub.modelo ? ` · ${sub.modelo}` : ''}`}
+                            onClick={e => {
+                              e.stopPropagation();
+                              selecionarSubagenteNaTorre(no.id, sub.conversationId);
+                            }}
+                            style={
+                              rodandoSub && !selSub
+                                ? { boxShadow: '0 0 10px rgba(74, 222, 128, 0.22)' }
+                                : undefined
+                            }
+                            className={`vitral-focus flex items-center justify-between gap-1 px-2 py-0.5 rounded-full border text-[10px] font-mono-vitral transition-colors min-w-0 ${
+                              selSub
+                                ? 'border-v-accent bg-v-elev text-v-ivory'
+                                : rodandoSub
+                                  ? 'border-v-ok/60 bg-v-ok/10 text-v-ivory hover:border-v-ok'
+                                  : 'border-[var(--v-temp-border)] bg-[var(--v-temp-bg)] text-v-soft hover:border-[var(--v-temp)]'
+                            }`}
+                          >
+                            <span className="flex items-center gap-1 min-w-0">
+                              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${classeDotSubagente(sub.estado)}`} />
+                              <span className="truncate">{sub.nome}</span>
+                            </span>
+                            <span
+                              className={`text-[9px] shrink-0 ${
+                                rodandoSub ? 'text-v-ok' : 'text-[var(--v-temp)]'
+                              }`}
+                            >
+                              {rodandoSub ? 'ON' : 'IDLE'}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
 
@@ -2694,6 +2922,63 @@ export function TorreView({
               {selected.atividadeAtual || selected.resumo || 'Sem atividade recente registrada.'}
             </p>
           </div>
+
+          {selected.subagentes && selected.subagentes.length > 0 && (
+            <div className="p-3 rounded-md bg-v-card border border-v-subtle space-y-2 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-medium text-v-accent">Subagentes (invoke_subagent)</span>
+                <span className="font-mono-vitral text-[11px] text-v-muted">
+                  {contarSubagentes(selected).ativos}/{selected.subagentes.length}
+                </span>
+              </div>
+              <div className="space-y-2">
+                {selected.subagentes.map(sub => {
+                  const rodandoSub = sub.estado === 'RUNNING';
+                  const selSub = selectedSubId === sub.conversationId;
+                  return (
+                    <div
+                      key={`insp-sub-${sub.conversationId}`}
+                      onClick={() => setSelectedSubId(sub.conversationId)}
+                      className={`p-2 rounded border space-y-1 cursor-pointer transition-colors ${
+                        selSub
+                          ? 'border-v-accent bg-v-elev'
+                          : rodandoSub
+                            ? 'border-v-ok/50 bg-v-surface'
+                            : 'border-v-subtle bg-v-surface'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-1.5 min-w-0 font-medium text-v-ivory">
+                          <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${classeDotSubagente(sub.estado)}`} />
+                          <span className="truncate">{sub.nome}</span>
+                        </span>
+                        <span
+                          className={`font-mono-vitral text-[10px] px-1.5 py-0.5 rounded-full border shrink-0 ${
+                            rodandoSub
+                              ? 'border-v-ok/60 bg-v-ok/10 text-v-ok'
+                              : 'border-[var(--v-temp-border)] bg-[var(--v-temp-bg)] text-[var(--v-temp)]'
+                          }`}
+                        >
+                          {sub.estado}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 font-mono-vitral text-[10px] text-v-dim">
+                        <span className="truncate">
+                          {sub.tipoAgente} · {sub.modelo || '—'}
+                        </span>
+                        <span className="shrink-0">{formatarHoraCurta(sub.ultimaAtividade)}</span>
+                      </div>
+                      {sub.atividadeAtual && (
+                        <p className="text-[11px] text-v-soft leading-snug line-clamp-2">
+                          {sub.atividadeAtual}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
 
           {selected.ultimosPassos && selected.ultimosPassos.length > 0 && (
             <div className="p-3 rounded-md bg-v-card border border-v-subtle space-y-2">

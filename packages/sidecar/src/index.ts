@@ -3,6 +3,7 @@ import { iniciarServidorSidecar } from './servidor.js';
 
 export * from './servidor.js';
 export * from './swarm-watcher.js';
+export * from './subagentes.js';
 export * from './evidencias.js';
 export * from './auth-dispositivo.js';
 export * from './notificacoes-push.js';

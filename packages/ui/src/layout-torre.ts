@@ -61,7 +61,9 @@ function estimarTamanhoBloco(
 ): { cardW: number; cardH: number; totalW: number; totalH: number; vivos: SwarmWorker[] } {
   const ehHub = no.tipo === 'orquestrador';
   const cardW = ehHub ? HUB_W : CARD_W;
-  const baseH = estimarAlturaBaseCard(modoCard, ehHub);
+  const qtdSubs = no.subagentes?.length ?? 0;
+  const subExtraH = qtdSubs > 0 ? 34 + Math.ceil(Math.min(qtdSubs, 6) / 2) * 30 : 0;
+  const baseH = estimarAlturaBaseCard(modoCard, ehHub) + subExtraH;
   const vivos = sw ? sw.workers.filter(w => w.estado !== 'killed') : [];
 
   if (!sw || vivos.length === 0 || modoSwarm === 'oculto' || modoSwarm === 'faixa-viva') {
