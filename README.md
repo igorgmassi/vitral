@@ -1,9 +1,10 @@
-# Vitral 2.0
+# Vitral 3.0
 
-**Vitral** é um produto independente e agnóstico composto por dois pilares integrados:
+**Vitral** é um produto independente e agnóstico composto por três pilares integrados:
 
-1. **Core de Equipe Genérica Plugável (`@vitral/core`, `@vitral/adapters`, `@vitral/cli`):** orquestração multi-times Hub-and-Spoke (Orquestrador, Times de Entrega paralelos em worktrees e Núcleos Especializados somente leitura), ordens `ORD-XXXX` com bloqueio de colisão de repositórios, fila de aprovações humanas `APR-XXXX`, mural inter-times, regras versionadas e calibração dinâmica de modelos.
-2. **Vitral 2.0 (`@vitral/sidecar`, `@vitral/ui`):** centro de comando visual em tempo real via HTTP/SSE, com suporte condicional automático ao Swarm nativo do Antigravity.
+1. **Core de Equipe Genérica Plugável (`@vitral/core`, `@vitral/adapters`, `@vitral/cli`):** orquestração multi-times Hub-and-Spoke (Orquestrador, Times de Entrega paralelos em worktrees e Núcleos Especializados somente leitura), ordens `ORD-XXXX` com bloqueio de colisão de repositórios, fila de aprovações humanas `APR-XXXX`, mural inter-times, regras versionadas, governança estrela pelo projeto Core (`ehCore`), memória local SQLite FTS5 (`vitral.db`) e sincronização automática de nota viva.
+2. **Servidor MCP (`@vitral/mcp`):** servidor `stdio` com 13 tools seguras de leitura, memória, contexto, FinOps, coordenação e propagação do Core (aprovações humanas permanecem exclusivas da UI/CLI).
+3. **Centro de Comando Visual (`@vitral/sidecar`, `@vitral/ui`):** interface executiva em tempo real via HTTP/SSE, acesso remoto opcional (Tailscale + token por dispositivo + PWA/Push), terminal `tmux` embarcado e suporte condicional automático ao Swarm nativo do Antigravity.
 
 ## Pré-requisitos
 
@@ -25,7 +26,7 @@ No Windows, também é possível iniciar o painel diretamente com `vitral.cmd` a
 
 ## Visões e Recursos da Interface
 
-- **Torre de Comando Espacial:** topologia viva Hub-and-Spoke com zoom/pan, estados reais dos agentes/times, cards expansíveis no hover e menu de **Customização** ao vivo (conexões ao Orquestrador em modo `hover`, `solida`, `pulso`, `tracejada` ou `oculta`; layouts `hub-lateral`, `orbital` ou `grade`; escala de fonte; fundo espacial e animações).
+- **Torre de Comando Espacial:** topologia viva Hub-and-Spoke com zoom/pan, estados reais dos agentes/times, cards expansíveis no hover e **Studio UI** (`Ctrl+,`) ao vivo (conexões ao Orquestrador em modo `hover`, `solida`, `pulso`, `tracejada` ou `oculta`; layouts individuais `hub-lateral`, `arco-organico`, `orbital` ou `grade`; layouts multi-projetos `sistema-orbital`, `galaxia-espiral`, `arco-estelar`, `constelacao-livre`, `lado-a-lado` ou `empilhado`; auras circulares, escala de fonte, fundo espacial e animações).
 - **Dock Operacional Expansível:** barra inferior fixa que expande suavemente ao passar o mouse (ou quando fixada) para acesso rápido sem poluir a tela.
 - **Documentos Favoritos em Pop-up:** documentos fixados na barra superior abrem em modal sobre a visão atual com suporte a `.html`, imagens (`.png`, `.jpg`, `.svg` com controle de zoom), `.md` e `.json`.
 - **Esteira de Ordens (`ORD`) e Worktrees:** acompanhamento detalhado das ordens, branches, worktrees e alertas de colisão de repositórios.
@@ -59,4 +60,4 @@ npm run pack-plugin
 npm run install-plugin
 ```
 
-O bundle autocontido é instalado em `~/.gemini/config/plugins/vitral`. Consulte [docs/arquitetura.md](docs/arquitetura.md) e [docs/adaptadores.md](docs/adaptadores.md).
+O bundle autocontido é instalado em `~/.gemini/config/plugins/vitral`. Comandos adicionais úteis da CLI incluem `vitral core propagar`, `vitral obsidian-sync`, `vitral memoria <reindexar|buscar|context-pack|sugestoes>` e `vitral auth token`. Consulte [docs/arquitetura.md](docs/arquitetura.md), [docs/adaptadores.md](docs/adaptadores.md) e [docs/blueprint-vitral-3.md](docs/blueprint-vitral-3.md).

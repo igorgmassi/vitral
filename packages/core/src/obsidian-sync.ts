@@ -146,7 +146,7 @@ function gerarMarkdownEstadoObsidian(
     '',
     `# Estado Vivo — ${nome} (\`${slug}\`)`,
     '',
-    linksTopo.length > 0 ? `- **Rede:** ${linksTopo.join(' · ')}` : '- **Rede:** Vitral 2.0',
+    linksTopo.length > 0 ? `- **Rede:** ${linksTopo.join(' · ')}` : '- **Rede:** Vitral 3.0',
     `- **Atualizado em:** ${agoraBr} (\`${sanitizarCelulaTabela(gatilho, 48)}\`)`,
     `- **Regra vigente:** \`${versaoRegras}\` | **Nós:** ${nosAtivos}/${estado.registro.nos.length} ativos | **Ordens ativas:** ${ordensAtivas.length}/${estado.ordens.length} | **APRs pendentes:** ${aprovacoesPendentes.length}`,
     '',

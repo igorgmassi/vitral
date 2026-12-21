@@ -52,7 +52,7 @@ function resolverProjetoAlvo(slugExplicit?: string): string {
 
 function textoAjuda(): string {
   return [
-    'Vitral 2.0 — CLI de Equipe Genérica Multi-Times',
+    'Vitral 3.0 — CLI de Equipe Genérica Multi-Times',
     '',
     'Comandos principais:',
     '  vitral attach [--caminho .] [--nome "..."] [--modo hibrido|externo] [--board local-markdown|github] [--autonomia local-apenas|pr-assistido] [--core]',

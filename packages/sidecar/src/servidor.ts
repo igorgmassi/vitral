@@ -1323,7 +1323,7 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
       }
 
       res.writeHead(200, { ...corsHeaders, 'content-type': 'text/html; charset=utf-8' });
-      res.end('<html><body><h1>Vitral 2.0 Sidecar</h1><p>UI ainda não compilada. Execute npm run build:ui.</p></body></html>');
+      res.end('<html><body><h1>Vitral 3.0 Sidecar</h1><p>UI ainda não compilada. Execute npm run build:ui.</p></body></html>');
     } catch (erro) {
       const msg = erro instanceof Error ? erro.message : String(erro);
       responderJson(res, 400, { erro: msg });

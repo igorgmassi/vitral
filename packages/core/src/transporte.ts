@@ -97,7 +97,6 @@ export function lerInboxTransporte(slug: string, destinoId: string, limpar = fal
       try {
         unlinkSync(join(inboxDir, arq));
       } catch {
-        // ignora
       }
     }
     const pendPath = join(inboxDir, 'pendente.json');

@@ -77,7 +77,6 @@ export function comLockArquivoSync<T>(caminhoAlvo: string, fn: () => T, timeoutM
           continue;
         }
       } catch {
-        // lock foi removido concorrentemente
       }
       if (Date.now() - inicio >= timeoutMs) {
         throw new Error(`Timeout aguardando lock de arquivo: ${lockPath}`);
@@ -93,7 +92,6 @@ export function comLockArquivoSync<T>(caminhoAlvo: string, fn: () => T, timeoutM
     try {
       unlinkSync(lockPath);
     } catch {
-      // ignora remocao concorrente
     }
   }
 }
@@ -109,7 +107,6 @@ export function escreverAtomicoUtf8(caminho: string, conteudo: string): void {
     try {
       if (existsSync(tmpPath)) unlinkSync(tmpPath);
     } catch {
-      // ignora limpeza
     }
     throw erro;
   }

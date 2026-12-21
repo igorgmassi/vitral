@@ -2,7 +2,7 @@
   "name": "vitral",
   "displayName": "Vitral",
   "version": "2.0.0",
-  "description": "Core agnóstico de equipe multi-times plugável + Centro de Comando visual Vitral 2.0 para qualquer projeto de software.",
+  "description": "Core agnóstico de equipe multi-times plugável + Centro de Comando visual Vitral 3.0 para qualquer projeto de software.",
   "suggestedPrompts": [
     "Anexe este projeto ao Vitral e configure os papéis da equipe",
     "Mostre o painel de ordens, aprovações pendentes e status dos times no Vitral",

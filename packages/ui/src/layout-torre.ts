@@ -105,7 +105,6 @@ function estimarTamanhoBloco(
     };
   }
 
-  // satelites
   if (ehHub) {
     const cols = Math.min(4, vivos.length);
     const linhas = Math.ceil(vivos.length / cols);
@@ -433,7 +432,6 @@ export function calcularGeometriaTorre(entrada: EntradaGeometriaTorre): Resultad
     workersPosPorNoId.set(no.id, wMap);
   }
 
-  // Calcular bounding box real de todas as caixas para normalizar coordenadas
   let minX = Number.POSITIVE_INFINITY;
   let maxX = Number.NEGATIVE_INFINITY;
   let minY = Number.POSITIVE_INFINITY;

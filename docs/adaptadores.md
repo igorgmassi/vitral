@@ -1,4 +1,4 @@
-# Adaptadores de Board — Vitral 2.0
+# Adaptadores de Board — Vitral 3.0
 
 Todo adaptador implementa a interface `BoardAdapter` definida em `packages/adapters/src/index.ts`:
 
@@ -17,6 +17,6 @@ export interface BoardAdapter {
 
 ## Como Adicionar um Novo Adaptador (Jira, Linear, Azure DevOps)
 
-1. Adicione o identificador do adaptador ao tipo `TipoAdaptadorBoard` em `packages/core/src/types.ts`.
+1. O tipo `TipoAdaptadorBoard` em `packages/core/src/types.ts` já reserva `'azure-devops'`, `'jira'` e `'linear'` (adicione outro identificador se necessário).
 2. Crie a classe implementando `BoardAdapter` em `packages/adapters/src/`.
 3. Registre o novo caso em `criarAdaptadorBoard` em `packages/adapters/src/index.ts`.

@@ -392,23 +392,19 @@ describe('@vitral/sidecar', () => {
     `);
     const insFts = db.prepare(`INSERT INTO conversations_fts (conversation_id, archived) VALUES (?, ?)`);
 
-    // Fixos dos dois projetos
     ins.run(convFixoA, 'Time A Alpha', '', iso(1), '', 'CASCADE_RUN_STATUS_IDLE', 'pid-alpha', null, 0);
     ins.run(convFixoB, 'Time A Beta', '', iso(1), '', 'CASCADE_RUN_STATUS_IDLE', 'pid-beta', null, 0);
 
-    // Temporarias validas para Alpha
     ins.run('temp1111-0000-0000-0000-000000000002', 'QA API #101 (temp-qa-101)', 'Rodando validações', iso(0.1), '', 'CASCADE_RUN_STATUS_RUNNING', 'pid-alpha', null, 0);
     ins.run('temp2222-0000-0000-0000-000000000003', 'Monitor PRs (temp-monitor)', 'Verificando merges', iso(40), '', 'CASCADE_RUN_STATUS_IDLE', 'pid-alpha', null, 0);
     ins.run('temp3333-0000-0000-0000-000000000004', 'Análise rápida recente', 'Investigação pontual', iso(2), '', 'CASCADE_RUN_STATUS_IDLE', 'pid-alpha', null, 0);
 
-    // Devem ser ignoradas em Alpha
     ins.run('temp4444-0000-0000-0000-000000000005', 'Conversa antiga comum', '', iso(48), '', 'CASCADE_RUN_STATUS_IDLE', 'pid-alpha', null, 0);
     ins.run('temp5555-0000-0000-0000-000000000006', 'Subagente interno', '', iso(0.1), '', 'CASCADE_RUN_STATUS_RUNNING', 'pid-alpha', convFixoA, 0);
     ins.run('temp6666-0000-0000-0000-000000000007', 'Encerrada killed', '', iso(0.1), '', 'CASCADE_RUN_STATUS_IDLE', 'pid-alpha', null, 1);
     ins.run('temp7777-0000-0000-0000-000000000008', 'Arquivada (temp-arch)', '', iso(0.5), '', 'CASCADE_RUN_STATUS_IDLE', 'pid-alpha', null, 0);
     insFts.run('temp7777-0000-0000-0000-000000000008', 1);
 
-    // Temporaria exclusiva de Beta (nao deve vazar para Alpha)
     ins.run('temp8888-0000-0000-0000-000000000009', 'Hotfix Beta (temp-beta)', '', iso(0.2), '', 'CASCADE_RUN_STATUS_RUNNING', 'pid-beta', null, 0);
     db.close();
 

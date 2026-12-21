@@ -72,3 +72,9 @@ O **Vitral 3.0** evolui o Control Plane local-first multi-times em um ambiente o
 2. **Replay Time-Travel & Escala WebGL:**
    - Linha do tempo na Torre Espacial para reproduzir cronologicamente decisões, mudanças de estado e acendimento do grafo.
    - Transição opcional da camada de fundo para `Sigma.js + Graphology` (WebGL) quando um projeto ultrapassar centenas de nós simultâneos.
+
+### Onda 4 — Painel Core Consolidado & MCP Completo (13 Tools)
+1. **Painel Core Consolidado (`core-painel.ts` + `/api/core/painel`):**
+   - Agrega projetos satélites, `APR`s pendentes, métricas FinOps globais e rastreio de sincronização de propagações emitidas pelo projeto Core (`ehCore: true`).
+2. **Tools MCP complementares (`@vitral/mcp`):**
+   - `vitral_context_pack`, `vitral_finops_resumo`, `vitral_core_painel` e `vitral_core_propagar`, completando as 13 tools `stdio` do ecossistema.

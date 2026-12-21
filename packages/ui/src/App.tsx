@@ -436,7 +436,7 @@ export function App() {
 
   useEffect(() => {
     const total = naoLidas + pendentesApr;
-    document.title = total > 0 ? `(${total}) Vitral 2.0` : 'Vitral 2.0 — Centro de Comando';
+    document.title = total > 0 ? `(${total}) Vitral 3.0` : 'Vitral 3.0 — Centro de Comando';
   }, [naoLidas, pendentesApr]);
 
   async function alternarFavorito(item: Omit<FavoritoProjeto, 'criadoEm'>) {
@@ -1324,7 +1324,7 @@ export function App() {
         ) : !estado ? (
           <section className="max-w-2xl mx-auto py-12 px-4">
             <div className="bg-v-surface border border-v-accent-dim/70 rounded-lg p-6 text-center space-y-4">
-              <h1 className="font-serif-vitral text-xl text-v-accent tracking-wider">Vitral 2.0 Pronto para Operar</h1>
+              <h1 className="font-serif-vitral text-xl text-v-accent tracking-wider">Vitral 3.0 Pronto para Operar</h1>
               <p className="text-xs text-v-muted">
                 Nenhum projeto foi anexado ainda neste ambiente. Anexe um repositório existente pela interface ou rode{' '}
                 <code className="font-mono-vitral text-v-accent">vitral attach --caminho .</code> no terminal.

@@ -27,7 +27,7 @@ if (ehEntryPoint) {
   })
     .then(inst => {
       if (inst.jaEmExecucao) {
-        console.log(`Vitral 2.0 já está ativo em ${inst.endereco}`);
+        console.log(`Vitral 3.0 já está ativo em ${inst.endereco}`);
         setTimeout(() => process.exit(0), 250);
         return;
       }
