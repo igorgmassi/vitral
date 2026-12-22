@@ -13,6 +13,8 @@ export type AcentoVitral = 'tema' | 'ouro' | 'carmim' | 'ciano' | 'esmeralda' | 
 
 export type ModoSwarmTorre = 'satelites' | 'colmeia' | 'arvore' | 'cluster' | 'faixa-viva' | 'oculto';
 
+export type FiltroSubagentesTorre = 'ativos' | 'recentes-5m' | 'ultimas-2h';
+
 export type EspacamentoHub = 'compacto' | 'normal' | 'amplo';
 
 export type EstiloGrafoTorre = 'constelacao' | 'nebulosa' | 'blueprint' | 'orbital' | 'oculto';
@@ -89,6 +91,7 @@ export interface ConfigCustomizacao {
   modoZen: boolean;
   mostrarMinimapa: boolean;
   modoSwarmTorre: ModoSwarmTorre;
+  filtroSubagentesTorre: FiltroSubagentesTorre;
   estiloConexao: 'hover' | 'solida' | 'pulso' | 'tracejada' | 'oculta';
   formaConexao: 'curva' | 'reta' | 'ortogonal';
   opacidadeConexao: 'sutil' | 'normal' | 'forte';
@@ -129,6 +132,7 @@ export const CUSTOMIZACAO_PADRAO: ConfigCustomizacao = {
   modoZen: false,
   mostrarMinimapa: true,
   modoSwarmTorre: 'colmeia',
+  filtroSubagentesTorre: 'recentes-5m',
   estiloConexao: 'hover',
   formaConexao: 'curva',
   opacidadeConexao: 'normal',
@@ -379,6 +383,12 @@ const MODO_SWARM_VALIDO = new Set<ModoSwarmTorre>([
   'oculto',
 ]);
 
+const FILTRO_SUBAGENTES_VALIDO = new Set<FiltroSubagentesTorre>([
+  'ativos',
+  'recentes-5m',
+  'ultimas-2h',
+]);
+
 const ESTILO_GRAFO_VALIDO = new Set<EstiloGrafoTorre>([
   'constelacao',
   'nebulosa',
@@ -473,6 +483,11 @@ function normalizarConfig(parsed: Partial<ConfigCustomizacao> | null | undefined
     typeof parsed.modoSwarmTorre === 'string' && MODO_SWARM_VALIDO.has(parsed.modoSwarmTorre as ModoSwarmTorre)
       ? (parsed.modoSwarmTorre as ModoSwarmTorre)
       : CUSTOMIZACAO_PADRAO.modoSwarmTorre;
+  const filtroSubagentesTorre =
+    typeof parsed.filtroSubagentesTorre === 'string' &&
+    FILTRO_SUBAGENTES_VALIDO.has(parsed.filtroSubagentesTorre as FiltroSubagentesTorre)
+      ? (parsed.filtroSubagentesTorre as FiltroSubagentesTorre)
+      : CUSTOMIZACAO_PADRAO.filtroSubagentesTorre;
   const estiloGrafoTorre =
     typeof parsed.estiloGrafoTorre === 'string' && ESTILO_GRAFO_VALIDO.has(parsed.estiloGrafoTorre as EstiloGrafoTorre)
       ? (parsed.estiloGrafoTorre as EstiloGrafoTorre)
@@ -534,6 +549,7 @@ function normalizarConfig(parsed: Partial<ConfigCustomizacao> | null | undefined
     abaInicial,
     acentoCustomHex,
     modoSwarmTorre,
+    filtroSubagentesTorre,
     estiloGrafoTorre,
     opacidadeGrafoTorre,
     formaNoTorre,

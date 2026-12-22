@@ -175,7 +175,7 @@ export interface NoEquipe {
   resumo: string;
   ultimaAtividade: string;
   temporario?: boolean;
-  origemDescoberta?: 'registro' | 'antigravity';
+  origemDescoberta?: 'registro' | 'antigravity' | 'claude-code';
   atividadeAtual?: string;
   tituloConversa?: string;
   fonteEstadoVivo?: 'conversa' | 'swarm' | 'transcript' | 'registro';

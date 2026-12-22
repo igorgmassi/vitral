@@ -55,6 +55,7 @@ import {
 } from '@vitral/core';
 import { detectarIpTailscale, ehOrigemTailscale, validarAcessoMutacaoRemota } from './auth-dispositivo.js';
 import { resolverArquivoEvidenciaSeguro } from './evidencias.js';
+import { descobrirAmbienteClaude } from './claude-watcher.js';
 import { descobrirConversasTemporarias } from './conversas-temporarias.js';
 import { descobrirSubagentesPorPai } from './subagentes.js';
 import {
@@ -77,6 +78,7 @@ export interface OpcoesServidorSidecar {
   porta?: number;
   uiDistDir?: string;
   brainDirs?: string[];
+  claudeDir?: string;
   conversationsDbPath?: string;
   authPath?: string;
   notificacoesPath?: string;
@@ -327,6 +329,20 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
         );
         const workersAtivos = sw ? sw.workers.filter(w => w.estado === 'working') : [];
 
+        if (no.origemDescoberta === 'claude-code') {
+          if (workersAtivos.length > 0) {
+            const w = workersAtivos[0];
+            return {
+              ...no,
+              estado: 'RUNNING' as const,
+              fonteEstadoVivo: 'swarm' as const,
+              atividadeAtual: `Team: @${w.id}${w.foco ? ` — ${w.foco}` : ''}`,
+              ultimaAtividade: escolherTimestampMaisRecente(no.ultimaAtividade, sw?.atualizadoEm),
+            };
+          }
+          return no;
+        }
+
         if (!cid) {
           const cfgBruto = no.modelo?.trim() && no.modelo.trim() !== '-' ? no.modelo.trim() : '';
           const modeloFinal = cfgBruto ? formatarNomeModeloCurto(cfgBruto) : '-';
@@ -456,10 +472,23 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
       dbPath: opcoes.conversationsDbPath,
     });
 
-    const mesclarTemporarias = (projetoSlug: string | null, est: ReturnType<typeof carregarEstadoProjeto>) => {
-      if (!projetoSlug) return;
-      const extras = temporariasPorProjeto.get(projetoSlug) ?? [];
-      if (extras.length === 0) return;
+    const raizPorSlug = new Map(indice.projetos.map(p => [p.slug, p.caminhoRaiz]));
+    const claudeRes = descobrirAmbienteClaude({
+      projetos: projetosParaDescoberta.map(p => ({
+        slug: p.slug,
+        caminhoRaiz: raizPorSlug.get(p.slug),
+        caminhosRepos: p.caminhosRepos,
+        versaoRegras: p.versaoRegras,
+      })),
+      claudeDir: opcoes.claudeDir,
+    });
+
+    const mesclarNosDescobertos = (
+      projetoSlug: string | null,
+      est: ReturnType<typeof carregarEstadoProjeto>,
+      extras: NoEquipe[],
+    ) => {
+      if (!projetoSlug || extras.length === 0) return;
       const cidsExistentes = new Set(est.registro.nos.map(n => n.conversationId?.trim()).filter(Boolean));
       const idsExistentes = new Set(est.registro.nos.map(n => n.id));
       for (const tempNo of extras) {
@@ -472,10 +501,12 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
     };
 
     for (const item of estadosCarregados) {
-      mesclarTemporarias(item.slug, item.estado);
+      mesclarNosDescobertos(item.slug, item.estado, temporariasPorProjeto.get(item.slug) ?? []);
+      mesclarNosDescobertos(item.slug, item.estado, claudeRes.sessoesPorProjeto.get(item.slug) ?? []);
     }
     if (estado && slug && !estadosCarregados.some(x => x.slug === slug)) {
-      mesclarTemporarias(slug, estado);
+      mesclarNosDescobertos(slug, estado, temporariasPorProjeto.get(slug) ?? []);
+      mesclarNosDescobertos(slug, estado, claudeRes.sessoesPorProjeto.get(slug) ?? []);
     }
 
     const vinculos = new Map<string, { projetoSlug?: string | null; timeId: string; ordemId: string | null }>();
@@ -494,10 +525,17 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
       }
     }
 
-    const swarmsTodos = descobrirSwarmsAtivos({
+    const swarmsAntigravity = descobrirSwarmsAtivos({
       brainDirs: opcoes.brainDirs,
       vinculosPorConvId: vinculos,
     });
+    const idsSwarmsVistos = new Set(swarmsAntigravity.map(s => s.id));
+    const swarmsTodos: SwarmEnxame[] = [...swarmsAntigravity];
+    for (const swClaude of claudeRes.swarms) {
+      if (idsSwarmsVistos.has(swClaude.id)) continue;
+      idsSwarmsVistos.add(swClaude.id);
+      swarmsTodos.push(swClaude);
+    }
 
     const cacheConversas = new Map<string, Promise<InfoConversa>>();
     await Promise.all(
@@ -518,12 +556,14 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
     const parentIdsSet = new Set<string>();
     for (const item of estadosCarregados) {
       for (const no of item.estado.registro.nos) {
+        if (no.origemDescoberta === 'claude-code') continue;
         const cid = no.conversationId?.trim();
         if (cid) parentIdsSet.add(cid);
       }
     }
     if (estado && !estadosCarregados.some(x => x.slug === slug)) {
       for (const no of estado.registro.nos) {
+        if (no.origemDescoberta === 'claude-code') continue;
         const cid = no.conversationId?.trim();
         if (cid) parentIdsSet.add(cid);
       }
@@ -538,9 +578,19 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
     const anexarSubagentes = (nos: NoEquipe[]): NoEquipe[] =>
       nos.map(no => {
         const cid = no.conversationId?.trim();
-        const subs = cid ? subagentesPorPai.get(cid) : undefined;
-        if (!subs || subs.length === 0) return no;
-        return { ...no, subagentes: subs };
+        if (!cid) return no;
+        const existentes = no.subagentes ?? [];
+        const extrasAg = subagentesPorPai.get(cid) ?? [];
+        const extrasClaude = claudeRes.subagentesPorSessao.get(cid) ?? [];
+        if (extrasAg.length === 0 && extrasClaude.length === 0) return no;
+        const vistos = new Set(existentes.map(s => s.conversationId));
+        const mesclados = [...existentes];
+        for (const s of [...extrasAg, ...extrasClaude]) {
+          if (vistos.has(s.conversationId)) continue;
+          vistos.add(s.conversationId);
+          mesclados.push(s);
+        }
+        return { ...no, subagentes: mesclados };
       });
 
     for (const item of estadosCarregados) {
@@ -1454,17 +1504,18 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
             c: snap.estado?.changelog.length,
             n: snap.estado?.registro.nos.map(
               x =>
-                `${x.id}:${x.estado}:${x.modelo}:${x.syncRegras}:${x.ultimaAtividade}:${x.atividadeAtual ?? ''}:${(x.subagentes ?? []).map(s => `${s.conversationId}:${s.estado}:${s.ultimaAtividade}`).join(',')}`,
+                `${x.id}:${x.origemDescoberta ?? ''}:${x.estado}:${x.modelo}:${x.syncRegras}:${x.ultimaAtividade}:${x.atividadeAtual ?? ''}:${x.tokens?.turnosTotal ?? 0}:${(x.subagentes ?? []).map(s => `${s.conversationId}:${s.estado}:${s.ultimaAtividade}`).join(',')}`,
             ),
             o: snap.estado?.ordens.map(x => `${x.id}:${x.status}:${x.etapa}:${x.atualizadaEm}`),
             a: snap.estado?.aprovacoes.map(x => `${x.id}:${x.status}`),
             m: snap.estado?.mural[0]?.id,
             sw: snap.swarmsTodos.map(
-              s => `${s.id}:${s.projetoSlug ?? ''}:${s.atualizadoEm}:${s.workers.map(w => `${w.id}:${w.estado}`).join(',')}`,
+              s =>
+                `${s.id}:${s.projetoSlug ?? ''}:${s.situacao}:${s.atualizadoEm}:${s.grupos.map(g => `${g.feito}/${g.total}`).join(',')}:${s.workers.map(w => `${w.id}:${w.estado}`).join(',')}`,
             ),
             pv: snap.projetosVivos.map(
               p =>
-                `${p.slug}:${p.runningCount}:${p.pendentesApr}:${p.ordensAtivas}:${p.nos.map(n => `${n.id}=${n.estado}[${(n.subagentes ?? []).map(s => `${s.conversationId}:${s.estado}:${s.ultimaAtividade}`).join(',')}]`).join(',')}`,
+                `${p.slug}:${p.runningCount}:${p.pendentesApr}:${p.ordensAtivas}:${p.nos.map(n => `${n.id}:${n.origemDescoberta ?? ''}=${n.estado}:${n.tokens?.turnosTotal ?? 0}[${(n.subagentes ?? []).map(s => `${s.conversationId}:${s.estado}:${s.ultimaAtividade}`).join(',')}]`).join(',')}`,
             ),
           });
           if (assinatura !== ultimaAssinatura) {

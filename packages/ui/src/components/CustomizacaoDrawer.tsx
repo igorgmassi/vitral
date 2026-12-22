@@ -720,6 +720,16 @@ export function CustomizacaoDrawer({
                   aoSelecionar={v => aoAlterar({ modoSwarmTorre: v })}
                 />
                 <GrupoOpcoes
+                  titulo="Subagentes na Torre"
+                  valor={config.filtroSubagentesTorre}
+                  opcoes={[
+                    { id: 'ativos', label: 'Só ativos (RUNNING)' },
+                    { id: 'recentes-5m', label: 'Recentes (5 min)' },
+                    { id: 'ultimas-2h', label: 'Últimas 2h' },
+                  ]}
+                  aoSelecionar={v => aoAlterar({ filtroSubagentesTorre: v })}
+                />
+                <GrupoOpcoes
                   titulo="Organização dos Nós"
                   valor={config.layoutHub}
                   opcoes={[

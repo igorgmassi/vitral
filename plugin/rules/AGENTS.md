@@ -24,3 +24,7 @@ Estas regras aplicam-se **somente quando o workspace ativo estiver anexado no Vi
    - **Pipelines autônomos (`run_workflow`):** demandas multi-etapas encadeadas rodam em 1 único workflow ou subagente coordenador em background, evitando acordar o Orquestrador entre etapas.
    - **Subagentes persistentes (`send_message`):** reutilize slots especializados aquecidos por domínio (`pesquisador`, `engenharia`, `curador-obsidian`, `ops-entrega`, `verificador-ui`) em vez de recriar subagentes do zero, preservando cache de contexto.
    - **Fire-and-Free e silêncio intermediário:** despache em 1 turno e libere o chat imediatamente; executores só notificam o Orquestrador ao concluir ou ao bloquear por decisão humana.
+
+6. **Compatibilidade Híbrida (Antigravity ↔ Claude Code):**
+   - Use `npm run install-claude` para sincronizar skills, bloco de regras delimitado em `~/.claude/CLAUDE.md` e `mcpServers.vitral` em `~/.claude.json`.
+   - Equivalência de ferramentas: `invoke_subagent` ↔ `Agent`, `swarm` ↔ `Agent Teams`, `send_message` ↔ `SendMessage`, `run_workflow` ↔ subagente/pipeline.

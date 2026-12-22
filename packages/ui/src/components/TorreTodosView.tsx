@@ -17,6 +17,7 @@ import type {
 } from '../customizacao';
 import { CARD_W, HUB_W, calcularGeometriaTorre, type ResultadoGeometriaTorre } from '../layout-torre';
 import { formatarTokensCurtos } from '../notificacoes';
+import { contarSubagentesFiltrados, filtrarSubagentesTorre } from '../subagentes-filtro';
 import type { NoEquipe, NoGrafoConhecimento, ProjetoTorreVivo, SubagenteConversa, SwarmEnxame, SwarmWorker } from '../types';
 import { DespachoCoreModal } from './DespachoCoreModal';
 import { GrafoFundoTorre, encontrarDocsRelacionadosAoNo, type FocoAgenteGrafo } from './GrafoFundoTorre';
@@ -126,13 +127,12 @@ function classeDotSubagente(estado: SubagenteConversa['estado']): string {
   return 'bg-v-dim';
 }
 
-function contarSubagentes(no?: NoEquipe): { ativos: number; total: number } {
-  const subs = no?.subagentes ?? [];
-  let ativos = 0;
-  for (const s of subs) {
-    if (s.estado === 'RUNNING') ativos += 1;
-  }
-  return { ativos, total: subs.length };
+function contarSubagentes(
+  no: NoEquipe | undefined,
+  filtro: ConfigCustomizacao['filtroSubagentesTorre'],
+  agoraMs: number,
+): { ativos: number; total: number; lista: SubagenteConversa[] } {
+  return contarSubagentesFiltrados(no?.subagentes, filtro, agoraMs);
 }
 
 function formatarHoraCurta(iso?: string): string {
@@ -183,6 +183,7 @@ export function TorreTodosView({
   const [paginaVisivel, setPaginaVisivel] = useState<boolean>(
     typeof document !== 'undefined' ? !document.hidden : true,
   );
+  const [agoraSubMs, setAgoraSubMs] = useState<number>(() => Date.now());
   const [canvasDim, setCanvasDim] = useState<{ width: number; height: number }>({ width: 1200, height: 700 });
 
   const canvasRef = useRef<HTMLDivElement | null>(null);
@@ -216,6 +217,22 @@ export function TorreTodosView({
             ? 'vitral-space-nebulosa'
             : 'vitral-space-bg';
 
+  const filtroSubagentes = customizacao.filtroSubagentesTorre;
+  const temSubagentesOciosos = useMemo(
+    () =>
+      projetosVivos.some(p =>
+        p.nos.some(n => (n.subagentes ?? []).some(s => s.estado !== 'RUNNING' && s.estado !== 'KILLED')),
+      ),
+    [projetosVivos],
+  );
+
+  useEffect(() => {
+    setAgoraSubMs(Date.now());
+    if (!temSubagentesOciosos || filtroSubagentes === 'ativos') return;
+    const id = setInterval(() => setAgoraSubMs(Date.now()), 30_000);
+    return () => clearInterval(id);
+  }, [temSubagentesOciosos, filtroSubagentes]);
+
   const projetosFiltrados = useMemo(
     () =>
       projetosVivos.filter(p => {
@@ -239,10 +256,11 @@ export function TorreTodosView({
 
     const prelim = projetosFiltrados.map(proj => {
       const orq = proj.nos.find(n => n.tipo === 'orquestrador') ?? proj.nos[0];
-      const times = proj.nos.filter(n => n.tipo === 'time');
-      const nucleos = proj.nos.filter(n => n.tipo === 'nucleo');
-      const temporarios = proj.nos.filter(ehNoTemporario);
-      const laterais = [...times, ...nucleos, ...temporarios];
+      const laterais = [
+        ...proj.nos.filter(n => n.tipo === 'time'),
+        ...proj.nos.filter(n => n.tipo === 'nucleo'),
+        ...proj.nos.filter(ehNoTemporario),
+      ];
       const swarmsPorNoId = new Map<string, SwarmEnxame>();
 
       for (const no of proj.nos) {
@@ -255,12 +273,18 @@ export function TorreTodosView({
         if (sw) swarmsPorNoId.set(no.id, sw);
       }
 
+      const comSubsFiltrados = (n: NoEquipe): NoEquipe => ({
+        ...n,
+        subagentes: filtrarSubagentesTorre(n.subagentes, filtroSubagentes, agoraSubMs),
+      });
+      const orqGeo = orq ? comSubsFiltrados(orq) : undefined;
+      const lateraisGeo = laterais.map(comSubsFiltrados);
       const geo = calcularGeometriaTorre({
-        orq,
-        times,
-        nucleos,
-        temporarios,
-        laterais,
+        orq: orqGeo,
+        times: lateraisGeo.filter(n => n.tipo === 'time'),
+        nucleos: lateraisGeo.filter(n => n.tipo === 'nucleo'),
+        temporarios: lateraisGeo.filter(ehNoTemporario),
+        laterais: lateraisGeo,
         swarmsPorNoId,
         layoutHub:
           geometriaSetor === 'orbital'
@@ -578,6 +602,8 @@ export function TorreTodosView({
     semMolduras,
     customizacao.estiloConexao,
     customizacao.formaConexao,
+    filtroSubagentes,
+    agoraSubMs,
     selecionado,
     hoveredKey,
     baseOpacity,
@@ -1681,7 +1707,10 @@ export function TorreTodosView({
             setores.map(s => {
               const { projeto, geo, orq, laterais, swarmsPorNoId, arestas, headerH } = s;
               const ehAtivo = projeto.slug === projetoAtivoSlug;
-              const subAtivosSetor = projeto.nos.reduce((acc, n) => acc + contarSubagentes(n).ativos, 0);
+              const subAtivosSetor = projeto.nos.reduce(
+                (acc, n) => acc + contarSubagentes(n, filtroSubagentes, agoraSubMs).ativos,
+                0,
+              );
               const temStream =
                 animarConexoes && arestas.some(a => a.conexaoAtiva || a.precisaStreamSubtil);
               const temOrbs = animarConexoes && arestas.some(a => a.conexaoAtiva);
@@ -1800,7 +1829,7 @@ export function TorreTodosView({
                           </span>
                           {subAtivosSetor > 0 && (
                             <span
-                              title="Subagentes ativos via invoke_subagent"
+                              title="Subagentes ativos e recentes"
                               className="ml-1.5 px-1.5 py-0.5 rounded-full border border-v-ok/50 bg-v-ok/10 text-[10px] text-v-ok"
                             >
                               +{subAtivosSetor} sub
@@ -1904,7 +1933,7 @@ export function TorreTodosView({
                           ativos
                           {subAtivosSetor > 0 && (
                             <span
-                              title="Subagentes ativos via invoke_subagent"
+                              title="Subagentes ativos e recentes"
                               className="ml-1.5 px-1.5 py-0.5 rounded-full border border-v-ok/50 bg-v-ok/10 text-[10px] text-v-ok"
                             >
                               +{subAtivosSetor} sub
@@ -2096,8 +2125,11 @@ export function TorreTodosView({
                         const isSel = selecionado?.slug === projeto.slug && selecionado.noId === orq.id;
                         const expandido = hoveredKey === key || isSel;
                         const swHub = swarmsPorNoId.get(orq.id);
-                        const subsHub = orq.subagentes ?? [];
-                        const { ativos: subHubAtivos, total: subHubTotal } = contarSubagentes(orq);
+                        const { ativos: subHubAtivos, total: subHubTotal, lista: subsHub } = contarSubagentes(
+                          orq,
+                          filtroSubagentes,
+                          agoraSubMs,
+                        );
                         const modoCircularCompacto = ehCircularCompacto && !expandido;
                         const dimOrq = ehAnel ? 64 : 68;
                         return (
@@ -2287,8 +2319,11 @@ export function TorreTodosView({
                       const sw = swarmsPorNoId.get(no.id);
                       const vivos = sw ? sw.workers.filter(w => w.estado !== 'killed') : [];
                       const swW = vivos.filter(w => w.estado === 'working').length;
-                      const subsNo = no.subagentes ?? [];
-                      const { ativos: subNoAtivos, total: subNoTotal } = contarSubagentes(no);
+                      const { ativos: subNoAtivos, total: subNoTotal, lista: subsNo } = contarSubagentes(
+                        no,
+                        filtroSubagentes,
+                        agoraSubMs,
+                      );
                       const modoCircularCompacto = ehCircularCompacto && !expandido;
                       const dimLat = ehAnel ? 44 : 46;
 
@@ -2705,58 +2740,66 @@ export function TorreTodosView({
             </p>
           </div>
 
-          {selecionadoNo.subagentes && selecionadoNo.subagentes.length > 0 && (
-            <div className="p-3 rounded border border-v-subtle bg-v-card space-y-2 text-xs">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-medium text-v-accent">Subagentes (invoke_subagent)</span>
-                <span className="font-mono-vitral text-[11px] text-v-muted">
-                  {contarSubagentes(selecionadoNo).ativos}/{selecionadoNo.subagentes.length}
-                </span>
-              </div>
-              <div className="space-y-2">
-                {selecionadoNo.subagentes.map(sub => {
-                  const rodandoSub = sub.estado === 'RUNNING';
-                  return (
-                    <div
-                      key={`t-insp-sub-${sub.conversationId}`}
-                      className={`p-2 rounded border space-y-1 ${
-                        rodandoSub
-                          ? 'border-v-ok/50 bg-v-surface'
-                          : 'border-v-subtle bg-v-surface'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="flex items-center gap-1.5 min-w-0 font-medium text-v-ivory">
-                          <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${classeDotSubagente(sub.estado)}`} />
-                          <span className="truncate">{sub.nome}</span>
-                        </span>
-                        <span
-                          className={`font-mono-vitral text-[10px] px-1.5 py-0.5 rounded-full border shrink-0 ${
-                            rodandoSub
-                              ? 'border-v-ok/60 bg-v-ok/10 text-v-ok'
-                              : 'border-[var(--v-temp-border)] bg-[var(--v-temp-bg)] text-[var(--v-temp)]'
-                          }`}
-                        >
-                          {sub.estado}
-                        </span>
+          {(() => {
+            const { ativos: subSelAtivos, total: subSelTotal, lista: subsSel } = contarSubagentes(
+              selecionadoNo,
+              filtroSubagentes,
+              agoraSubMs,
+            );
+            if (subSelTotal === 0) return null;
+            return (
+              <div className="p-3 rounded border border-v-subtle bg-v-card space-y-2 text-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium text-v-accent">Subagentes</span>
+                  <span className="font-mono-vitral text-[11px] text-v-muted">
+                    {subSelAtivos}/{subSelTotal}
+                  </span>
+                </div>
+                <div className="space-y-2">
+                  {subsSel.map(sub => {
+                    const rodandoSub = sub.estado === 'RUNNING';
+                    return (
+                      <div
+                        key={`t-insp-sub-${sub.conversationId}`}
+                        className={`p-2 rounded border space-y-1 ${
+                          rodandoSub
+                            ? 'border-v-ok/50 bg-v-surface'
+                            : 'border-v-subtle bg-v-surface'
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="flex items-center gap-1.5 min-w-0 font-medium text-v-ivory">
+                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${classeDotSubagente(sub.estado)}`} />
+                            <span className="truncate">{sub.nome}</span>
+                          </span>
+                          <span
+                            className={`font-mono-vitral text-[10px] px-1.5 py-0.5 rounded-full border shrink-0 ${
+                              rodandoSub
+                                ? 'border-v-ok/60 bg-v-ok/10 text-v-ok'
+                                : 'border-[var(--v-temp-border)] bg-[var(--v-temp-bg)] text-[var(--v-temp)]'
+                            }`}
+                          >
+                            {sub.estado}
+                          </span>
+                        </div>
+                        <div className="flex items-center justify-between gap-2 font-mono-vitral text-[10px] text-v-dim">
+                          <span className="truncate">
+                            {sub.tipoAgente} · {sub.modelo || '—'}
+                          </span>
+                          <span className="shrink-0">{formatarHoraCurta(sub.ultimaAtividade)}</span>
+                        </div>
+                        {sub.atividadeAtual && (
+                          <p className="text-[11px] text-v-soft leading-snug line-clamp-2">
+                            {sub.atividadeAtual}
+                          </p>
+                        )}
                       </div>
-                      <div className="flex items-center justify-between gap-2 font-mono-vitral text-[10px] text-v-dim">
-                        <span className="truncate">
-                          {sub.tipoAgente} · {sub.modelo || '—'}
-                        </span>
-                        <span className="shrink-0">{formatarHoraCurta(sub.ultimaAtividade)}</span>
-                      </div>
-                      {sub.atividadeAtual && (
-                        <p className="text-[11px] text-v-soft leading-snug line-clamp-2">
-                          {sub.atividadeAtual}
-                        </p>
-                      )}
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
 
           {selecionadoNo.tokens && (
             <div className="p-3 rounded border border-v-subtle bg-v-card flex items-center justify-between text-xs font-mono-vitral">

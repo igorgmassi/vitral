@@ -8,7 +8,7 @@
 | `@vitral/adapters` | Contrato `BoardAdapter` e adaptadores `local-markdown` e `github` | Node stdlib + `gh` opcional |
 | `@vitral/mcp` | Servidor MCP `stdio` com 13 tools e resources de leitura/coordenação (sem autoaprovação de `APR`) | Node stdlib puro |
 | `@vitral/cli` | Interface `vitral` para anexar projetos, operar ordens/APRs/regras, memória, Core e iniciar o servidor | Node stdlib puro |
-| `@vitral/sidecar` | Servidor HTTP + SSE (`/eventos`), API segura de governança, evidências, terminal `tmux`, push e watcher Swarm | Node stdlib puro |
+| `@vitral/sidecar` | Servidor HTTP + SSE (`/eventos`), API segura de governança, evidências, terminal `tmux`, push e watchers Swarm/Claude Code | Node stdlib puro |
 | `@vitral/ui` | Interface executiva Vitral 3.0 em React + TypeScript + Tailwind com Studio UI e layouts orbitais | Bundle estático (Vite) |
 
 ## Separação Core vs. Perfil do Projeto
@@ -20,6 +20,8 @@
 
 O detalhamento das ondas de entrega (MCP, memória híbrida, acesso remoto Tailscale/PWA, `tmux`, FinOps/Replay e Painel Core consolidado) está documentado em [blueprint-vitral-3.md](blueprint-vitral-3.md).
 
-## Integração Condicional com Swarm Nativo
+## Integração Condicional Híbrida (Antigravity + Claude Code)
 
-O módulo `swarm-watcher.ts` inspeciona diretórios `.system_generated/swarm/` (`members.json`, `plan.json`, `board.jsonl`, `logs/transcript.jsonl`), mascarando PII e segredos antes de transmitir pelo stream SSE. Quando nenhum `/swarm` estiver ativado, a interface permanece limpa sem ruído operacional.
+- **Antigravity:** o módulo `swarm-watcher.ts` inspeciona diretórios `.system_generated/swarm/` (`members.json`, `plan.json`, `board.jsonl`, `logs/transcript.jsonl`), mascarando PII e segredos antes de transmitir pelo stream SSE.
+- **Claude Code:** o módulo `claude-watcher.ts` faz leitura `read-only` cacheada por `mtimeMs`/`size` em `~/.claude/` (`projects/*/*.jsonl`, `subagents/agent-*.jsonl`, `teams/*/config.json` e `tasks/*/*.json`), degradando graciosamente quando ausente, com isolamento estrito por `cwd`, normalização de modelos, soma de tokens/cache e resumo curto sanitizado de ferramentas (sem prompts completos). O instalador `scripts/instalar-claude.mjs` (`npm run install-claude`) copia skills, atualiza bloco delimitado em `CLAUDE.md` e mescla `mcpServers.vitral` em `~/.claude.json`.
+- **Retenção visual na Torre:** `packages/ui/src/subagentes-filtro.ts` aplica o filtro configurável (`ativos`, `recentes-5m` padrão ou `ultimas-2h`) sobre cards, badges `+N sub`, contadores e Inspetor lateral.

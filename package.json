@@ -23,7 +23,8 @@
     "test:sidecar": "node --test packages/sidecar/dist/test/*.test.js",
     "test": "npm run test:core && npm run test:adapters && npm run test:mcp && npm run test:cli && npm run test:sidecar",
     "pack-plugin": "node scripts/empacotar-plugin.mjs",
-    "install-plugin": "node scripts/instalar-plugin.mjs"
+    "install-plugin": "node scripts/instalar-plugin.mjs",
+    "install-claude": "node scripts/instalar-claude.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.15.3",
