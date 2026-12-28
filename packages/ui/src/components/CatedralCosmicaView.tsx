@@ -241,17 +241,19 @@ function construirVeiaRachadura(
 function SilhuetaVitral({
   papel,
   yCentro,
+  anguloRotacao,
   escala,
   corAro,
 }: {
   papel: 'vigia' | 'escriba' | 'sentinela' | 'arquiteto';
   yCentro: number;
+  anguloRotacao: number;
   escala: number;
   corAro: string;
 }) {
   const sombra = '#030206';
   return (
-    <g transform={`translate(0 ${yCentro.toFixed(1)}) scale(${escala.toFixed(3)})`}>
+    <g transform={`translate(0 ${yCentro.toFixed(1)}) rotate(${anguloRotacao.toFixed(2)}) scale(${escala.toFixed(3)})`}>
       {papel === 'vigia' && (
         <g>
           <path
@@ -518,6 +520,7 @@ export function CatedralCosmicaView({
   const lanternaPosRef = useRef({ x: '50%', y: '50%' });
   const pointersRef = useRef(new Map<number, { x: number; y: number }>());
   const pinchDistRef = useRef<number | null>(null);
+  const dragInicioRef = useRef<{ id: number; x: number; y: number; capturado: boolean } | null>(null);
   const ultimoTapRef = useRef<{ t: number; x: number; y: number; slug: string | null }>({
     t: 0,
     x: 0,
@@ -833,18 +836,49 @@ export function CatedralCosmicaView({
     timerControlesRef.current = window.setTimeout(() => setControlesTouchVisiveis(false), 3000);
   }, []);
 
+  const encontrarCapelaNoPonto = useCallback((clientX: number, clientY: number): CapelaLayout | null => {
+    const vp = viewportRef.current;
+    if (!vp || capelasRef.current.length === 0) return null;
+    const rect = vp.getBoundingClientRect();
+    const px = clientX - (rect.left + rect.width / 2);
+    const py = clientY - (rect.top + rect.height / 2);
+    const c = cameraRef.current;
+    const escalaBase = Math.min(rect.width, rect.height) / (VIEWBOX_METADE * 2);
+    const svgX = (px - c.x) / (c.s * escalaBase);
+    const svgY = (py - c.y) / (c.s * escalaBase);
+    let melhor: CapelaLayout | null = null;
+    let melhorDist = Infinity;
+    for (const cap of capelasRef.current) {
+      const d = Math.hypot(svgX - cap.x, svgY - cap.y);
+      if (d <= cap.raio * 1.28 && d < melhorDist) {
+        melhorDist = d;
+        melhor = cap;
+      }
+    }
+    return melhor;
+  }, []);
+
   const onPointerDown = (e: ReactPointerEvent<HTMLDivElement>) => {
     if ((e.target as HTMLElement | null)?.closest('button')) return;
     const rect = e.currentTarget.getBoundingClientRect();
     if (e.pointerType === 'touch' && e.clientX > rect.right - 140 && e.clientY < rect.top + 80) {
       revelarControlesMobile();
     }
-    e.currentTarget.setPointerCapture(e.pointerId);
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pointersRef.current.size === 1) {
-      setPausadoDrag(true);
+      dragInicioRef.current = { id: e.pointerId, x: e.clientX, y: e.clientY, capturado: false };
       pinchDistRef.current = null;
     } else if (pointersRef.current.size === 2) {
+      for (const pid of pointersRef.current.keys()) {
+        if (!e.currentTarget.hasPointerCapture(pid)) {
+          try {
+            e.currentTarget.setPointerCapture(pid);
+          } catch {
+          }
+        }
+      }
+      if (dragInicioRef.current) dragInicioRef.current.capturado = true;
+      setPausadoDrag(true);
       const pts = Array.from(pointersRef.current.values());
       pinchDistRef.current = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
     }
@@ -857,6 +891,16 @@ export function CatedralCosmicaView({
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     if (pointersRef.current.size === 1) {
+      const inicio = dragInicioRef.current;
+      if (inicio && inicio.id === e.pointerId && !inicio.capturado) {
+        if (Math.hypot(e.clientX - inicio.x, e.clientY - inicio.y) < 6) return;
+        inicio.capturado = true;
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+        }
+        setPausadoDrag(true);
+      }
       const dx = e.clientX - anterior.x;
       const dy = e.clientY - anterior.y;
       cameraRef.current = {
@@ -893,14 +937,24 @@ export function CatedralCosmicaView({
   };
 
   const onPointerUp = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      try {
+        e.currentTarget.releasePointerCapture(e.pointerId);
+      } catch {
+      }
+    }
     pointersRef.current.delete(e.pointerId);
+    if (dragInicioRef.current?.id === e.pointerId) dragInicioRef.current = null;
     if (pointersRef.current.size < 2) pinchDistRef.current = null;
     if (pointersRef.current.size === 0) setPausadoDrag(false);
     if (e.pointerType === 'touch') {
       const agora = Date.now();
       const ant = ultimoTapRef.current;
       const dist = Math.hypot(e.clientX - ant.x, e.clientY - ant.y);
-      const capelaAlvo = (e.target as Element | null)?.closest('[data-capela-slug]')?.getAttribute('data-capela-slug') ?? null;
+      const capelaAlvo =
+        (e.target as Element | null)?.closest('[data-capela-slug]')?.getAttribute('data-capela-slug') ??
+        encontrarCapelaNoPonto(e.clientX, e.clientY)?.projeto.slug ??
+        null;
       if (agora - ant.t < 320 && dist < 24) {
         if (nivel === 'macro' && capelaAlvo) {
           mergulharNoProjeto(capelaAlvo);
@@ -962,8 +1016,13 @@ export function CatedralCosmicaView({
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
       onDoubleClick={e => {
-        if ((e.target as Element | null)?.closest('[data-capela-slug]')) return;
         if ((e.target as HTMLElement | null)?.closest('button')) return;
+        if (nivel === 'macro') {
+          const slugDom = (e.target as Element | null)?.closest('[data-capela-slug]')?.getAttribute('data-capela-slug');
+          const slug = slugDom ?? encontrarCapelaNoPonto(e.clientX, e.clientY)?.projeto.slug;
+          if (slug) mergulharNoProjeto(slug);
+          return;
+        }
         if (nivel === 'individual') emergirParaMacro();
       }}
       className={`fixed inset-0 z-50 overflow-hidden select-none touch-none bg-[#050408] ${
@@ -1476,8 +1535,15 @@ export function CatedralCosmicaView({
                         : no.temporario
                           ? '#2dd4bf'
                           : '#c9a24b';
-                    const yCentroSilhueta = -(lan.rBase + (lan.rTopo - lan.rBase) * 0.44);
-                    const escalaSilhueta = clamp((lan.meiaLargOmbro * 1.48) / 68, 0.72, 1.32);
+                    const yCentroSilhueta = -(lan.rBase + (lan.rTopo - lan.rBase) * 0.48);
+                    const radLanceta = (lan.anguloGraus * Math.PI) / 180;
+                    const cosA = Math.abs(Math.cos(radLanceta));
+                    const sinA = Math.abs(Math.sin(radLanceta));
+                    const availW = Math.max(40, (lan.meiaLargBase * 0.35 + lan.meiaLargOmbro * 0.65 - 7) * 1.88);
+                    const availH = Math.max(54, (lan.rTopo - lan.rBase - 78) * 0.88);
+                    const projW = 68 * cosA + 114 * sinA;
+                    const projH = 68 * sinA + 114 * cosA;
+                    const escalaSilhueta = clamp(Math.min(availW / projW, availH / projH), 0.48, 1.06);
                     const opacSilhueta = ativo ? 0.92 : bloqueado ? 0.85 : emHover ? 0.28 : 0.035;
                     const corAroSilhueta = ativo ? '#6ee7b7' : bloqueado ? '#fda4af' : '#c9a24b';
 
@@ -1568,6 +1634,7 @@ export function CatedralCosmicaView({
                               <SilhuetaVitral
                                 papel={lan.papelSilhueta}
                                 yCentro={yCentroSilhueta}
+                                anguloRotacao={-lan.anguloGraus}
                                 escala={escalaSilhueta}
                                 corAro={corAroSilhueta}
                               />

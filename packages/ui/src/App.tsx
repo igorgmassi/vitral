@@ -1208,8 +1208,8 @@ export function App() {
               aria-label="Visões principais"
               className={
                 ehHudFlutuante
-                  ? 'max-w-full px-1.5 py-1 flex items-center gap-1 overflow-x-auto v-scroll-hidden rounded-full v-hud-island'
-                  : 'px-3 sm:px-5 pt-1.5 flex items-center gap-1 overflow-x-auto v-scroll-hidden'
+                  ? 'max-w-full px-1 py-1 flex items-center gap-0.5 overflow-x-auto v-scroll-hidden rounded-full v-hud-island'
+                  : 'px-3 sm:px-4 pt-1.5 flex items-center gap-0.5 overflow-x-auto v-scroll-hidden'
               }
             >
               {visoesVisiveis.map(v => {
@@ -1225,12 +1225,12 @@ export function App() {
                     onClick={() => setVisao(v.id)}
                     className={
                       ehHudFlutuante
-                        ? `vitral-focus inline-flex items-center gap-1.5 px-3 py-1 text-xs font-medium whitespace-nowrap rounded-full border transition-all shrink-0 ${
+                        ? `vitral-focus inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium whitespace-nowrap rounded-full border transition-all shrink-0 ${
                             ativo
                               ? 'bg-v-elev border-v-accent/70 text-v-accent shadow-[0_0_14px_rgba(var(--v-accent-rgb),var(--v-glow-alpha))]'
                               : 'bg-transparent border-transparent text-v-muted hover:text-v-ivory hover:bg-v-card/70'
                           }`
-                        : `vitral-focus inline-flex items-center gap-1.5 px-3 ${ehHudCompacta ? 'py-1.5' : 'py-2'} text-xs font-medium whitespace-nowrap rounded-t-md border border-b-0 transition-colors shrink-0 ${
+                        : `vitral-focus inline-flex items-center gap-1 px-2 ${ehHudCompacta ? 'py-1.5' : 'py-2'} text-xs font-medium whitespace-nowrap rounded-t-md border border-b-0 transition-colors shrink-0 ${
                             ativo
                               ? 'bg-v-bg border-v-accent-dim/80 text-v-accent'
                               : 'bg-transparent border-transparent text-v-muted hover:text-v-ivory hover:bg-v-card/70'
@@ -1251,7 +1251,7 @@ export function App() {
                     <span>{v.label}</span>
                     {badge}
                     {customizacao.mostrarAtalhosAbas && (
-                      <span className="hidden xl:inline font-mono-vitral text-[10px] text-v-dim">
+                      <span className="hidden 2xl:inline font-mono-vitral text-[10px] text-v-dim">
                         [{v.shortcut}]
                       </span>
                     )}
