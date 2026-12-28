@@ -357,7 +357,7 @@ export interface ResultadoSyncRegra {
   atualizadoEm: string;
 }
 
-interface CaminhosFederacaoResolvidos {
+export interface CaminhosFederacaoResolvidos {
   registroTimes: string;
   ordensIndice: string;
   ordensDir: string;
@@ -369,7 +369,7 @@ interface CaminhosFederacaoResolvidos {
   caminhosInternos: ReturnType<typeof obterCaminhosProjeto>;
 }
 
-function resolverBaseFederacao(slug: string): CaminhosFederacaoResolvidos {
+export function resolverBaseFederacao(slug: string): CaminhosFederacaoResolvidos {
   const caminhosInternos = obterCaminhosProjeto(slug);
   const manifesto = carregarManifesto(slug);
   const pastaFed = manifesto.fontesExternas?.pastaFederacao?.trim();

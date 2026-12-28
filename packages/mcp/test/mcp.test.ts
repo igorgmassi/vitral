@@ -66,6 +66,10 @@ describe('@vitral/mcp', () => {
     assert.equal(nomes.includes('vitral_pedir_apr'), true);
     assert.equal(nomes.includes('vitral_core_painel'), true);
     assert.equal(nomes.includes('vitral_core_propagar'), true);
+    assert.equal(nomes.includes('vitral_verificar_regras'), true);
+    assert.equal(nomes.includes('vitral_auditar_contexto'), true);
+    assert.equal(nomes.includes('vitral_consultar_par'), true);
+    assert.equal(nomes.length, 16);
     assert.equal(nomes.some(n => n.includes('responder_apr') || n.includes('aprovar')), false);
 
     const notif = processarMensagemMcp({ jsonrpc: '2.0', method: 'notifications/initialized' });
@@ -174,6 +178,26 @@ describe('@vitral/mcp', () => {
       assert.equal(painel.totais.totalProjetos, 2);
       assert.equal(painel.aprsPendentes.length, 1);
       assert.equal(painel.propagacoes.length, 1);
+
+      const regrasCheck = callTool(23, 'vitral_verificar_regras', { projeto: 'projeto-mcp' });
+      assert.equal(typeof regrasCheck.hashRegrasVigente, 'string');
+      assert.equal(regrasCheck.hashRegrasVigente.length, 12);
+
+      const ctxCheck = callTool(24, 'vitral_auditar_contexto', { projeto: 'projeto-mcp' });
+      assert.equal(ctxCheck.limiares.nucleo, 250_000);
+      assert.equal(ctxCheck.limiares.orquestrador, 350_000);
+      assert.equal(ctxCheck.limiares.time, 450_000);
+
+      const p2pCheck = callTool(25, 'vitral_consultar_par', {
+        projeto: 'projeto-mcp',
+        de: 'time-a',
+        para: 'nuc-guia-de-arquitetura',
+        tipoDestino: 'nucleo',
+        assunto: 'Contrato de autenticacao',
+        mensagem: 'O token expira em quantos minutos?',
+      });
+      assert.equal(p2pCheck.turnoAtual, 1);
+      assert.equal(p2pCheck.maxTurnos, 1);
     } finally {
       rmSync(dirCore, { recursive: true, force: true });
     }

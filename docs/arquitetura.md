@@ -6,7 +6,7 @@
 |---|---|---|
 | `@vitral/core` | Schemas, detecção/anexação, motor `ORD`/`APR`/Mural/Regras, `vitral.db` (`node:sqlite` FTS5), FinOps/Replay, `obsidian-sync`, `core-painel` e sanitização | Node stdlib + `node:sqlite` |
 | `@vitral/adapters` | Contrato `BoardAdapter` e adaptadores `local-markdown` e `github` | Node stdlib + `gh` opcional |
-| `@vitral/mcp` | Servidor MCP `stdio` com 13 tools e resources de leitura/coordenação (sem autoaprovação de `APR`) | Node stdlib puro |
+| `@vitral/mcp` | Servidor MCP `stdio` com 16 tools e resources de leitura/coordenação/governança (sem autoaprovação de `APR`) | Node stdlib puro |
 | `@vitral/cli` | Interface `vitral` para anexar projetos, operar ordens/APRs/regras, memória, Core e iniciar o servidor | Node stdlib puro |
 | `@vitral/sidecar` | Servidor HTTP + SSE (`/eventos`), API segura de governança, evidências, terminal `tmux`, push e watchers Swarm/Claude Code | Node stdlib puro |
 | `@vitral/ui` | Interface executiva Vitral 3.0 em React + TypeScript + Tailwind com Studio UI e layouts orbitais | Bundle estático (Vite) |

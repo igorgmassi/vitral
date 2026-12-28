@@ -7,12 +7,14 @@ import { parseArgs } from 'node:util';
 import {
   anexarProjeto,
   atualizarOrdem,
+  auditarContexto,
   avaliarGcWorktrees,
   buscarMemoriaProjeto,
   calcularTelemetriaOrdens,
   calibrarModeloNo,
   carregarEstadoProjeto,
   confirmarSyncRegra,
+  consultarPar,
   definirProjetoAtivo,
   despacharOrdem,
   enviarMensagemMural,
@@ -31,6 +33,7 @@ import {
   sincronizarIndiceMemoriaProjeto,
   sincronizarNotaVivaObsidian,
   sugerirConexoesMemoria,
+  verificarRegras,
   vincularFontesExternas,
   type Complexidade,
   type EstadoOrdem,
@@ -39,6 +42,7 @@ import {
   type StatusAprovacao,
   type TipoAdaptadorBoard,
   type TipoAprovacao,
+  type TipoDestinoConsultaPar,
   type TipoMensagemMural,
 } from '@vitral/core';
 
@@ -69,6 +73,9 @@ function textoAjuda(): string {
     '  vitral mural ler [--projeto <slug>]',
     '  vitral regra publicar --resumo "..." [--autor orquestrador]',
     '  vitral regra sync [--no time-a|todos]',
+    '  vitral regras verificar [--projeto <slug>]',
+    '  vitral contexto auditar [--projeto <slug>]',
+    '  vitral consultar-par [--projeto <slug>] --de <no> --para <no> --tipo-destino <nucleo|time> --assunto "..." --mensagem "..." [--thread <id>]',
     '  vitral core propagar --assunto "..." [--para slug1,slug2] [--publicar-regra] [--corpo "..."]',
     '  vitral time registrar --id time-a --nome "Time A" [--modelo "Neon Medium"]',
     '  vitral time modelo --no time-a --modelo "Neon High"',
@@ -140,6 +147,9 @@ async function main(): Promise<void> {
       rotacionar: { type: 'boolean' },
       core: { type: 'boolean' },
       'publicar-regra': { type: 'boolean' },
+      'tipo-destino': { type: 'string' },
+      mensagem: { type: 'string' },
+      thread: { type: 'string' },
     },
   });
 
@@ -331,6 +341,58 @@ async function main(): Promise<void> {
       console.log(`Sync confirmado na versão ${ver}`);
       return;
     }
+  }
+
+  if (cmd === 'regras' && (sub === 'verificar' || !sub)) {
+    const slug = resolverProjetoAlvo(values.projeto ? String(values.projeto) : undefined);
+    const rel = verificarRegras(slug);
+    console.log(
+      `Regras ${rel.ok ? 'OK' : 'DRIFT'} | projeto=${rel.projeto} | versao=${rel.ultimaVersaoRegras} | hashRegrasVigente=${rel.hashRegrasVigente} | duplicados=${rel.duplicados.length} | nosDesincronizados=${rel.nosDesincronizados.length}`,
+    );
+    if (rel.duplicados.length > 0) {
+      console.log(`Duplicados: ${rel.duplicados.join(', ')}`);
+    }
+    for (const no of rel.nosDesincronizados) {
+      console.log(`- DESYNC ${no.id} (${no.nome}): ${no.syncRegras} != ${no.versaoVigente}`);
+    }
+    for (const alerta of rel.alertas) {
+      console.log(`- ALERTA: ${alerta}`);
+    }
+    return;
+  }
+
+  if (cmd === 'contexto' && (sub === 'auditar' || !sub)) {
+    const slug = resolverProjetoAlvo(values.projeto ? String(values.projeto) : undefined);
+    const rel = auditarContexto(slug);
+    console.log(
+      `Contexto [${rel.projeto}] | alertas=${rel.totalAlertas} | limiares=nucleo:${rel.limiares.nucleo},orquestrador:${rel.limiares.orquestrador},time:${rel.limiares.time}`,
+    );
+    for (const no of rel.nos) {
+      console.log(
+        `- ${no.id} (${no.tipo}/${no.estado}) | tokens=${no.tokensConsiderados}/${no.limiar} | recomendacao=${no.recomendacao} | ${no.motivo}`,
+      );
+    }
+    return;
+  }
+
+  if (cmd === 'consultar-par') {
+    const slug = resolverProjetoAlvo(values.projeto ? String(values.projeto) : undefined);
+    if (!values.de || !values.para || !values['tipo-destino'] || !values.assunto || !values.mensagem) {
+      throw new Error('Informe --de, --para, --tipo-destino, --assunto e --mensagem');
+    }
+    const res = consultarPar({
+      slug,
+      de: String(values.de),
+      para: String(values.para),
+      tipoDestino: String(values['tipo-destino']) as TipoDestinoConsultaPar,
+      assunto: String(values.assunto),
+      mensagem: String(values.mensagem),
+      threadId: values.thread ? String(values.thread) : undefined,
+    });
+    console.log(
+      `Consulta P2P enviada: thread=${res.threadId} | turno=${res.turnoAtual}/${res.maxTurnos} | destino=${res.tipoDestino} | envelope=${res.envelopeId} | mural=${res.mensagemMuralId}`,
+    );
+    return;
   }
 
   if (cmd === 'core' && sub === 'propagar') {

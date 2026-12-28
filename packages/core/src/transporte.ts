@@ -73,6 +73,7 @@ export function enfileirarEventoTransporte(
       para: envelope.para,
       tipo: envelope.tipo,
       assunto: envelope.assunto,
+      ...(envelope.metadados ? { metadados: envelope.metadados } : {}),
       criadoEm: ts,
     }),
   );

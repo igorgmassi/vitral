@@ -9,6 +9,7 @@ import {
   alternarOrdemRevisada,
   anexarProjeto,
   atualizarOrdem,
+  auditarContexto,
   avaliarGcWorktrees,
   buscarMemoriaProjeto,
   calcularTelemetriaOrdens,
@@ -19,6 +20,7 @@ import {
   comLockArquivoSync,
   confirmarSyncRegra,
   confirmarSyncRegraDetalhado,
+  consultarPar,
   despacharOrdem,
   detectarTransporte,
   enfileirarEventoTransporte,
@@ -52,6 +54,7 @@ import {
   sincronizarIndiceMemoriaProjeto,
   sincronizarNotaVivaObsidian,
   sugerirConexoesMemoria,
+  verificarRegras,
   vincularFontesExternas,
 } from '../src/index.js';
 
@@ -944,5 +947,214 @@ describe('@vitral/core', () => {
       rmSync(dirSat2, { recursive: true, force: true });
       rmSync(dirCore, { recursive: true, force: true });
     }
+  });
+
+  it('verifica regras calculando hash estavel, detectando cabecalhos vN duplicados e deriva de nos', () => {
+    anexarProjeto({ caminhoRaiz: repoTemp, nome: 'Regras Demo', slug: 'regras-demo', timesPadrao: 1 });
+    const relInicial = verificarRegras('regras-demo');
+    assert.equal(relInicial.ok, true);
+    assert.equal(relInicial.hashRegrasVigente.length, 12);
+    assert.deepEqual(relInicial.duplicados, []);
+    assert.deepEqual(relInicial.nosDesincronizados, []);
+
+    const relRepetido = verificarRegras('regras-demo');
+    assert.equal(relRepetido.hashRegrasVigente, relInicial.hashRegrasVigente);
+
+    publicarRegra('regras-demo', 'Validar cobertura antes do merge', 'orquestrador');
+    const relDrift = verificarRegras('regras-demo');
+    assert.equal(relDrift.ok, false);
+    assert.notEqual(relDrift.hashRegrasVigente, relInicial.hashRegrasVigente);
+    assert.equal(relDrift.nosDesincronizados.some(n => n.id === 'time-a'), true);
+    assert.equal(relDrift.alertas.some(a => a.includes('SYNC_ATRASADO')), true);
+
+    confirmarSyncRegra('regras-demo', 'todos');
+    const relSincronizado = verificarRegras('regras-demo');
+    assert.equal(relSincronizado.ok, true);
+    assert.equal(relSincronizado.nosDesincronizados.length, 0);
+
+    const caminhoChangelog = obterCaminhosProjeto('regras-demo').regrasChangelog;
+    const atual = readFileSync(caminhoChangelog, 'utf8');
+    writeFileSync(
+      caminhoChangelog,
+      `${atual}\n## v2 — 2026-12-28 (Autor: orquestrador)\n- **Resumo:** Entrada duplicada.\n`,
+      'utf8',
+    );
+    const relDup = verificarRegras('regras-demo');
+    assert.equal(relDup.ok, false);
+    assert.deepEqual(relDup.duplicados, ['v2']);
+    assert.equal(relDup.alertas.some(a => a.includes('CABECALHO_DUPLICADO')), true);
+  });
+
+  it('audita contexto contra limiares de 250k nucleo ocioso, 350k orquestrador e 450k time com Swarm', () => {
+    anexarProjeto({ caminhoRaiz: repoTemp, nome: 'Ctx Demo', slug: 'ctx-demo', timesPadrao: 2 });
+    const nucleoId = carregarEstadoProjeto('ctx-demo').registro.nos.find(n => n.tipo === 'nucleo')!.id;
+
+    registrarNo('ctx-demo', {
+      id: 'orquestrador',
+      nome: 'Orquestrador',
+      tipo: 'orquestrador',
+      estado: 'IDLE',
+      tokens: {
+        entradaTotal: 340_000,
+        saidaTotal: 20_000,
+        cacheLeituraTotal: 0,
+        turnosTotal: 10,
+        entradaHoje: 0,
+        saidaHoje: 0,
+        cacheLeituraHoje: 0,
+        turnosHoje: 0,
+        taxaCachePct: 0,
+      },
+    });
+    registrarNo('ctx-demo', {
+      id: nucleoId,
+      nome: 'Guia',
+      tipo: 'nucleo',
+      estado: 'IDLE',
+      tokens: {
+        entradaTotal: 255_000,
+        saidaTotal: 5_000,
+        cacheLeituraTotal: 0,
+        turnosTotal: 8,
+        entradaHoje: 0,
+        saidaHoje: 0,
+        cacheLeituraHoje: 0,
+        turnosHoje: 0,
+        taxaCachePct: 0,
+      },
+    });
+    registrarNo('ctx-demo', {
+      id: 'time-a',
+      nome: 'Time A',
+      tipo: 'time',
+      estado: 'IDLE',
+      swarmId: 'sw-1',
+      tokens: {
+        entradaTotal: 440_000,
+        saidaTotal: 20_000,
+        cacheLeituraTotal: 0,
+        turnosTotal: 14,
+        entradaHoje: 0,
+        saidaHoje: 0,
+        cacheLeituraHoje: 0,
+        turnosHoje: 0,
+        taxaCachePct: 0,
+      },
+    });
+    registrarNo('ctx-demo', {
+      id: 'time-b',
+      nome: 'Time B',
+      tipo: 'time',
+      estado: 'IDLE',
+      swarmId: 'sw-2',
+      tokens: {
+        entradaTotal: 100_000,
+        saidaTotal: 10_000,
+        cacheLeituraTotal: 0,
+        turnosTotal: 3,
+        entradaHoje: 0,
+        saidaHoje: 0,
+        cacheLeituraHoje: 0,
+        turnosHoje: 0,
+        taxaCachePct: 0,
+      },
+    });
+
+    const rel = auditarContexto('ctx-demo');
+    assert.equal(rel.totalAlertas, 3);
+    assert.equal(rel.nos.find(n => n.id === nucleoId)?.recomendacao, 'rotacionar');
+    assert.equal(rel.nos.find(n => n.id === 'orquestrador')?.recomendacao, 'sugerir-compact');
+    assert.equal(rel.nos.find(n => n.id === 'time-a')?.recomendacao, 'sugerir-compact');
+    assert.equal(rel.nos.find(n => n.id === 'time-a')?.comSwarm, true);
+    assert.equal(rel.nos.find(n => n.id === 'time-b')?.recomendacao, 'ok');
+  });
+
+  it('controla consultas P2P com limite de 1 turno para nucleo, 2 turnos entre times e bloqueio de escopo/APR', () => {
+    anexarProjeto({ caminhoRaiz: repoTemp, nome: 'P2P Demo', slug: 'p2p-demo', timesPadrao: 2 });
+
+    const cNuc = consultarPar({
+      slug: 'p2p-demo',
+      de: 'time-a',
+      para: 'nuc-guia-de-arquitetura',
+      tipoDestino: 'nucleo',
+      assunto: 'Formato do contrato HTTP',
+      mensagem: 'Qual o status retornado para campo ausente?',
+      threadId: 'thr-nuc-1',
+    });
+    assert.equal(cNuc.turnoAtual, 1);
+    assert.equal(cNuc.maxTurnos, 1);
+
+    assert.throws(
+      () =>
+        consultarPar({
+          slug: 'p2p-demo',
+          de: 'time-a',
+          para: 'nuc-guia-de-arquitetura',
+          tipoDestino: 'nucleo',
+          assunto: 'Segunda pergunta',
+          mensagem: 'Pode detalhar mais um caso?',
+          threadId: 'thr-nuc-1',
+        }),
+      /P2P_LIMITE_TURNOS/,
+    );
+
+    const t1 = consultarPar({
+      slug: 'p2p-demo',
+      de: 'time-a',
+      para: 'time-b',
+      tipoDestino: 'time',
+      assunto: 'Duvida de payload',
+      mensagem: 'O campo status segue camelCase?',
+      threadId: 'thr-time-1',
+    });
+    const t2 = consultarPar({
+      slug: 'p2p-demo',
+      de: 'time-b',
+      para: 'time-a',
+      tipoDestino: 'time',
+      assunto: 'Duvida de payload',
+      mensagem: 'Sim, camelCase em todas as respostas.',
+      threadId: 'thr-time-1',
+    });
+    assert.equal(t1.turnoAtual, 1);
+    assert.equal(t2.turnoAtual, 2);
+    assert.equal(t2.maxTurnos, 2);
+
+    assert.throws(
+      () =>
+        consultarPar({
+          slug: 'p2p-demo',
+          de: 'time-a',
+          para: 'time-b',
+          tipoDestino: 'time',
+          assunto: 'Terceiro turno',
+          mensagem: 'E quanto ao paginador?',
+          threadId: 'thr-time-1',
+        }),
+      /P2P_LIMITE_TURNOS/,
+    );
+
+    assert.throws(
+      () =>
+        consultarPar({
+          slug: 'p2p-demo',
+          de: 'time-a',
+          para: 'time-b',
+          tipoDestino: 'time',
+          assunto: 'Ajuste direto',
+          mensagem: 'Vamos alterar o escopo e aprovar a APR-0001 agora.',
+        }),
+      /P2P_ESCOPO_BLOQUEADO/,
+    );
+
+    const eventosPath = join(obterCaminhosProjeto('p2p-demo').raizEstado, 'eventos.jsonl');
+    const linhas = readFileSync(eventosPath, 'utf8')
+      .trim()
+      .split('\n')
+      .map(l => JSON.parse(l) as { tipo: string; metadados?: { threadId?: string; turnoAtual?: number } });
+    assert.equal(linhas.filter(l => l.tipo === 'CONSULTA_P2P').length, 3);
+    assert.equal(linhas.some(l => l.metadados?.threadId === 'thr-nuc-1' && l.metadados?.turnoAtual === 1), true);
+    assert.equal(lerInboxTransporte('p2p-demo', 'nuc-guia-de-arquitetura').length, 1);
+    assert.equal(carregarEstadoProjeto('p2p-demo').mural.length, 3);
   });
 });

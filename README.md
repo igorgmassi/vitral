@@ -3,7 +3,7 @@
 **Vitral** é um produto independente e agnóstico composto por três pilares integrados:
 
 1. **Core de Equipe Genérica Plugável (`@vitral/core`, `@vitral/adapters`, `@vitral/cli`):** orquestração multi-times Hub-and-Spoke (Orquestrador, Times de Entrega paralelos em worktrees e Núcleos Especializados somente leitura), ordens `ORD-XXXX` com bloqueio de colisão de repositórios, fila de aprovações humanas `APR-XXXX`, mural inter-times, regras versionadas, governança estrela pelo projeto Core (`ehCore`), memória local SQLite FTS5 (`vitral.db`) e sincronização automática de nota viva.
-2. **Servidor MCP (`@vitral/mcp`):** servidor `stdio` com 13 tools seguras de leitura, memória, contexto, FinOps, coordenação e propagação do Core (aprovações humanas permanecem exclusivas da UI/CLI).
+2. **Servidor MCP (`@vitral/mcp`):** servidor `stdio` com 16 tools seguras de leitura, memória, contexto, governança (`verificar_regras`, `auditar_contexto`, `consultar_par`), FinOps, coordenação e propagação do Core (aprovações humanas permanecem exclusivas da UI/CLI).
 3. **Centro de Comando Visual (`@vitral/sidecar`, `@vitral/ui`):** interface executiva em tempo real via HTTP/SSE, acesso remoto opcional (Tailscale + token por dispositivo + PWA/Push), terminal `tmux` embarcado e suporte híbrido automático ao Swarm nativo do Antigravity e às sessões/subagentes/Agent Teams do Claude Code.
 
 ## Pré-requisitos
@@ -70,7 +70,7 @@ O bundle autocontido é instalado em `~/.gemini/config/plugins/vitral` com as **
 - `vitral-higiene-contexto`: poda de logs, leitura just-in-time e checkpoints enxutos nos limiares `250k`/`350k`/`450k`.
 - `vitral-arch-owasp`: testes determinísticos de arquitetura, aderência a contrato/OpenAPI e checklist OWASP Top 10.
 
-Comandos adicionais úteis da CLI incluem `vitral core propagar`, `vitral obsidian-sync`, `vitral memoria <reindexar|buscar|context-pack|sugestoes>` e `vitral auth token`.
+Comandos adicionais úteis da CLI incluem `vitral regras verificar`, `vitral contexto auditar`, `vitral consultar-par`, `vitral core propagar`, `vitral obsidian-sync`, `vitral memoria <reindexar|buscar|context-pack|sugestoes>` e `vitral auth token`.
 
 ## Integração Híbrida com Claude Code (Opcional)
 

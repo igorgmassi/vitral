@@ -1,8 +1,10 @@
 import type { Readable, Writable } from 'node:stream';
 import {
   atualizarOrdem,
+  auditarContexto,
   buscarMemoriaProjeto,
   carregarEstadoProjeto,
+  consultarPar,
   despacharOrdem,
   enviarMensagemMural,
   gerarPainelCoreConsolidado,
@@ -14,9 +16,11 @@ import {
   pedirAprovacao,
   propagarDoCoreParaProjetos,
   sincronizarNotaVivaObsidian,
+  verificarRegras,
   type Complexidade,
   type EstadoOrdem,
   type TipoAprovacao,
+  type TipoDestinoConsultaPar,
   type TipoMensagemMural,
 } from '@vitral/core';
 
@@ -225,6 +229,43 @@ export const TOOLS_MCP: DefinicaoToolMcp[] = [
       required: ['assunto'],
     },
   },
+  {
+    name: 'vitral_verificar_regras',
+    description: 'Verifica hash SHA-256 curto das regras, deriva de sincronização entre nós e cabeçalhos vN duplicados no changelog.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projeto: { type: 'string', description: 'Slug do projeto (opcional).' },
+      },
+    },
+  },
+  {
+    name: 'vitral_auditar_contexto',
+    description: 'Audita telemetria de tokens por nó contra os limiares padrão (250k núcleo ocioso, 350k orquestrador, 450k time com Swarm).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projeto: { type: 'string', description: 'Slug do projeto (opcional).' },
+      },
+    },
+  },
+  {
+    name: 'vitral_consultar_par',
+    description: 'Executa consulta P2P controlada (max 1 turno para núcleo, 2 turnos entre times), bloqueando alteração de escopo/APR.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        projeto: { type: 'string', description: 'Slug do projeto (opcional).' },
+        de: { type: 'string', description: 'Identificador do nó de origem.' },
+        para: { type: 'string', description: 'Identificador do nó de destino.' },
+        tipoDestino: { type: 'string', enum: ['nucleo', 'time'] },
+        assunto: { type: 'string', description: 'Assunto objetivo da consulta.' },
+        mensagem: { type: 'string', description: 'Pergunta ou resposta técnica.' },
+        threadId: { type: 'string', description: 'Identificador opcional da thread existente.' },
+      },
+      required: ['de', 'para', 'tipoDestino', 'assunto', 'mensagem'],
+    },
+  },
 ];
 
 function resolverProjetoSlug(slugExplicito?: unknown): string {
@@ -414,6 +455,29 @@ function executarFerramentaMcp(nome: string, args: Record<string, unknown>): unk
       assunto,
       corpo: typeof args.corpo === 'string' ? args.corpo : undefined,
       publicarRegra: Boolean(args.publicarRegra),
+    });
+  }
+
+  if (nome === 'vitral_verificar_regras') {
+    const slug = resolverProjetoSlug(args.projeto);
+    return verificarRegras(slug);
+  }
+
+  if (nome === 'vitral_auditar_contexto') {
+    const slug = resolverProjetoSlug(args.projeto);
+    return auditarContexto(slug);
+  }
+
+  if (nome === 'vitral_consultar_par') {
+    const slug = resolverProjetoSlug(args.projeto);
+    return consultarPar({
+      slug,
+      de: typeof args.de === 'string' ? args.de : '',
+      para: typeof args.para === 'string' ? args.para : '',
+      tipoDestino: typeof args.tipoDestino === 'string' ? (args.tipoDestino as TipoDestinoConsultaPar) : 'nucleo',
+      assunto: typeof args.assunto === 'string' ? args.assunto : '',
+      mensagem: typeof args.mensagem === 'string' ? args.mensagem : '',
+      threadId: typeof args.threadId === 'string' ? args.threadId : undefined,
     });
   }
 
