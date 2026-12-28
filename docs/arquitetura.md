@@ -20,6 +20,18 @@
 
 O detalhamento das ondas de entrega (MCP, memória híbrida, acesso remoto Tailscale/PWA, `tmux`, FinOps/Replay e Painel Core consolidado) está documentado em [blueprint-vitral-3.md](blueprint-vitral-3.md).
 
+## Skills Agnósticas Incluídas no Plugin (7)
+
+| Skill | Foco |
+|---|---|
+| `vitral-attach` | Anexação de repositórios/workspaces (`hibrido` ou `externo`) |
+| `vitral-orquestrador` | Orquestração pura, verificação pós-despacho, `ORD`/`APR` e propagação Core |
+| `vitral-time-entrega` | Execução isolada, merge simulado, DoE mínimo e Padrão Ouro de revisão |
+| `vitral-nucleos` | Núcleos Especializados em modo somente leitura |
+| `vitral-guardiao-pre-review` | Guardrails mecânicos rápidos (`rg` / `ast-grep`) no diff |
+| `vitral-higiene-contexto` | Poda de logs, leitura just-in-time e checkpoints enxutos (`250k`/`350k`/`450k`) |
+| `vitral-arch-owasp` | Architecture Fitness, contrato/OpenAPI e checklist OWASP Top 10 |
+
 ## Integração Condicional Híbrida (Antigravity + Claude Code)
 
 - **Antigravity:** o módulo `swarm-watcher.ts` inspeciona diretórios `.system_generated/swarm/` (`members.json`, `plan.json`, `board.jsonl`, `logs/transcript.jsonl`), mascarando PII e segredos antes de transmitir pelo stream SSE.

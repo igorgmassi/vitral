@@ -60,7 +60,17 @@ npm run pack-plugin
 npm run install-plugin
 ```
 
-O bundle autocontido é instalado em `~/.gemini/config/plugins/vitral`. Comandos adicionais úteis da CLI incluem `vitral core propagar`, `vitral obsidian-sync`, `vitral memoria <reindexar|buscar|context-pack|sugestoes>` e `vitral auth token`.
+O bundle autocontido é instalado em `~/.gemini/config/plugins/vitral` com as **7 skills agnósticas**:
+
+- `vitral-attach`: detecção de repositórios e anexação ao Vitral (`hibrido` ou `externo`).
+- `vitral-orquestrador`: coordenação pura (Fire-and-Free), verificação pós-despacho, fila `APR`, FinOps e propagação Core.
+- `vitral-time-entrega`: ciclo da ordem `ORD`, merge simulado, DoE mínimo e Padrão Ouro de revisão (merge pelo autor).
+- `vitral-nucleos`: operação dos Núcleos Especializados somente leitura.
+- `vitral-guardiao-pre-review`: guardrails mecânicos rápidos (`rg` / `ast-grep`) no diff antes da revisão.
+- `vitral-higiene-contexto`: poda de logs, leitura just-in-time e checkpoints enxutos nos limiares `250k`/`350k`/`450k`.
+- `vitral-arch-owasp`: testes determinísticos de arquitetura, aderência a contrato/OpenAPI e checklist OWASP Top 10.
+
+Comandos adicionais úteis da CLI incluem `vitral core propagar`, `vitral obsidian-sync`, `vitral memoria <reindexar|buscar|context-pack|sugestoes>` e `vitral auth token`.
 
 ## Integração Híbrida com Claude Code (Opcional)
 
