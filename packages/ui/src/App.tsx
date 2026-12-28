@@ -4,6 +4,7 @@ import { AcessoRemotoModal } from './components/AcessoRemotoModal';
 import { AprovacoesView } from './components/AprovacoesView';
 import { AttachModal } from './components/AttachModal';
 import { BibliotecaView } from './components/BibliotecaView';
+import { CatedralCosmicaView } from './components/CatedralCosmicaView';
 import { CommandPalette } from './components/CommandPalette';
 import { CustomizacaoDrawer } from './components/CustomizacaoDrawer';
 import { DockOperacao } from './components/DockOperacao';
@@ -161,6 +162,7 @@ export function App() {
   const [remotoAberto, setRemotoAberto] = useState(false);
   const [terminalAberto, setTerminalAberto] = useState(false);
   const [customizacaoAberta, setCustomizacaoAberta] = useState(false);
+  const [modoCatedral, setModoCatedral] = useState(false);
   const [docPopupAlvo, setDocPopupAlvo] = useState<{ slugProjeto: string; favorito: FavoritoProjeto } | null>(null);
   const [sinoAberto, setSinoAberto] = useState(false);
   const [docInicialId, setDocInicialId] = useState<string | null>(null);
@@ -281,6 +283,10 @@ export function App() {
         return;
       }
       if (e.key === 'Escape') {
+        if (modoCatedral) {
+          setModoCatedral(false);
+          return;
+        }
         setCmdkAberto(false);
         setPopoverAberto(false);
         setFavHoverAberto(false);
@@ -294,8 +300,24 @@ export function App() {
         setDocPopupAlvo(null);
         return;
       }
-      const tag = (e.target as HTMLElement | null)?.tagName;
-      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+      const alvo = e.target as HTMLElement | null;
+      const tag = alvo?.tagName;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || alvo?.isContentEditable) return;
+      const modalAberto =
+        cmdkAberto ||
+        attachAberto ||
+        fontesAberto ||
+        perfisEsforcoAberto ||
+        remotoAberto ||
+        terminalAberto ||
+        customizacaoAberta ||
+        Boolean(docPopupAlvo);
+      if (e.key.toLowerCase() === 'c' && !e.ctrlKey && !e.metaKey && !e.altKey && !modalAberto) {
+        e.preventDefault();
+        setModoCatedral(v => !v);
+        return;
+      }
+      if (modoCatedral) return;
       if (e.altKey && !e.ctrlKey && !e.metaKey) {
         if (e.key === '0' && projetos.length > 1) {
           e.preventDefault();
@@ -347,7 +369,20 @@ export function App() {
       window.removeEventListener('keydown', onKey);
       window.removeEventListener('pointerdown', onPointerDownDoc);
     };
-  }, [customizacao.abasOcultas, projetos, visao]);
+  }, [
+    attachAberto,
+    cmdkAberto,
+    customizacao.abasOcultas,
+    customizacaoAberta,
+    docPopupAlvo,
+    fontesAberto,
+    modoCatedral,
+    perfisEsforcoAberto,
+    projetos,
+    remotoAberto,
+    terminalAberto,
+    visao,
+  ]);
   const favoritos = estado?.preferencias?.favoritos ?? [];
   const favoritosIds = new Set(favoritos.map(f => f.id));
   const ordensRevisadas = estado?.preferencias?.ordensRevisadas ?? {};
@@ -1125,6 +1160,17 @@ export function App() {
 
             <button
               type="button"
+              title="Modo contemplativo Catedral Cósmica (C)"
+              aria-label="Abrir modo Catedral Cósmica"
+              onClick={() => setModoCatedral(true)}
+              className="vitral-focus inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border border-v-subtle hover:border-v-accent-dim bg-v-card/70 text-v-muted hover:text-v-accent"
+            >
+              <span className="text-[11px]">❖</span>
+              <span className="hidden sm:inline font-serif-vitral text-[11px] tracking-wider">Catedral</span>
+            </button>
+
+            <button
+              type="button"
               title="Abrir Studio UI (Ctrl+,)"
               aria-label="Customizar interface"
               onClick={() => setCustomizacaoAberta(true)}
@@ -1574,6 +1620,16 @@ export function App() {
         aoFechar={() => setCustomizacaoAberta(false)}
         aoNotificar={notificar}
       />
+
+      {modoCatedral && (
+        <CatedralCosmicaView
+          projetosVivos={projetosVivos}
+          projetoInicialSlug={verTodosProjetos ? null : (snapshot?.projetoAtivo ?? null)}
+          swarms={snapshot?.swarmsTodos ?? swarms}
+          filtroSubagentes={customizacao.filtroSubagentesTorre}
+          aoSair={() => setModoCatedral(false)}
+        />
+      )}
 
       {toast && (
         <div className="fixed bottom-14 right-4 z-50 flex items-center gap-2 px-3.5 py-2.5 rounded-md border border-v-accent-dim bg-v-card text-xs text-v-ivory shadow-2xl">

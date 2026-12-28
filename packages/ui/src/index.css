@@ -686,6 +686,57 @@ body {
   animation: v-grafo-pulse 4.4s ease-in-out infinite;
 }
 
+@keyframes v-catedral-rot-cw {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes v-catedral-rot-ccw {
+  from { transform: rotate(360deg); }
+  to { transform: rotate(0deg); }
+}
+
+@keyframes v-catedral-breathe {
+  0%, 100% { opacity: 0.72; }
+  50% { opacity: 1; }
+}
+
+@keyframes v-catedral-crimson {
+  0%, 100% { opacity: 0.56; }
+  50% { opacity: 1; }
+}
+
+@keyframes v-catedral-filament {
+  from { stroke-dashoffset: 72; }
+  to { stroke-dashoffset: 0; }
+}
+
+.v-catedral-rot-cw {
+  transform-box: view-box;
+  transform-origin: 0px 0px;
+  will-change: transform;
+  animation: v-catedral-rot-cw 140s linear infinite;
+}
+
+.v-catedral-rot-ccw {
+  transform-box: view-box;
+  transform-origin: 0px 0px;
+  will-change: transform;
+  animation: v-catedral-rot-ccw 95s linear infinite;
+}
+
+.v-catedral-breathe {
+  animation: v-catedral-breathe 4.6s ease-in-out infinite;
+}
+
+.v-catedral-crimson {
+  animation: v-catedral-crimson 2.3s ease-in-out infinite;
+}
+
+.v-catedral-filament {
+  animation: v-catedral-filament 2.4s linear infinite;
+}
+
 .v-anim-paused,
 .v-anim-paused * {
   animation-play-state: paused !important;
@@ -768,6 +819,11 @@ body {
 .vitral-reduced-motion .v-edge-orb,
 .vitral-reduced-motion .v-edge-orb-worker,
 .vitral-reduced-motion .v-grafo-hub-pulse,
+.vitral-reduced-motion .v-catedral-rot-cw,
+.vitral-reduced-motion .v-catedral-rot-ccw,
+.vitral-reduced-motion .v-catedral-breathe,
+.vitral-reduced-motion .v-catedral-crimson,
+.vitral-reduced-motion .v-catedral-filament,
 .vitral-reduced-motion .v-fade-slide,
 .vitral-reduced-motion .v-drawer-in,
 .vitral-reduced-motion .v-dock-up,
@@ -792,7 +848,12 @@ body {
   .v-fade-slide,
   .v-drawer-in,
   .v-dock-up,
-  .v-skeleton {
+  .v-skeleton,
+  .v-catedral-rot-cw,
+  .v-catedral-rot-ccw,
+  .v-catedral-breathe,
+  .v-catedral-crimson,
+  .v-catedral-filament {
     animation: none !important;
   }
   .v-expand-grid {
