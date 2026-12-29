@@ -32,6 +32,10 @@ No Windows, também é possível iniciar o painel diretamente com `vitral.cmd` a
 - **Esteira de Ordens (`ORD`) e Worktrees:** acompanhamento detalhado das ordens, branches, worktrees e alertas de colisão de repositórios.
 - **Central de Aprovações (`APR`):** fila destacada para decisões humanas com contexto e recomendação técnica.
 - **Radar Git, Biblioteca & Docs, Evidências e Mural/Governança:** visões integradas para diffs/branches locais, documentação e arquivos do projeto, prévia de evidências e histórico de mensagens/regras.
+- **Central de Comando Mobile (`⚡ Comando`):** gaveta mobile-first (bottom-sheet para uso com 1 mão no celular e painel lateral no desktop, oculta no modo Catedral) com modos **`Mural`**, **`ORD`**, **`tmux`** (sessões `orch-<slug>`, preview ao vivo `1.5s`, atalhos `Enter`/`Ctrl+C`) e **`Conversa`** (com `Context Pack` opcional e degradação graciosa para mural/nota viva). Rotas expostas no sidecar:
+  - `GET /api/comando-mobile/status` (capacidades ao vivo sem expor segredos/tokens);
+  - `POST /api/ordens/despachar` (protegida por token de dispositivo em acesso remoto);
+  - `POST /api/comando-mobile` (executa `mural`, `ordem`, `tmux` ou `conversa`, protegida em acesso remoto).
 
 ## Anexar a Qualquer Projeto em Menos de 2 Minutos
 

@@ -5,6 +5,7 @@ import { AprovacoesView } from './components/AprovacoesView';
 import { AttachModal } from './components/AttachModal';
 import { BibliotecaView } from './components/BibliotecaView';
 import { CatedralCosmicaView } from './components/CatedralCosmicaView';
+import { ComandoMobileDrawer } from './components/ComandoMobileDrawer';
 import { CommandPalette } from './components/CommandPalette';
 import { CustomizacaoDrawer } from './components/CustomizacaoDrawer';
 import { DockOperacao } from './components/DockOperacao';
@@ -161,6 +162,7 @@ export function App() {
   const [perfisEsforcoAberto, setPerfisEsforcoAberto] = useState(false);
   const [remotoAberto, setRemotoAberto] = useState(false);
   const [terminalAberto, setTerminalAberto] = useState(false);
+  const [comandoMobileAberto, setComandoMobileAberto] = useState(false);
   const [customizacaoAberta, setCustomizacaoAberta] = useState(false);
   const [modoCatedral, setModoCatedral] = useState(false);
   const [docPopupAlvo, setDocPopupAlvo] = useState<{ slugProjeto: string; favorito: FavoritoProjeto } | null>(null);
@@ -295,6 +297,7 @@ export function App() {
         setPerfisEsforcoAberto(false);
         setRemotoAberto(false);
         setTerminalAberto(false);
+        setComandoMobileAberto(false);
         setSinoAberto(false);
         setCustomizacaoAberta(false);
         setDocPopupAlvo(null);
@@ -310,6 +313,7 @@ export function App() {
         perfisEsforcoAberto ||
         remotoAberto ||
         terminalAberto ||
+        comandoMobileAberto ||
         customizacaoAberta ||
         Boolean(docPopupAlvo);
       if (e.key.toLowerCase() === 'c' && !e.ctrlKey && !e.metaKey && !e.altKey && !modalAberto) {
@@ -381,6 +385,7 @@ export function App() {
     projetos,
     remotoAberto,
     terminalAberto,
+    comandoMobileAberto,
     visao,
   ]);
   const favoritos = estado?.preferencias?.favoritos ?? [];
@@ -1160,6 +1165,17 @@ export function App() {
 
             <button
               type="button"
+              title="Abrir Central de Comando Mobile"
+              aria-label="Abrir Central de Comando Mobile"
+              onClick={() => setComandoMobileAberto(true)}
+              className="vitral-focus inline-flex items-center gap-1 px-2.5 py-1 rounded-full border border-v-accent-dim bg-v-elev/90 hover:bg-v-accent/20 text-v-accent font-medium"
+            >
+              <span className="text-[11px]">⚡</span>
+              <span className="hidden sm:inline font-mono-vitral text-[11px]">Comando</span>
+            </button>
+
+            <button
+              type="button"
               title="Modo contemplativo Catedral Cósmica (C)"
               aria-label="Abrir modo Catedral Cósmica"
               onClick={() => setModoCatedral(true)}
@@ -1563,6 +1579,28 @@ export function App() {
         aoFechar={() => setTerminalAberto(false)}
         aoNotificar={notificar}
       />
+
+      {!modoCatedral && (
+        <ComandoMobileDrawer
+          aberto={comandoMobileAberto}
+          projetoAtivoSlug={snapshot?.projetoAtivo ?? null}
+          aoFechar={() => setComandoMobileAberto(false)}
+          aoAbrirAcessoRemoto={() => setRemotoAberto(true)}
+          aoNotificar={notificar}
+          aoAtualizarEstado={() => carregar(snapshot?.projetoAtivo)}
+        />
+      )}
+
+      {!modoCatedral && !comandoMobileAberto && (
+        <button
+          type="button"
+          aria-label="Abrir Comando Mobile"
+          onClick={() => setComandoMobileAberto(true)}
+          className="sm:hidden fixed bottom-16 right-3 z-40 w-12 h-12 rounded-full border border-v-accent bg-v-card/95 backdrop-blur text-v-accent text-lg shadow-[0_0_20px_rgba(var(--v-accent-rgb),0.32)] flex items-center justify-center active:scale-95 transition-transform"
+        >
+          ⚡
+        </button>
+      )}
 
       {estado && (
         <FontesModal

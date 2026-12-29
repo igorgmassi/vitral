@@ -451,6 +451,88 @@ export function encerrarSessaoTmuxApi(sessao: string): Promise<{ ok: boolean }> 
   });
 }
 
+export type ModoComandoMobile = 'mural' | 'ordem' | 'tmux' | 'conversa';
+
+export interface StatusComandoMobile {
+  tmuxDisponivel: boolean;
+  sessoesTmux: SessaoTmuxInfo[];
+  antigravityCreateDisponivel: boolean;
+  claudeCliDisponivel: boolean;
+  projetosDisponiveis: Array<{
+    slug: string;
+    nome: string;
+    ehCore: boolean;
+    repositorios: string[];
+  }>;
+}
+
+export interface ResultadoDespachoOrdem {
+  ok: true;
+  projetoSlug: string;
+  ordem: {
+    id: string;
+    titulo: string;
+    timeId: string;
+    status: string;
+    complexidade: string;
+  };
+}
+
+export interface ResultadoComandoMobile {
+  ok: true;
+  modo: ModoComandoMobile;
+  projetoSlug: string;
+  resumo: string;
+  mensagemId?: string;
+  propagado?: boolean;
+  propagacaoId?: string;
+  totalDestinos?: number;
+  ordemId?: string;
+  sessao?: string;
+  sessaoCriada?: boolean;
+  conversaCriada?: boolean;
+  conversationId?: string;
+  contextPackIncluido?: boolean;
+  aviso?: string;
+}
+
+export function obterStatusComandoMobileApi(): Promise<StatusComandoMobile> {
+  return requisitarJson(resolverCaminhoApi('api/comando-mobile/status'));
+}
+
+export function despacharOrdemApi(dados: {
+  projetoSlug?: string;
+  titulo: string;
+  para?: string;
+  repositorios?: string[];
+  complexidade?: 'baixa' | 'media' | 'alta';
+  prioridade?: string;
+  descricao?: string;
+  forcar?: boolean;
+}): Promise<ResultadoDespachoOrdem> {
+  return requisitarJson(resolverCaminhoApi('api/ordens/despachar'), {
+    method: 'POST',
+    body: JSON.stringify(dados),
+  });
+}
+
+export function enviarComandoMobileApi(dados: {
+  modo: ModoComandoMobile;
+  projetoSlug?: string;
+  titulo?: string;
+  comando: string;
+  para?: string;
+  complexidade?: 'baixa' | 'media' | 'alta';
+  incluirContextPack?: boolean;
+  sessaoTmux?: string;
+  enviarEnter?: boolean;
+}): Promise<ResultadoComandoMobile> {
+  return requisitarJson(resolverCaminhoApi('api/comando-mobile'), {
+    method: 'POST',
+    body: JSON.stringify(dados),
+  });
+}
+
 export interface FamiliaModeloInfo {
   id: 'Hydrogen' | 'Carbon' | 'Neon';
   label: string;

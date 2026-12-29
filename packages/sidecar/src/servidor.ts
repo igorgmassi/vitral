@@ -36,6 +36,7 @@ import {
   propagarDoCoreParaProjetos,
   publicarRegra,
   responderAprovacao,
+  sanitizarTexto,
   sincronizarIndiceMemoriaProjeto,
   sincronizarNotaVivaObsidian,
   sugerirConexoesMemoria,
@@ -55,6 +56,14 @@ import {
 } from '@vitral/core';
 import { detectarIpTailscale, ehOrigemTailscale, validarAcessoMutacaoRemota } from './auth-dispositivo.js';
 import { resolverArquivoEvidenciaSeguro } from './evidencias.js';
+import {
+  ErroComandoMobile,
+  despacharOrdemComandoMobile,
+  executarComandoMobile,
+  obterStatusComandoMobile,
+  type PayloadComandoMobile,
+  type PayloadDespachoOrdemMobile,
+} from './comando-mobile.js';
 import { descobrirAmbienteClaude } from './claude-watcher.js';
 import { descobrirConversasTemporarias } from './conversas-temporarias.js';
 import { descobrirSubagentesPorPai } from './subagentes.js';
@@ -957,6 +966,11 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
         return;
       }
 
+      if (caminho === '/api/comando-mobile/status' && req.method === 'GET') {
+        responderJson(res, 200, obterStatusComandoMobile());
+        return;
+      }
+
       if (caminho === '/api/finops' && req.method === 'GET') {
         const slug = urlObj.searchParams.get('projeto') ?? '';
         if (!slug) {
@@ -1403,6 +1417,24 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
           return;
         }
 
+        if (caminho === '/api/ordens/despachar') {
+          const body = await lerCorpoJson<PayloadDespachoOrdemMobile>(req);
+          const resultado = despacharOrdemComandoMobile(body, projetoSelecionadoSse);
+          invalidarCacheSnapshot();
+          await transmitirSse();
+          responderJson(res, 200, resultado);
+          return;
+        }
+
+        if (caminho === '/api/comando-mobile') {
+          const body = await lerCorpoJson<PayloadComandoMobile>(req);
+          const resultado = await executarComandoMobile(body, projetoSelecionadoSse);
+          invalidarCacheSnapshot();
+          await transmitirSse();
+          responderJson(res, 200, resultado);
+          return;
+        }
+
         responderJson(res, 404, { erro: 'Rota API desconhecida' });
         return;
       }
@@ -1431,7 +1463,15 @@ function escolherTimestampMaisRecente(...valores: Array<string | undefined>): st
       res.writeHead(200, { ...corsHeaders, 'content-type': 'text/html; charset=utf-8' });
       res.end('<html><body><h1>Vitral 3.0 Sidecar</h1><p>UI ainda não compilada. Execute npm run build:ui.</p></body></html>');
     } catch (erro) {
-      const msg = erro instanceof Error ? erro.message : String(erro);
+      if (erro instanceof ErroComandoMobile) {
+        responderJson(res, erro.status, {
+          erro: sanitizarTexto(erro.message, 320),
+          ...(erro.codigo ? { codigo: erro.codigo } : {}),
+        });
+        return;
+      }
+      const msgBruta = erro instanceof Error ? erro.message : 'Erro interno ao processar requisição.';
+      const msg = sanitizarTexto(msgBruta, 320) || 'Erro interno ao processar requisição.';
       responderJson(res, 400, { erro: msg });
     }
   };

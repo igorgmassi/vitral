@@ -9,6 +9,7 @@ export * from './evidencias.js';
 export * from './auth-dispositivo.js';
 export * from './notificacoes-push.js';
 export * from './terminal-tmux.js';
+export * from './comando-mobile.js';
 
 const ehEntryPoint = process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/').split('/').pop() ?? '');
 
